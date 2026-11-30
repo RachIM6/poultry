@@ -13,7 +13,7 @@ const invite = async (owner: Page, phone: string) => {
   return inviteCode(owner);
 };
 
-// The farm this phone has open: what SyncBadge stored once the dashboard rendered for the chosen farm.
+// The farm this phone has open: what SyncStart stored once the dashboard rendered for the chosen farm.
 const openFarm = (page: Page) =>
   page.evaluate(
     () =>

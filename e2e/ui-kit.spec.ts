@@ -77,6 +77,19 @@ test("the sheet: first field focused, Tab stays inside, Escape and « Fermer » 
   await expect(opener).toBeFocused();
 });
 
+test("the sheet closed natively without a cancel event (a close request with no user activation) opens again", async ({ page }) => {
+  await page.goto("/fr/ui-kit");
+  const opener = page.getByRole("button", { name: "Ajouter une ligne" });
+  const sheet = page.getByRole("dialog", { name: "Nouvelle ligne" });
+  await opener.click();
+  await expect(sheet).toBeVisible();
+  await sheet.evaluate((d: HTMLDialogElement) => d.close()); // only `close` fires, as the back gesture may
+  await expect(sheet).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(sheet).toBeVisible();
+});
+
 test("the sheet comes up from the bottom on the phone and from the end side on a wide screen, in both directions", async ({ page }) => {
   await page.goto("/fr/ui-kit");
   const sheet = page.getByRole("dialog", { name: "Nouvelle ligne" });

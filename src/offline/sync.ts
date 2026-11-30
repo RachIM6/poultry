@@ -9,21 +9,32 @@ const INTERVAL_MS = 60_000; // ADR-003 §6
 /**
  * One round: push the outbox in order, then pull until up to date. Safe to call anytime; the outcome is stored in
  * `meta` so every screen shows it. Never drops a queued mutation: only `applied` or `rejected` results remove one.
+ * `outboxOnly`: Background Sync's round, which has nothing to do once the outbox is empty.
  */
-export async function syncOnce(db: LocalDb, scope: Scope, fetchFn: Fetch = fetch): Promise<SyncOutcome> {
-  let outcome: SyncOutcome;
-  try {
-    outcome = await pushOutbox(db, scope, fetchFn);
-    if (outcome === "ok") outcome = await pullChanges(db, scope, fetchFn);
-  } catch {
-    outcome = "offline"; // fetch failed: no network
-  }
-  await db.meta.put({ key: "lastOutcome", value: outcome });
-  if (outcome === "ok") {
-    await db.meta.put({ key: "lastSyncAt", value: new Date().toISOString() });
-    await refreshReference(fetchFn).catch(() => {}); // the cached copy stays usable
-  }
-  return outcome;
+export function syncOnce(db: LocalDb, scope: Scope, fetchFn: Fetch = fetch, { outboxOnly = false } = {}): Promise<SyncOutcome> {
+  return exclusive(scope, async () => {
+    if (outboxOnly && (await db.outbox.count()) === 0) return "ok";
+    let outcome: SyncOutcome;
+    try {
+      outcome = await pushOutbox(db, scope, fetchFn);
+      if (outcome === "ok") outcome = await pullChanges(db, scope, fetchFn);
+    } catch {
+      outcome = "offline"; // fetch failed: no network
+    }
+    await db.meta.put({ key: "lastOutcome", value: outcome });
+    if (outcome === "ok") {
+      await db.meta.put({ key: "lastSyncAt", value: new Date().toISOString() });
+      await refreshReference(fetchFn).catch(() => {}); // the cached copy stays usable
+    }
+    return outcome;
+  });
+}
+
+// One round at a time per database, across tabs and the service worker: two at once would both push the same queued
+// writes. The second waits, then finds them sent. Web Locks: Chrome 69, Safari 15.4, Firefox 96; without, as before.
+function exclusive<T>(scope: Scope, round: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? locks.request(`poultry-sync:${scopeKey(scope)}`, round) : round();
 }
 
 /** R4: reference data, downloaded again only when the server's copy changed (ETag). */
@@ -166,7 +177,10 @@ export function startSync(scope: Scope): () => void {
   };
 }
 
-/** After a local write: sync now if the page has a loop, and let Android finish it later if the page closes. */
+/**
+ * After a local write: sync now if the page has a loop, and let Android finish it later if the page closes. The rounds
+ * take turns (syncOnce's lock): the worker's, usually second, stands down when it finds the outbox already sent.
+ */
 export function requestSync() {
   for (const engine of engines.values()) void engine.run();
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;

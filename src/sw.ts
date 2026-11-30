@@ -102,7 +102,8 @@ self.addEventListener("message", (event) => {
 });
 
 // Android Background Sync (ADR-003 §6): finish pushing the outbox after the page closed. Only the database of whoever
-// signed in last; the server's scope check refuses it if the session cookie now belongs to someone else.
+// signed in last; the server's scope check refuses it if the session cookie now belongs to someone else. An open page
+// usually sent it already (the sync lock makes this round wait for the page's): then nothing to do, no request.
 self.addEventListener("sync", (event) => {
   if (event.tag !== BACKGROUND_SYNC_TAG) return;
   event.waitUntil(
@@ -110,7 +111,7 @@ self.addEventListener("sync", (event) => {
       const scope = await currentScope();
       if (!scope) return;
       // Throwing asks the browser to retry later; give up on answers a retry can't fix.
-      if ((await syncOnce(localDb(scope), scope)) === "offline") throw new Error("sync: no network, retry later");
+      if ((await syncOnce(localDb(scope), scope, fetch, { outboxOnly: true })) === "offline") throw new Error("sync: no network, retry later");
     })(),
   );
 });

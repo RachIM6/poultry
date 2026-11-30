@@ -444,9 +444,10 @@ each in its own worktree and E2E port. Batch 7 last, alone.
 - E2E: `stock`, `supplier-payments`, `eggs`, `farms`, `protocol`, `planning`, `place-from-plan`, `production-types`.
 - Risks: tests that select « Modifier la bande prévue le … » by name still pass only if the aria-label keeps that exact
   text; keep it.
-- [x] Header actions of a client screen: the static shell passes `actions={<span id="actions" className="contents" />}`
+- [x] Header actions of a client screen: the static shell passes `actions={<span data-actions className="contents" />}`
   to `Page`, and the screen portals its openers there (`HeaderActions`, `createPortal`), since they need its data and
-  state; the title stays in the precached shell.
+  state; the title stays in the precached shell. The slot is found in the screen's own `<main>`, never by id: Next keeps
+  up to 3 earlier pages hidden in the document (`header-actions.tsx`).
 - [x] `/stock`: « Corriger le stock », « Ajouter un article » (`secondarySm`) and « Enregistrer un achat » (`primarySm`)
   are header actions, their forms in a sheet; for those who manage stock, query tabs **Articles** · **Achats** ·
   **Fournisseurs** (`?tab=`). Achats: newest first, `Pager` 25 (`?page=`), filtered by item (a select, kept in the
@@ -596,7 +597,7 @@ each in its own worktree and E2E port. Batch 7 last, alone.
   (`secondarySm`) opens its form in a sheet.
 - [x] `/documents`: full width; a table from lg (Document with its note, Catégorie, Ferme, Échéance with the state badge
   under it, Fichier, « Modifier »), cards on the phone; « Ajouter un document » is a header `primarySm` (the shell's
-  `#actions` slot, as batch 3's `/stock`); adding and editing open a sheet; « Modifier » is short, the title stays in
+  `data-actions` slot, as batch 3's `/stock`); adding and editing open a sheet; « Modifier » is short, the title stays in
   its accessible name. E2E: the edit sheet (focus, save, focus back, Escape).
 - [x] `/inspection`: a « Sommaire » beside the document from lg (sticky; a row of links above it on the phone) whose links
   scroll to each part and focus it without touching the hash (it holds the farm); « Imprimer » is a `secondarySm` in the

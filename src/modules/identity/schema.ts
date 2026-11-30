@@ -21,6 +21,7 @@ const PersonName = z
   .string()
   .max(4 * NAME_MAX)
   .transform((s) => s.trim().replace(/\s+/g, " "))
-  .pipe(z.string().min(1).max(NAME_MAX).regex(/^\p{L}\p{M}*(?:[ '’-]?\p{L}\p{M}*)*$/u));
+  .pipe(z.string().min(1).max(NAME_MAX).regex(/^\p{L}\p{M}*(?:[ '’-]?\p{L}\p{M}*)*$/u))
+  .refine((s) => !/\p{Default_Ignorable_Code_Point}/u.test(s)); // letters or marks that render as nothing (U+3164…): a blank name
 /** `name`: « Prénom Nom », the display name Better Auth's required `name` holds (it was the phone before). */
 export const Names = z.object({ firstName: PersonName, lastName: PersonName }).transform((n) => ({ ...n, name: `${n.firstName} ${n.lastName}` }));

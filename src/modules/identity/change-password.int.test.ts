@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as signInRoute } from "@/app/api/auth/sign-in/route";
 import { POST as signUpRoute } from "@/app/api/auth/sign-up/route";
 import { db } from "@/lib/db";
-import { changePassword, getSession, hasPassword, type ForgetDevices } from "@/modules/identity";
+import { changePassword, getSession, hasPassword, issueResetFor, resetPassword, type ForgetDevices } from "@/modules/identity";
 
 // « Informations personnelles »: a signed-in user changes their own password. Real sign-up and sign-in requests make
 // the sessions; the captcha is disabled (vitest.config.ts).
@@ -44,6 +44,8 @@ describe("changePassword", () => {
     const pushes = (userId: string) => db.pushSubscription.count({ where: { userId } });
     for (const [userId, n] of [[me, 1], [me, 2], [them, 3]] as const)
       await db.pushSubscription.create({ data: { userId, endpoint: `https://fcm.googleapis.com/fcm/send/change-${n}`, p256dh: "k", auth: "a" } });
+    const org = await db.organization.create({ data: { name: "Élevage du Mot de Passe" } });
+    await db.membership.create({ data: { organizationId: org.id, userId: me, role: "owner" } });
 
     expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined });
     expect(await getSession(here)).toMatchObject({ phone: "+212647000001" });
@@ -55,8 +57,20 @@ describe("changePassword", () => {
     expect((await signIn("0647000001", NEW)).status).toBe(200);
 
     expect((await events("password_changed")).at(-1)).toMatchObject({ reason: "other_sessions_ended:2", phone: "+2126•••••01" });
+    expect(await db.auditEvent.findMany({ where: { organizationId: org.id, entity: "Session", action: "revoke" } })).toMatchObject([
+      { userId: me, after: { passwordChanged: true, otherDevices: 2 } },
+    ]);
     const stored = JSON.stringify(await db.authEvent.findMany());
     for (const secret of [PASSWORD, NEW, "647000001"]) expect(stored).not.toContain(secret);
+  });
+
+  it("a reset code issued before the change no longer works after it", async () => {
+    const here = await signUp("0647000060");
+    const issued = await issueResetFor("0647000060");
+    if (!issued.ok) throw new Error(issued.error);
+    expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined });
+    expect(await resetPassword("0647000060", issued.value.code, "yet another phrase", "fr", {}, forgetPushes)).toEqual({ ok: false, error: "INVALID_RESET_CODE" });
+    expect((await signIn("0647000060", NEW)).status).toBe(200);
   });
 
   it("a wrong current password is one uniform error, audited, and changes nothing", async () => {
@@ -114,5 +128,8 @@ describe("changePassword", () => {
     expect((await events("rate_limited")).at(-1)).toMatchObject({ reason: "changePassword:ip", ip: "105.66.9.0/24" });
     here.set("x-forwarded-for", "105.66.8.8");
     expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined });
+    // A success forgets the user's tries only: one IP can't clear its cap across users by changing its own password.
+    expect(await db.rateLimitHit.count({ where: { key: "changePassword:ip:3600:105.66.8.8" } })).toBe(1);
+    expect(await db.rateLimitHit.count({ where: { key: { startsWith: "changePassword:user:" } } })).toBe(0);
   });
 });

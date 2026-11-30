@@ -21,8 +21,9 @@ export function OnboardingForm({ forms }: { forms: readonly string[] }) {
     setError(undefined);
     const data = new FormData(e.currentTarget);
     const res = await postJson("/api/onboarding", { name: data.get("name"), form: data.get("form"), locale });
-    // 409: an earlier submit already created it, so the dashboard is the right place either way.
-    if (res.status === 201 || res.status === 409) return rememberSignedIn().then(() => router.replace("/dashboard"));
+    // 409: an earlier submit already created it, so the dashboard is the right place either way. A full load, not a
+    // client navigation: Next's router cache would keep the pages seen before the organisation existed.
+    if (res.status === 201 || res.status === 409) return rememberSignedIn().then(() => window.location.replace(`/${locale}/dashboard`));
     if (res.status === 401) return router.replace("/login");
     setError(res.messageKey);
     setBusy(false);

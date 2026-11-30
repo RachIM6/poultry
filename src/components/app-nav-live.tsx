@@ -2,7 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { moreGroups } from "@/components/more-groups";
 import { NAV_KEY } from "@/components/nav-mode";
 import { Link } from "@/i18n/navigation";
@@ -33,7 +33,8 @@ export function Refused({ spoken = false }: { spoken?: boolean }) {
 // icon opening its links in a 256 px side panel (one at a time; the same icon, « Fermer le panneau » or Escape closes it).
 // The fold is remembered on this browser and set on <html> before the first paint (nav-mode.ts), which sizes the sidebar.
 type Group = ReturnType<typeof moreGroups>[number];
-const idOf = (title: string) => `nav-${title.split(".")[1]}`;
+// `uid`, the sidebar's useId: after a language switch Next keeps the other language's sidebar hidden in the document.
+const idOf = (uid: string, title: string) => `${uid}nav-${title.split(".")[1]}`;
 const icon = (d: string, size: number, className = "shrink-0") => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
     <path d={d} />
@@ -61,6 +62,7 @@ export function WideGroups({ isIn }: { isIn: (href: string) => boolean }) {
     .sort((a, b) => b.route.length - a.route.length)[0]?.href;
   const holder = groups.find((g) => g.links.some((l) => l.href === here))?.title;
   const [rail, setRail] = useState(() => document.documentElement.dataset.nav === "rail");
+  const uid = useId();
   const [panel, setPanel] = useState<string>();
   const [open, setOpen] = useState<string[]>([]);
   // Reaching a page of a group (a full load, a link in a page, the back button) opens that group.
@@ -73,12 +75,12 @@ export function WideGroups({ isIn }: { isIn: (href: string) => boolean }) {
     if (!panel) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      refocus(idOf(panel));
+      refocus(idOf(uid, panel));
       setPanel(undefined);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [panel]);
+  }, [panel, uid]);
   if (scope === undefined) return null;
 
   const fold = () => {
@@ -99,7 +101,7 @@ export function WideGroups({ isIn }: { isIn: (href: string) => boolean }) {
     </li>
   );
   const group = (g: Group) => {
-    const id = idOf(g.title);
+    const id = idOf(uid, g.title);
     const shown = rail ? panel === g.title : open.includes(g.title);
     const button = (
       <button
@@ -183,10 +185,10 @@ export function WideGroups({ isIn }: { isIn: (href: string) => boolean }) {
           ) : (
             <>
               {rule}
-              <h2 id="nav-account-t" className="px-2 py-1 text-xs font-semibold text-shell/70">
+              <h2 id={`${uid}nav-account-t`} className="px-2 py-1 text-xs font-semibold text-shell/70">
                 {t(account.title)}
               </h2>
-              <ul aria-labelledby="nav-account-t" className="flex flex-col gap-0.5">
+              <ul aria-labelledby={`${uid}nav-account-t`} className="flex flex-col gap-0.5">
                 {account.links.map((l) => link(l, "px-2"))}
               </ul>
             </>

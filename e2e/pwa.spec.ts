@@ -35,19 +35,20 @@ test("each locale links its own manifest, starting on that locale", async ({ pag
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
   expect(href).toBe("/fr/manifest.webmanifest");
   const manifest = await (await request.get(href!)).json();
-  expect(manifest).toMatchObject({ name: "DigiAtlas-VOLAILLE", short_name: "DigiAtlas", start_url: "/fr/today", lang: "fr", dir: "ltr", display: "standalone" });
+  expect(manifest).toMatchObject({ name: "DigiAtlas-VOLAILLE", short_name: "DigiAtlas", start_url: "/fr/dashboard", lang: "fr", dir: "ltr", display: "standalone" });
   // Chrome's install criteria: icons of 192 px and 512 px.
   expect(manifest.icons.map((i: { sizes: string }) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
   for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBe(true);
 });
 
-// The installed app starts on /today (SPEC X1): offline too, and with a way in when nobody has signed in yet.
+// The installed app starts on /dashboard; offline (SPEC X1) the worker answers it with /today, which has a way in when
+// nobody has signed in yet.
 test("the start screen opens offline and leads a new phone to the login", async ({ page, context }) => {
   await page.goto("/fr/login");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await context.setOffline(true);
   await context.route("**", (route) => route.abort("internetdisconnected"));
-  await page.goto("/fr/today");
+  await page.goto("/fr/dashboard");
   await expect(page.getByText("Connectez-vous pour synchroniser ce téléphone.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Se connecter" })).toHaveAttribute("href", "/fr/login");
 });

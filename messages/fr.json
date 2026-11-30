@@ -685,6 +685,7 @@
     "syncPending": "{n} en attente",
     "syncRefused": "{count, plural, one {1 refus à vérifier} other {{n} refus à vérifier}}",
     "syncOffline": "Hors ligne",
+    "syncOfflinePending": "Hors ligne · {n} en attente",
     "panelTitle": "Notifications",
     "markAllRead": "Tout marquer lu",
     "noUnread": "Aucune notification non lue.",

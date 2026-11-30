@@ -685,6 +685,7 @@
     "syncPending": "{n} في الانتظار",
     "syncRefused": "{count, plural, one {كتابة مرفوضة للمراجعة} other {{n} كتابات مرفوضة}}",
     "syncOffline": "غير متصل",
+    "syncOfflinePending": "غير متصل · {n} في الانتظار",
     "panelTitle": "الإشعارات",
     "markAllRead": "تحديد الكل كمقروء",
     "noUnread": "لا توجد إشعارات غير مقروءة.",

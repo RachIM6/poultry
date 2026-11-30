@@ -20,7 +20,8 @@ export type EntryRow = {
 const date = (day: FarmDay) => new Date(`${day}T00:00:00Z`);
 const dayOf = (d: Date) => d.toISOString().slice(0, 10) as FarmDay;
 
-// shortcut: reads the whole chart each time (59 rows), cache it per process if posting volume grows.
+// ponytail: reads the whole chart (~840 rows) each call; the posting run reads it once per page (openBooks). Cache it
+// per process if single-entry callers grow hot.
 export async function ledgerAccounts(tx: Tx): Promise<AccountRow[]> {
   const rows = await tx.ledgerAccount.findMany();
   return rows.map((r) => ({ chart: r.chart as AccountRow["chart"], number: r.number, label: r.label, parent: r.parentNumber, fallback: r.fallback }));

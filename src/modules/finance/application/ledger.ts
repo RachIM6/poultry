@@ -8,11 +8,12 @@ import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { z } from "zod";
 import { ALLOCATION_KEYS, BOOKS, booksAllowed, HENS_METHODS, legalEntityIn, legalIds, listLegalEntities, saveAccountingChoices, type LegalEntityDto } from "@/modules/farm-registry";
-import { chartOf } from "@/modules/finance/domain/chart";
+import { chartOf, type ChartOfAccounts } from "@/modules/finance/domain/chart";
 import { CLOSE_KINDS, OPENING_PREFIX, REVERSED_AT_OPENING, closeAction, closeSource, openingReversalOf, openingSource, reversalSource } from "@/modules/finance/domain/close";
 import { checkEntry, firstOpenMonth, fiscalYearOf, monthOf, openingLines, reversalOf, type EntryError } from "@/modules/finance/domain/entry";
 import type { Posting } from "@/modules/finance/domain/posting";
-import { onDefaultTreasury, treasuryKindOfAccount } from "@/modules/finance/domain/treasury";
+import { onDefaultTreasury, treasuryKindOfAccount, type TreasuryKind } from "@/modules/finance/domain/treasury";
+import type { AccountRow } from "@/modules/finance/schema";
 import {
   balancesBetween,
   defaultTreasuryAccounts,
@@ -43,22 +44,40 @@ const auditLines = (e: EntryRow) => ({
 });
 
 /**
+ * What postEntry reads about a legal entity's books, read once for a transaction posting many entries (the posting
+ * run, FN7): the entity row-locked until the transaction ends (as postEntry's own read locks it), so its locked months
+ * and accounting profile hold for the rest of the transaction. Only for the transaction it was read in.
+ */
+export type OpenBooks = { entity: LegalEntityDto; locked: Set<string>; treasury: Partial<Record<TreasuryKind, string>>; accounts: AccountRow[]; chart: ChartOfAccounts };
+
+export async function openBooks(tx: Tx, ctx: TenantContext, legalEntityId: string): Promise<OpenBooks | null> {
+  const entity = await legalEntityIn(tx, ctx, legalEntityId); // first: what follows is read under the lock
+  if (!entity) return null;
+  const locked = await lockedMonths(tx, ctx, legalEntityId);
+  const treasury = await defaultTreasuryAccounts(tx, ctx);
+  const accounts = await ledgerAccounts(tx);
+  return { entity, locked, treasury, accounts, chart: chartOf(accounts, entity.accountingProfile.base, entity.accountingProfile.overlays) };
+}
+
+/**
  * SPEC-finance FN4–FN5: posts one balanced entry into a legal entity's books, in the caller's transaction (T30's
  * posting pipeline calls it with each farm event). The month must be open; the accounts must be in the entity's
  * chart (base + overlays). Audited. An entry already posted for the same `source` is a no-op (FN7). A 5141 / 5161 line
  * naming no account goes on the default cash box or bank account (§9), but in a reversal, which mirrors its original,
- * or the à-nouveaux, which name none (FN10).
+ * or the à-nouveaux, which name none (FN10). `books`: openBooks of this transaction, for a caller posting many
+ * entries; without it (or for another entity) each read is made here.
  */
-export async function postEntry(tx: Tx, ctx: TenantContext, row: EntryRow): Promise<Result<void, PostError>> {
+export async function postEntry(tx: Tx, ctx: TenantContext, row: EntryRow, books?: OpenBooks | null): Promise<Result<void, PostError>> {
   if (!can(ctx, "finance.record")) return fail("FORBIDDEN");
-  const entity = await legalEntityIn(tx, ctx, row.legalEntityId);
+  const read = books?.entity.id === row.legalEntityId ? books : null;
+  const entity = read?.entity ?? (await legalEntityIn(tx, ctx, row.legalEntityId));
   if (!entity) return fail("NOT_FOUND");
   if (row.source && (await sourceAlreadyPosted(tx, ctx, row.source))) return ok(undefined);
   const untagged = !row.reversesId && !row.source?.id.startsWith(OPENING_PREFIX) && row.lines.some((l) => !l.treasuryId && treasuryKindOfAccount(l.account));
-  const e = untagged ? { ...row, lines: onDefaultTreasury(row.lines, await defaultTreasuryAccounts(tx, ctx)) } : row;
-  if ((await lockedMonths(tx, ctx, e.legalEntityId)).has(monthOf(e.day))) return fail("PERIOD_LOCKED");
+  const e = untagged ? { ...row, lines: onDefaultTreasury(row.lines, read?.treasury ?? (await defaultTreasuryAccounts(tx, ctx))) } : row;
+  if ((read?.locked ?? (await lockedMonths(tx, ctx, e.legalEntityId))).has(monthOf(e.day))) return fail("PERIOD_LOCKED");
   const { base, overlays } = entity.accountingProfile;
-  const checked = checkEntry(e.lines, chartOf(await ledgerAccounts(tx), base, overlays));
+  const checked = checkEntry(e.lines, read?.chart ?? chartOf(await ledgerAccounts(tx), base, overlays));
   if (!checked.ok) return checked;
   if (await entryExists(tx, e.id)) return fail("ALREADY_EXISTS");
   await saveEntry(tx, ctx, e);

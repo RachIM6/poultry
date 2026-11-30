@@ -4,7 +4,10 @@ import { getTranslations } from "next-intl/server";
 import { dirOf, routing } from "@/i18n/routing";
 
 // One manifest per locale (app/manifest.ts can't vary by locale): the home-screen icon must start
-// on /ar or /fr directly, because the / → locale redirect runs on the server and fails offline.
+// on /ar or /fr directly, because the / → locale redirect runs on the server and fails offline. It reads no request
+// data: both are built at build time.
+export const generateStaticParams = () => routing.locales.map((locale) => ({ locale }));
+
 export async function GET(_: Request, { params }: RouteContext<"/[locale]/manifest.webmanifest">) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) return new Response(null, { status: 404 });
@@ -17,9 +20,9 @@ export async function GET(_: Request, { params }: RouteContext<"/[locale]/manife
     description: t("description"),
     lang: locale,
     dir: dirOf(locale),
-    // The installed app opens on the farmer's day: /today is a precached shell (offline too), with a login link
-    // when nobody has signed in on this phone yet.
-    start_url: `/${locale}/today`,
+    // The installed app opens on the farmer's day: online, the dashboard (money card, alerts; the login when signed
+    // out); offline, the worker answers it with its precached twin /today (src/sw.ts fallbacks).
+    start_url: `/${locale}/dashboard`,
     scope: "/",
     display: "standalone",
     background_color: "#f5f3ee",

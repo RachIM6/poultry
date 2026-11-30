@@ -164,6 +164,24 @@ test("the phone: a compact bar with the bell and the avatar, the same menu, sign
   expect(await deviceSession(page)).toBeNull(); // the phone forgot who was signed in, as from /more before
 });
 
+// Offline, the server can't end the session: the phone says so and keeps everything, rather than look signed out.
+test("signing out offline shows the network error and keeps the session and the phone's data", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const e164 = await ownerWithFarm(page, "Élevage Hors Ligne");
+  await scopeRemembered(page);
+  await expect(profile(page)).toHaveAccessibleName("Nadia Testeur Propriétaire");
+
+  await context.setOffline(true);
+  await context.route("**", (route) => route.abort("internetdisconnected"));
+  await profile(page).click();
+  await menu(page).getByRole("button", { name: "Se déconnecter" }).click();
+  await expect(menu(page).getByRole("alert")).toHaveText("Pas de connexion. Réessayez.");
+  await expect(page).toHaveURL(/\/fr\/dashboard$/);
+  expect(await deviceSession(page)).toMatchObject({ role: "owner", name: "Nadia Testeur" });
+  const sessions = await query<{ n: number }>(`SELECT count(*)::int AS n FROM "Session" s JOIN "User" u ON u.id = s."userId" WHERE u."phoneNumber" = $1`, [e164]);
+  expect(sessions[0].n).toBeGreaterThan(0);
+});
+
 test("an account from before names shows its phone and names itself from the menu; a worker reads « Ouvrier »", async ({ page }) => {
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage d’Avant");

@@ -1,7 +1,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import type { PrecacheEntry, RouteMatchCallback, SerwistGlobalConfig, SerwistPlugin } from "serwist";
-import { CacheFirst, ExpirationPlugin, NetworkOnly, Serwist, StaleWhileRevalidate } from "serwist";
+import { CacheFirst, disableNavigationPreload, ExpirationPlugin, NetworkOnly, Serwist, StaleWhileRevalidate } from "serwist";
 import { currentScope, localDb } from "./offline/db";
 import { BACKGROUND_SYNC_TAG, syncOnce } from "./offline/sync";
 
@@ -36,7 +36,10 @@ const serwist = new Serwist({
   // poultry-pwa §0.6: a new version waits until the user accepts it (PwaProvider's update banner sends SKIP_WAITING).
   skipWaiting: false,
   clientsClaim: true,
-  navigationPreload: true,
+  // Off: Serwist's precache answers a navigation only after awaiting its preload response, with no timeout, so on a dead
+  // link the precached shells (/today, /batches…) would wait on the network. disableNavigationPreload() below turns it
+  // off on phones whose earlier worker enabled it (the setting belongs to the registration, not the worker).
+  navigationPreload: false,
   // Not Serwist's defaultCache: it stores pages, RSC payloads and /api responses network-first, which would keep
   // signed-in data (and sync pulls) in Cache Storage on a shared phone (poultry-pwa §0.2). Only public build files here.
   runtimeCaching: [
@@ -75,6 +78,7 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+disableNavigationPreload();
 
 // clientsClaim only claims the pages open when the worker activates; PwaProvider asks again for one that was loading.
 self.addEventListener("message", (event) => {

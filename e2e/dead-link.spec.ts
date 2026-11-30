@@ -12,9 +12,8 @@ test("on a dead link, the tabs reach their offline shells and a slow sync still 
   await expect(page.getByRole("img", { name: /Jour 3 de la bande/ })).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined)); // shells precached
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
-  // The browser's navigation preload request bypasses context.route, so it would reach the server. Without it the
-  // worker fetches the page itself, through the stalled route below, as a dead link would stall the preload.
-  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => r.navigationPreload.disable()));
+  // The worker keeps navigation preload off: a preload request would bypass context.route and reach the server.
+  expect(await page.evaluate(() => navigator.serviceWorker.ready.then((r) => r.navigationPreload.getState()))).toMatchObject({ enabled: false });
 
   // Every request but /api/* stalls 30 s; /api/* answers after 7 s, past the pages' 5 s timeout.
   await context.route("**", async (route) => {

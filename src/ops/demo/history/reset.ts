@@ -1,5 +1,5 @@
 import { db, type Tx } from "@/lib/db";
-import { clearOrganizationData, DELETED, deleteUsers, KEPT, operator } from "@/ops/organization-data";
+import { clearOrganizationData, DELETED, deleteUsers, KEPT, OPERATOR_ACTIONS, operator, tables } from "@/ops/organization-data";
 import { MEMBER_EMAILS } from "./members";
 
 // DEMO_RESET=1 (src/ops/demo/history): empties the demo owner's organisation (its row, the owner's membership and
@@ -11,6 +11,8 @@ export const DEMO_PREFIX = "+2126000"; // the seed's made-up numbers (src/ops/de
 const WRITE_ONCE: [string, string][] = [["JournalEntry", "JournalEntry_immutable"], ["JournalLine", "JournalLine_immutable"], ["PostingOverride", "PostingOverride_append_only"]];
 /** Kept for the organisation itself: its legal entity (created with it), its members (handled below), its sync log (tombstoned). */
 const KEEP = ["LegalEntity", "Membership", "Change", "SyncVersion"];
+/** The operator's events stay, as a deletion keeps them (organization-data.ts): the record of what was done to it. */
+export const NOT_OPERATOR_EVENT = `NOT ("entity" = 'Organization' AND "action" IN (${[...OPERATOR_ACTIONS, "demo-reset", "demo-import"].map((a) => `'${a}'`).join(", ")}))`;
 
 export type Org = { id: string; name: string };
 
@@ -55,12 +57,16 @@ export const resetDemo = (ownerId: string, farm: Org, companies: Org[]) => db.$t
  * sync counter before it, which a transplant checks the hosted database still has.
  */
 export async function resetIn(tx: Tx, ownerId: string, farm: Org, companies: Org[]) {
-  const [before] = await tx.$queryRaw<{ version: bigint }[]>`SELECT version FROM "SyncVersion" WHERE "organizationId" = ${farm.id}::uuid`;
+  await tables(); // refused on a table nobody has classified, as a deletion is
+  // ALTER TABLE below locks the journal tables against every organisation's writes until the commit: a busy table
+  // fails the reset within 5 s instead of queuing every writer behind it.
+  await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '5s'`);
+  const [before] = await tx.$queryRaw<{ version: bigint }[]>`SELECT version FROM "SyncVersion" WHERE "organizationId" = ${farm.id}::uuid FOR UPDATE`;
   const orgIds = [farm.id, ...companies.map((c) => c.id)];
   const members = (await tx.membership.findMany({ where: { organizationId: { in: orgIds } }, select: { userId: true } })).map((m) => m.userId);
   for (const [table, trigger] of WRITE_ONCE) await tx.$executeRawUnsafe(`ALTER TABLE "${table}" DISABLE TRIGGER "${trigger}"`);
   const tombstones = await tombstone(tx, farm.id);
-  const kept = await clearOrganizationData(tx, farm.id, [...KEPT, ...DELETED].filter((t) => !KEEP.includes(t)));
+  const kept = await clearOrganizationData(tx, farm.id, [...KEPT, ...DELETED].filter((t) => !KEEP.includes(t)), { AuditEvent: `AND ${NOT_OPERATOR_EVENT}` });
   kept.Membership = (await tx.membership.deleteMany({ where: { organizationId: farm.id, userId: { not: ownerId } } })).count;
   const counts: Record<string, Record<string, number>> = { [farm.name]: kept };
   for (const c of companies) {

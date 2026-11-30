@@ -27,7 +27,10 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { themeColor: "#24211c" };
+// viewportFit cover: the page fills an iPhone's screen, globals.css pads it off the notch and the home indicator
+// (env() is 0 elsewhere). resizes-content: on Android the keyboard shrinks the page, so a bottom sheet and its Save
+// button sit above the keyboard instead of under it (Chrome's default only shrinks the visual viewport; iOS ignores it).
+export const viewport: Viewport = { themeColor: "#24211c", viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 // Unknown locales 404 in i18n/request.ts, which runs before anything below renders.
 export default async function RootLayout({ children }: LayoutProps<"/[locale]">) {

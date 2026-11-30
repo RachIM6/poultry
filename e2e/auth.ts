@@ -82,7 +82,7 @@ export async function scopeRemembered(page: Page) {
           };
           req.onerror = () => resolve(false);
         }),
-    );
+    ).catch(() => false); // signing in loads the next page in full: a read cut by that load is tried again
   await expect.poll(stored, { timeout: 15_000 }).toBe(true); // the first signed-in page may be slow under load
 }
 

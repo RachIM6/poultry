@@ -29,9 +29,9 @@ export type DowntimeRule = { id: string; farmId: string; validFrom: string; minD
  */
 export const OFFICIAL_DOWNTIME = { minDays: 20, source: "Arrêté n° 2127-05 du 15 décembre 2005, art. 4" } as const;
 
-/** PL5: the owner may set a higher figure, never a lower one. */
-export const checkDowntimeRule = (r: { minDays: number }): Result<void, "DOWNTIME_BELOW_OFFICIAL"> =>
-  r.minDays < OFFICIAL_DOWNTIME.minDays ? fail("DOWNTIME_BELOW_OFFICIAL") : ok(undefined);
+/** PL5: the owner may set a higher figure, never a lower one; at most a year (SaveDowntime's 365), said on the phone. */
+export const checkDowntimeRule = (r: { minDays: number }): Result<void, "DOWNTIME_BELOW_OFFICIAL" | "DOWNTIME_TOO_LONG"> =>
+  r.minDays < OFFICIAL_DOWNTIME.minDays ? fail("DOWNTIME_BELOW_OFFICIAL") : r.minDays > 365 ? fail("DOWNTIME_TOO_LONG") : ok(undefined);
 
 export const saleDay = (placeOn: string, saleAge: number | null) => (saleAge === null ? null : addFarmDays(placeOn as FarmDay, saleAge));
 

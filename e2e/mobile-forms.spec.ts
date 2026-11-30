@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { farmWithBatch, ownerWithFarm, scopeRemembered } from "./auth";
+import { farmDaysAgo, farmWithBatch, ownerWithFarm, queuedWrites, scopeRemembered } from "./auth";
 
 // Mobile review: forms on a phone. A sheet doesn't open the keyboard over its own Save button; a typed sheet asks before
 // Escape (Android's back) throws it away; an Arabic keyboard's digits are numbers. The sheet is the e2e-only /ui-kit's.
@@ -66,4 +66,54 @@ test("digits typed on an Arabic keyboard are saved as numbers", async ({ page })
   await page.getByLabel("العلف", { exact: true }).selectOption({ label: "بدون علف هذا اليوم" });
   await page.getByRole("button", { name: "حفظ اليوم" }).click();
   await expect(page.getByText(/الطيور الموجودة: 988/)).toBeVisible(); // 1 000 placed − 12
+});
+
+// The whole-number fields that were <input type="number"> (they emptied themselves on Arabic digits): typed in Arabic
+// digits, saved; out of range, refused on the phone with the reason, before anything is queued for the server.
+test("a routine's interval and the downtime take Arabic digits; out of range, they say why and queue nothing", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ownerWithFarm(page, "Élevage des Intervalles");
+  await scopeRemembered(page);
+  await farmWithBatch(page);
+
+  await page.goto("/fr/tasks");
+  await page.getByRole("button", { name: "Ajouter une tâche régulière" }).click();
+  const routine = page.getByRole("form", { name: "Ajouter une tâche régulière" });
+  await routine.getByLabel("Tâche").fill("Contrôle des abreuvoirs");
+  const every = routine.getByLabel("Tous les combien de jours");
+  await every.fill("");
+  await every.pressSequentially("٠");
+  const queued = await queuedWrites(page);
+  await routine.getByRole("button", { name: "Enregistrer la tâche régulière" }).click();
+  await expect(routine.getByRole("alert")).toHaveText("La tâche revient tous les 1 à 365 jours.");
+  expect(await queuedWrites(page)).toBe(queued);
+  await every.fill("");
+  await every.pressSequentially("١٤");
+  await expect(every).toHaveValue("14");
+  await routine.getByRole("button", { name: "Enregistrer la tâche régulière" }).click();
+  await expect(page.getByRole("list", { name: "Tâches régulières" }).getByRole("listitem")).toContainText("tous les 14 jours");
+
+  await page.goto("/fr/planning");
+  await page.getByRole("button", { name: "Saisir le vide sanitaire minimum" }).click();
+  const rule = page.getByRole("form", { name: "Saisir le vide sanitaire minimum" });
+  const days = rule.getByLabel("Jours minimum");
+  await rule.getByLabel("Source (document, date, page)").fill("Test E2E");
+  await rule.getByLabel("En vigueur à partir du").fill(farmDaysAgo(0));
+  const save = rule.getByRole("button", { name: "Enregistrer le minimum" });
+  const before = await queuedWrites(page);
+  for (const [typed, said] of [
+    ["٤٠٠", "Le vide sanitaire minimum ne peut pas dépasser 365 jours."],
+    ["١٥", "Le vide sanitaire ne peut pas être inférieur à 20 jours (arrêté n° 2127-05, art. 4)."],
+  ]) {
+    await days.fill("");
+    await days.pressSequentially(typed);
+    await save.click();
+    await expect(rule.getByRole("alert")).toHaveText(said);
+    await expect(days).toBeFocused(); // the field named by the error
+  }
+  expect(await queuedWrites(page)).toBe(before);
+  await days.fill("");
+  await days.pressSequentially("٣٠");
+  await save.click();
+  await expect(page.getByText("Vide sanitaire minimum : 30 j (source : Test E2E)")).toBeVisible();
 });

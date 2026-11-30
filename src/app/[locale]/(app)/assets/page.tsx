@@ -180,7 +180,7 @@ async function AssetsView() {
             t("Assets.edit"),
             <AssetActionForm kind="update" submit={t("Assets.editSave")}>
               <input type="hidden" name="assetId" value={a.id} />
-              {label(t("Assets.life"), <input type="number" name="lifeMonths" min={1} max={1200} step={1} required defaultValue={a.lifeMonths} dir="ltr" className={field} />)}
+              {label(t("Assets.life"), <input name="lifeMonths" inputMode="numeric" pattern="\d+" dir="ltr" required defaultValue={a.lifeMonths} className={field} />)}
               {label(t("Assets.residual"), <input name="residual" inputMode="decimal" defaultValue={formatMoney(a.residual).replace(" DH", "")} dir="ltr" className={field} />)}
             </AssetActionForm>,
           )}

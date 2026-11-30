@@ -378,14 +378,19 @@ function RoutineForm({ routine, today, place, onSave, onCancel }: { routine: Rou
     const data = new FormData(e.currentTarget);
     const where = placeOf(data, place.farm.id);
     if (from === "age" && where.houseId === null) return setError("errors.HOUSE_REQUIRED");
+    // SaveRoutine's ranges, on the phone: never queued to be refused at sync
+    const everyDays = Number(data.get("everyDays"));
+    const fromAge = from === "age" ? Number(data.get("fromAge")) : null;
+    if (!(everyDays >= 1 && everyDays <= 365)) return setError("errors.EVERY_DAYS_RANGE");
+    if (fromAge !== null && !(fromAge >= 0 && fromAge <= 800)) return setError("errors.FROM_AGE_RANGE");
     setError(undefined);
     await onSave({
       id: routine?.id ?? uuidv7(),
       ...where,
       title: String(data.get("title")).trim(),
-      everyDays: Number(data.get("everyDays")),
+      everyDays,
       startOn: from === "day" ? String(data.get("startOn")) : null,
-      fromAge: from === "age" ? Number(data.get("fromAge")) : null,
+      fromAge,
       stopOn: routine?.stopOn ?? null, // a stop day already set stays; "Arrêter" sets it
     });
   };
@@ -393,7 +398,7 @@ function RoutineForm({ routine, today, place, onSave, onCancel }: { routine: Rou
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" aria-label={label}>
       <Field label={t("Tasks.task")}>{(id) => <input id={id} name="title" required maxLength={120} defaultValue={routine?.title} className={field} />}</Field>
-      <Field label={t("Tasks.everyDays")}>{(id) => <input id={id} name="everyDays" type="number" min={1} max={365} required defaultValue={routine?.everyDays ?? 1} className={field} />}</Field>
+      <Field label={t("Tasks.everyDays")}>{(id) => <input id={id} name="everyDays" inputMode="numeric" pattern="\d+" dir="ltr" required defaultValue={routine?.everyDays ?? 1} className={field} />}</Field>
       <fieldset className="flex flex-col gap-1">
         <legend>{t("Tasks.from")}</legend>
         <label className="flex min-h-11 items-center gap-3"><input type="radio" checked={from === "day"} onChange={() => setFrom("day")} className="size-5" />{t("Tasks.fromCalendar")}</label>
@@ -402,7 +407,7 @@ function RoutineForm({ routine, today, place, onSave, onCancel }: { routine: Rou
       {from === "day" ? (
         <Field label={t("Tasks.startOn")}>{(id) => <input id={id} name="startOn" type="date" required defaultValue={routine?.startOn ?? today} className={field} />}</Field>
       ) : (
-        <Field label={t("Tasks.fromAgeLabel")}>{(id) => <input id={id} name="fromAge" type="number" min={0} max={800} required defaultValue={routine?.fromAge ?? undefined} className={field} />}</Field>
+        <Field label={t("Tasks.fromAgeLabel")}>{(id) => <input id={id} name="fromAge" inputMode="numeric" pattern="\d+" dir="ltr" required defaultValue={routine?.fromAge ?? undefined} className={field} />}</Field>
       )}
       <PlaceFields {...place} value={routine ?? undefined} />
       {from === "age" && <p className="text-sm text-ink-2">{t("Tasks.needsHouse")}</p>}

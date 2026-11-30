@@ -17,6 +17,8 @@ const whole = (form: FormData, key: string) => {
   const v = text(form, key);
   return v === null ? null : Number(v); // not a whole number: INVALID_INPUT
 };
+/** Typed, and outside LoanInput's / SubsidyInput's range: said as such, not as INVALID_INPUT. */
+const outside = (n: number | null, min: number, max: number) => n !== null && !(n >= min && n <= max);
 /** "5,55" (a percentage, at most 3 decimals) → 5 550, in 1/100 000; null when it isn't one. Digits only, no float (FX1). */
 const rate = (form: FormData) => {
   const m = /^(\d{1,3})(?:[.,](\d{1,3}))?$/.exec((text(form, "rate") ?? "").replace(/\s/g, ""));
@@ -51,6 +53,8 @@ export async function createLoanAction(form: FormData): Promise<LoanState> {
     deferral: whole(form, "deferral") ?? 0,
     firstDueOn: form.get("firstDueOn"),
   };
+  if (outside(loan.installments, 1, 600)) return { messageKey: "errors.INSTALLMENTS_RANGE" };
+  if (outside(loan.deferral, 0, 120)) return { messageKey: "errors.DEFERRAL_RANGE" };
   return run((ctx) => createLoan(ctx, loan), "Loans.created");
 }
 
@@ -87,5 +91,6 @@ export async function createSubsidyAction(form: FormData): Promise<LoanState> {
     assetIds: form.getAll("assetId"),
     inalienableYears: whole(form, "inalienableYears"),
   };
+  if (outside(subsidy.inalienableYears, 1, 99)) return { messageKey: "errors.INALIENABLE_RANGE" };
   return run((ctx) => createSubsidy(ctx, subsidy), "Subsidies.created");
 }

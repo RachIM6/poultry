@@ -71,6 +71,10 @@ export async function importAction(_: ImportState, form: FormData): Promise<Impo
       endDay: form.get("endDay"),
       closingCentimes: String(text("closing").startsWith("-") ? -closing : closing),
     };
+    // ImportBankFile's ranges, said as such rather than as INVALID_INPUT
+    const { skipLines, dateColumn, labelColumn, amountColumn, debitColumn, creditColumn } = csv.mapping;
+    if (!(skipLines >= 0 && skipLines <= 50)) return { messageKey: "errors.IMPORT_SKIP_RANGE" };
+    if ([dateColumn, labelColumn, amountColumn, debitColumn, creditColumn].some((c) => c !== null && !(c >= 1 && c <= 100))) return { messageKey: "errors.IMPORT_COLUMN_RANGE" };
   }
   const treasuryId = String(form.get("treasuryId"));
   const dryRun = form.get("intent") !== "import";

@@ -52,13 +52,14 @@ export function SyncPanel() {
 }
 
 /**
- * poultry-pwa §0.8: whether the browser keeps this phone's data (persist(): the answer PwaProvider asked for, without a
- * second prompt). Not kept and not installed, the advice is to install: Safari wipes a site's storage after 7 days unused.
+ * poultry-pwa §0.8: whether the browser keeps this phone's data. persisted() only reads the answer PwaProvider asked for:
+ * a status line never prompts (Firefox's persist() can). Not kept and not installed, the advice is to install: Safari
+ * wipes a site's storage after 7 days unused.
  */
 function Kept() {
   const t = useTranslations();
   const [kept, setKept] = useState<boolean>();
-  useEffect(() => void navigator.storage?.persist?.().then(setKept, () => setKept(false)), []);
+  useEffect(() => void navigator.storage?.persisted?.().then(setKept, () => setKept(false)), []);
   if (kept === undefined) return null;
   if (kept) return <p className="text-sm text-ink-2">{t("Sync.kept")}</p>;
   if (isInstalled()) return <p className="text-sm text-ink-2">{t("Sync.notKept")}</p>;

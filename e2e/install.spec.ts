@@ -40,6 +40,9 @@ test("without an install offer, Android's steps come first and the others fold a
   await expect(page.getByRole("heading", { name: "iPhone et iPad (Safari)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ordinateur (Chrome ou Edge)" })).toBeVisible();
   expect(errors).toEqual([]);
+  // Signed out, « Retour » leads to the sign-in.
+  await page.getByRole("main").getByRole("link", { name: "Retour", exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/login$/);
 });
 
 test("Chrome's install offer becomes a button that opens its dialog", async ({ page }) => {
@@ -166,11 +169,15 @@ test("the installed app's sign-in offers no install", async ({ page }) => {
 // this phone's data. The browser's answer is stubbed: Chromium grants persistence by its own heuristics.
 test("signed in without installing, « Plus » offers the install and /sync advises it", async ({ page }) => {
   test.setTimeout(90_000);
-  await page.addInitScript(() => (StorageManager.prototype.persist = () => Promise.resolve(false)));
+  await page.addInitScript(() => (StorageManager.prototype.persisted = () => Promise.resolve(false)));
   await ownerWithFarm(page, "Élevage de l’Installation");
   await scopeRemembered(page);
   await page.goto("/fr/more");
-  await expect(page.getByRole("main").getByRole("link", { name: "Installer l'application" })).toHaveAttribute("href", "/fr/install");
+  await page.getByRole("main").getByRole("link", { name: "Installer l'application" }).click();
+  await expect(page).toHaveURL(/\/fr\/install$/);
+  // Signed in, « Retour » leads back into the app, not to the sign-in.
+  await page.getByRole("main").getByRole("link", { name: "Retour", exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/dashboard$/);
 
   await page.goto("/fr/sync");
   await expect(page.getByText("Le navigateur peut effacer ces données s’il manque de place, et sur iPhone", { exact: false })).toBeVisible();
@@ -181,7 +188,7 @@ test("in the installed app, « Plus » has no install entry and /sync says the d
   test.setTimeout(90_000);
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
-    StorageManager.prototype.persist = () => Promise.resolve(true);
+    StorageManager.prototype.persisted = () => Promise.resolve(true);
   });
   await ownerWithFarm(page, "Élevage de l’Application");
   await scopeRemembered(page);

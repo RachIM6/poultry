@@ -58,7 +58,11 @@ test("each locale links its own manifest, starting on that locale", async ({ pag
 });
 
 // Browsers ask /favicon.ico on their own; the icons are cached a day instead of asked again on every load.
-test("the favicon answers, and the icons are cached", async ({ request }) => {
+test("the favicon answers, and the icons are cached", async ({ page, request }) => {
+  await page.goto("/fr/login");
+  const icons = await page.locator('link[rel="icon"]').evaluateAll((links) => links.map((l) => [l.getAttribute("href"), l.getAttribute("type")]));
+  expect(icons).toEqual([[expect.stringMatching(/^\/favicon\.ico\b/), "image/x-icon"], ["/icon.svg", "image/svg+xml"]]);
+  expect((await request.get("/icon.svg")).ok()).toBe(true);
   const favicon = await request.get("/favicon.ico");
   expect(favicon.status()).toBe(200);
   expect(favicon.headers()["content-type"]).toBe("image/x-icon");

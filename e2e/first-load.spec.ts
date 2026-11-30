@@ -28,11 +28,15 @@ test("a new phone says its data is loading, or waits for the network, never « n
   await second.goto("/fr/batches");
   await expect(second.getByText("Chargement de vos données sur ce téléphone…")).toBeVisible();
   await expect(second.getByText("Aucune bande pour l’instant.")).toHaveCount(0);
+  // A pull stuck for 10 s (a dead link, no service worker yet): the screen comes back under the note, usable.
+  await expect(second.getByRole("heading", { level: 1, name: "Bandes" })).toBeVisible({ timeout: 15_000 });
+  await expect(second.getByText("Chargement de vos données sur ce téléphone…")).toBeVisible();
 
-  // The pull fails (no network): the screen says the data comes once connected, still not « no batch ».
+  // The pull fails (no network): the note says the data comes once connected, and the screen shows under it, so its
+  // forms still record offline.
   release("abort");
   await expect(second.getByText("Pas de réseau : vos données s’afficheront ici dès que le téléphone sera connecté.")).toBeVisible();
-  await expect(second.getByText("Aucune bande pour l’instant.")).toHaveCount(0);
+  await expect(second.getByRole("heading", { level: 1, name: "Bandes" })).toBeVisible();
 
   await second.unroute("**/api/sync/pull**", held);
   await second.reload();

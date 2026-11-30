@@ -2,6 +2,7 @@ import { useTranslations } from "next-intl";
 import type { ComponentProps } from "react";
 import { pageWindow } from "@/components/paging";
 import { Link } from "@/i18n/navigation";
+import { formatCount } from "@/lib/format";
 
 // tasks/plan-ui-cleanup.md §2.5: « 26–50 sur 132 · ‹ Précédent 1 … 4 5 6 … 12 Suivant › », as links (`?page=`), for the
 // server pages and the phone's lists alike (a client list navigates to the same shell, offline too: src/sw.ts).
@@ -34,7 +35,7 @@ export function Pager({ page, size, total, href }: { page: number; size: number;
   return (
     <nav aria-label={t("pagination")} className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm print:hidden">
       <span className="me-auto text-ink-2">
-        {t("range", { from: String((page - 1) * size + 1), to: String(Math.min(page * size, total)), total: String(total) })}
+        {t("range", { from: formatCount((page - 1) * size + 1), to: formatCount(Math.min(page * size, total)), total: formatCount(total) })}
       </span>
       {step(page - 1, t("previous"), "‹", true)}
       {pageWindow(page, count).map((n, i) =>

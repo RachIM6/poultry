@@ -102,15 +102,20 @@ BETTER_AUTH_SECRET='<the value set in Vercel>' DEMO_PHONE=+2126XXXXXXXX DEMO_INT
   ```
 
   The import refuses when the hosted organisation changed since the backup (its sync counter moved: take a new backup
-  and tell it again), when the schemas differ, or when a member's email or number is already someone else's there; run
-  again, it adds nothing. The export file holds the members' password hashes: keep it local, delete it afterwards.
+  and tell it again), when the history was told on another day (its "today" is the day it was told), when the schemas
+  differ, or when a member's email or number is already someone else's there; run again, it adds nothing. It keeps
+  the hosted organisation's operator events (exports, departures, resets) and adds a `demo-import` one. The export file holds the members' password hashes: keep it local, delete it afterwards.
   The same command without the stage (`DEMO_HISTORY_FROM` straight against Supabase) gives the same result, in hours.
 
   - `DEMO_RESET=1` first empties the account's organisation (its row, the owner's membership, password, sessions and
     own settings stay; phones get a deletion for every record they kept) and deletes the old scenario's SARL and its
     made-up users. It is refused unless the account co-owns a company the seed made and every farm and member of
     those organisations is the seed's: a customer's organisation is never wiped. The ledger's write-once triggers are
-    lifted inside that one transaction only, which holds the journal tables for its few seconds.
+    lifted inside that one transaction only, which locks the journal tables (`JournalEntry`, `JournalLine`,
+    `PostingOverride`) against every organisation's writes until it commits: briefly for `DEMO_RESET=1` alone (one delete a table),
+    but the import's whole run (the reset and its 89 000 rows, minutes). Run the import when nobody uses the hosted
+    database. If a journal write is under way, the reset gives up after 5 s (`lock_timeout`) instead of making every
+    writer wait behind it: run it again.
   - The members' passwords are generated (16 characters) and written only to `DEMO_MEMBERS_FILE` (email, role, name,
     password; default `C:\tmp\demo-members.txt`), never printed. A second run keeps them; `DEMO_MEMBERS_ROTATE=1` sets
     new ones (a member missing from the file gets a new one too).
@@ -118,8 +123,10 @@ BETTER_AUTH_SECRET='<the value set in Vercel>' DEMO_PHONE=+2126XXXXXXXX DEMO_INT
     entered, a withdrawal running, the grower feed under its threshold, a post-dated cheque in the portfolio, a few
     unread notifications; none of the history's notifications is pushed to phones). Run again: `nothing added`.
   - From 2025-01-01: about 15 400 writes and 115 online actions on the stage, some 89 000 rows (a 37 MB file); the
-    import is a few hundred statements. A failure stops either with the refused write or statement, and changes nothing
-    on Supabase (one transaction): run the same command again.
+    import is a few hundred statements. A failure stops either with the refused write or statement. A failed import
+    changes nothing on Supabase (one transaction): run the same command again. The history told straight against
+    Supabase is not one transaction (the reset is, the story's writes are not): a failure leaves it half told; run it
+    again with `DEMO_RESET=1`.
 - Two URLs because the tools read TLS settings differently: Prisma's engine only knows `sslmode=require` (encrypted;
   it accepts any certificate unless told otherwise), while node-postgres reads `require` as "verify the certificate",
   which fails without Supabase's CA, hence `verify-full` with `sslrootcert`. `sslrootcert` is a path from the current
@@ -246,8 +253,8 @@ needed (SMS code login stays off, `AUTH_SMS_ENABLED` unset).
   them onto the database's own connections. Supabase recommends 1; 3 is a decided default, to review if the logs show
   "timeout exceeded when trying to connect".
 - Transaction mode gives a connection for one transaction only. The code is safe with it: pg sends unnamed statements
-  (no prepared statement survives the transaction), locks are `pg_advisory_xact_lock` only, and there is no `SET`,
-  `LISTEN` or temporary table.
+  (no prepared statement survives the transaction), locks are `pg_advisory_xact_lock` only, and there is no session
+  `SET` (the demo reset's `SET LOCAL` ends with its transaction), `LISTEN` or temporary table.
 - An interactive transaction gives up after 15 s, waiting at most 5 s for a connection (`SYNC_TX`): well inside the
   60 s and 300 s `maxDuration`.
 

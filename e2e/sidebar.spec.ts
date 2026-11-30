@@ -70,18 +70,18 @@ test("wide screens, unfolded: the role's groups open under their headings and ma
   await expect(nav(page).getByRole("list", { name: "Argent" }).getByRole("link", { name: "Trésorerie" })).toBeVisible();
   await expect(nav(page).getByRole("list", { name: "Conformité" }).getByRole("link", { name: "Registre des visiteurs" })).toBeVisible();
   const account = nav(page).getByRole("list", { name: "Compte" });
-  // U20: the language and the sign-out are in the header's menu; « Mes exploitations » is the last link.
-  await expect(account.getByRole("link")).toHaveText(["Membres", "Mes exploitations"]);
+  // U20: the language and the sign-out are in the header's menu; « Installer l'application » outside the installed app.
+  await expect(account.getByRole("link")).toHaveText(["Membres", "Mes exploitations", "Installer l'application"]);
   // tasks/plan-ui-cleanup.md §3: the notifications and the sync are the header's bell and chip on wide screens.
   for (const name of ["Notifications", "Synchronisation"]) await expect(nav(page).getByRole("link", { name })).toHaveCount(0);
 
   // Every group open: 44 px targets, no label cut at 288 px (« Cadavres, fumier et nuisibles », « Clôture de l’exercice »).
   for (const name of ["Élevage", "Comptabilité de l’exercice"]) await heading(name).click();
   expect(await fits(nav(page))).toEqual([]);
-  // One entry per topic, its other pages as the page's tabs: 25 links in the groups, not 34.
-  const counts = { Élevage: 8, Argent: 4, "Comptabilité de l’exercice": 6, Conformité: 5, Compte: 2 };
+  // One entry per topic, its other pages as the page's tabs: 26 links in the groups, not 34 (« Installer l'application » outside the installed app).
+  const counts = { Élevage: 8, Argent: 4, "Comptabilité de l’exercice": 6, Conformité: 5, Compte: 3 };
   for (const [name, n] of Object.entries(counts)) await expect(nav(page).getByRole("list", { name }).getByRole("link"), name).toHaveCount(n);
-  await expect(nav(page).locator("ul[aria-labelledby] a")).toHaveCount(25);
+  await expect(nav(page).locator("ul[aria-labelledby] a")).toHaveCount(26);
   await expect(nav(page).getByRole("list", { name: "Comptabilité de l’exercice" }).getByRole("link")).toHaveText([
     "Livres comptables", "Résultats et budget", "Clôture de l’exercice", "Immobilisations", "Emprunts et subventions", "Paramètres comptables",
   ]);
@@ -195,7 +195,7 @@ test("wide screens, folded: a 72 px rail whose group icons open a side panel, re
   await expect(books).toBeFocused();
   await icon("Compte").click();
   const accountPanel = page.locator(`#${await icon("Compte").getAttribute("aria-controls")}`);
-  await expect(accountPanel.getByRole("link")).toHaveText(["Membres", "Mes exploitations"]); // U20: no « Langue et déconnexion »
+  await expect(accountPanel.getByRole("link")).toHaveText(["Membres", "Mes exploitations", "Installer l'application"]); // U20: no « Langue et déconnexion »
   await accountPanel.getByRole("button", { name: "Fermer le panneau" }).click();
   await expect(accountPanel).toBeHidden();
   await expect(icon("Compte")).toBeFocused();
@@ -291,10 +291,10 @@ test("the phone: the « Plus » tab still opens /more, the notifications and the
   await nav(page).getByRole("link", { name: "Plus", exact: true }).click();
   await page.waitForURL(/\/fr\/more$/);
   await expect(page.getByRole("heading", { name: "Plus", level: 1 })).toBeVisible();
-  // The sidebar's 25 entries, and the two the wide header holds (tasks/plan-ui-cleanup.md §3).
+  // The sidebar's 26 entries, and the two the wide header holds (tasks/plan-ui-cleanup.md §3).
   const more = page.getByRole("main");
-  await expect(more.getByRole("region", { name: "Compte" }).getByRole("link")).toHaveText(["Membres", "Mes exploitations", "Notifications", "Synchronisation"]);
-  await expect(more.getByRole("link")).toHaveCount(27);
+  await expect(more.getByRole("region", { name: "Compte" }).getByRole("link")).toHaveText(["Membres", "Mes exploitations", "Installer l'application", "Notifications", "Synchronisation"]);
+  await expect(more.getByRole("link")).toHaveCount(28);
   await expect(more.getByRole("link", { name: "Clôture de l’exercice" })).toHaveAttribute("href", "/fr/closing/count");
   await page.getByRole("main").getByRole("link", { name: "Trésorerie" }).click();
   await page.getByRole("main").getByRole("link", { name: "Retour" }).click(); // the phone's way back to « Plus »

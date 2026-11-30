@@ -1,3 +1,4 @@
+import { isInstalled } from "@/components/install-prompt";
 import type { MessagePath } from "@/i18n/pick";
 import { can } from "@/lib/permissions";
 import { pulls } from "@/lib/sync/views";
@@ -73,6 +74,8 @@ const GROUPS: { title: string; icon: string; links: { href: string; label: strin
       { href: "/settings/members", label: "Members.title", icon: "M16 20a4 4 0 0 0-8 0M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM21 20a3 3 0 0 0-3-3M17.5 11a2.5 2.5 0 1 0 0-5", show: (ctx) => can(ctx, "members.manage") },
       // SPEC-m5 PA2: switch farms, accept an invitation, or join another farm with an invite code (ADR-015).
       { href: "/organizations", label: "Organizations.title", icon: "M7 7h13l-3-3M17 17H4l3 3" },
+      // The sign-in's install offer, for whoever signed in without installing; gone in the installed app. No popup.
+      { href: "/install", label: "Install.title", icon: "M12 4v11M7 10l5 5 5-5M5 20h14", show: () => !isInstalled() },
       { href: "/inbox", label: "Inbox.open", phone: true },
       { href: "/sync", label: "More.sync", phone: true },
     ],

@@ -4,6 +4,9 @@ import { InboxScreen } from "@/components/inbox";
 import { Page } from "@/components/page";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Inbox.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Inbox", "Nav", "Notifications.templates", "Sync.login", "Sync.refused", "Sync.signedOut", "Ui", "errors"];

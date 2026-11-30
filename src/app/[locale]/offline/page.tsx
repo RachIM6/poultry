@@ -1,6 +1,9 @@
 import { useTranslations } from "next-intl";
 import { primary } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Offline.title");
 
 // Precached by the service worker and shown for pages not yet saved on this phone (src/sw.ts).
 export default function Offline() {

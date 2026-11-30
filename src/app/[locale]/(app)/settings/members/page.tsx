@@ -14,6 +14,9 @@ import { SheetButton } from "@/components/sheet";
 import { card, primarySm } from "@/components/ui";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Members.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Members", "Nav", "Offline", "Sync.refused", "Ui", "errors"];

@@ -1,6 +1,9 @@
 import { BatchesScreen } from "@/components/batches";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Batches.title");
 
 // The refusals these screens can show: the codes of the domain rules they run on the phone (no server form here).
 const ERRORS = `

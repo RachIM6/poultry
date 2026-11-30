@@ -17,6 +17,9 @@ import { Num, Scroll } from "@/components/num";
 import { Page } from "@/components/page";
 import { ScheduleForm } from "./form";
 import { ResultsTabs } from "./results-tabs";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Results.section");
 
 // SPEC-finance FN13: each batch's result side by side, newest first, so the owner compares it with the last batches.
 // Online, owner and manager; computed from the server's records, never cached. An open laying flock's laying period and

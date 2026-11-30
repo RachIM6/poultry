@@ -12,6 +12,9 @@ import { ClientMessages } from "@/i18n/client-messages";
 import { redirect } from "@/i18n/navigation";
 import { getSession, hasPassword, myOrganizations, profileOf } from "@/modules/identity";
 import { acceptAndOpen, openFarm } from "./actions";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Organizations.title");
 
 // SPEC-m5 PA2: the farms this person can open (a vet or an accountant often serves several) and the invitations
 // waiting for them. Each farm's data stays in its own database on the phone. Also the person's own name and password

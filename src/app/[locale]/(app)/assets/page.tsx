@@ -17,6 +17,9 @@ import { getTenantContext } from "@/modules/identity";
 import { AssetActionForm, AssetForm, TreasurySelect } from "./form";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Assets.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Assets", "Files", "Nav", "Offline", "Sync.refused", "Ui", "errors"];

@@ -51,11 +51,15 @@ test("the sheet: first field focused, Tab stays inside, Escape and « Fermer » 
   await opener.click();
   await expect(sheet).toBeVisible();
   await expect(sheet.getByLabel("Libellé")).toBeFocused();
-  // The page behind is inert: Tab cycles through the sheet's controls only (the browser's own UI may take a turn).
+  // The page behind is inert: Tab cycles through the sheet's 5 controls only; the browser's own UI may take one turn
+  // (the focus then leaves the document), never two.
+  const stops: string[] = [];
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement?.closest("dialog")))).toBe(true);
+    stops.push(await page.evaluate(() => (document.activeElement?.closest("dialog") ? "sheet" : document.activeElement === document.body ? "browser" : "page")));
   }
+  expect(stops.filter((s) => s !== "sheet").length, stops.join()).toBeLessThanOrEqual(1);
+  expect(stops).not.toContain("page");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(opener).toBeFocused();

@@ -5,7 +5,7 @@ import type { MessagePath } from "@/i18n/pick";
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = [
   "App", "Biosecurity", "Cleanout", "Day", "Disposal", "Documents", "Inspection", "Nav", "Protocol.methods",
-  "Register", "Sync.login", "Sync.signedOut", "Treatment.routes", "Types", "Visitors",
+  "Register", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Treatment.routes", "Types", "Visitors",
 ];
 
 // A static shell, precached by the service worker (src/app/serwist): the farm, its documents, logs and batches come from

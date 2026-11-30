@@ -17,6 +17,7 @@ import { Pager } from "@/components/pager";
 import { pageOf, pickTab, TABLE_PAGE } from "@/components/paging";
 import { Tabs } from "@/components/tabs";
 import { card, field, primarySm, secondarySm } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC N1–N2 on the static /inbox shell: the list comes from the phone's database (synced like the farms);
 // push, the test and quiet hours need the network. tasks/plan-ui-cleanup.md §3: « Non lues · Toutes · Réglages » as
@@ -36,7 +37,11 @@ export function InboxScreen() {
       </p>
     );
   }
-  return <Inbox key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Inbox {...scope} />
+    </FirstPull>
+  );
 }
 
 function Inbox({ userId, organizationId, role }: Scope) {

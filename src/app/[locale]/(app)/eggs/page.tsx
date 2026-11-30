@@ -6,7 +6,7 @@ import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Closing", "EggSale", "EggStock", "Farms.saveFailed", "Farms.saved", "Nav", "Sale", "Sync.login", "Sync.signedOut", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Closing", "EggSale", "EggStock", "Farms.saveFailed", "Farms.saved", "Nav", "Sale", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): the egg stock comes from IndexedDB (SPEC-m3 E4).
 // The screen puts its opener in `#actions` and reads its page (?page=).

@@ -50,6 +50,7 @@ import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
 import { danger, field, ghost, link, primary, primarySm, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC S1–S3 on the static /stock shell: everything from and to the phone's database (ADR-003). Workers get no money
 // from the server at all (I5), so the money parts only render for those allowed to manage stock.
@@ -78,7 +79,11 @@ export function StockScreen() {
       </p>
     );
   }
-  return <Stock key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Stock {...scope} />
+    </FirstPull>
+  );
 }
 
 type Write = (mutation: { type: string; payload: unknown }, records: { entity: string; id: string; data: unknown }[]) => Promise<boolean>;

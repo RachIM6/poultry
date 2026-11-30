@@ -383,6 +383,8 @@
     "upToDate": "Tout est envoyé.",
     "lastSync": "Dernière synchronisation : {time}",
     "never": "Pas encore synchronisé sur ce téléphone.",
+    "firstPull": "Chargement de vos données sur ce téléphone…",
+    "firstPullOffline": "Pas de réseau : vos données s’afficheront ici dès que le téléphone sera connecté.",
     "offline": "Pas de réseau pour l’instant. Nouvel essai automatique.",
     "unauthenticated": "Session expirée. Reconnectez-vous pour envoyer vos modifications : elles restent sur ce téléphone.",
     "wrongScope": "Ce téléphone a changé de compte. Reconnectez-vous.",

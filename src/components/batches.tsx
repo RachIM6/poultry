@@ -30,6 +30,7 @@ import { Page } from "@/components/page";
 import { SaveStatus } from "@/components/save-status";
 import { pickTab } from "@/components/paging";
 import { card, link, primarySm, secondarySm } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC §9.3 budget (ADR-009, T25): the day's entry loads with the page; the rest of the batch screen comes in its own
 // chunks right after. The service worker precaches every chunk, so they load offline too.
@@ -89,7 +90,11 @@ export function BatchesScreen() {
       </Page>
     );
   }
-  return <Batches key={scopeKey(scope)} {...scope} openId={openId} waiting={waiting} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope} main>
+      <Batches {...scope} openId={openId} waiting={waiting} />
+    </FirstPull>
+  );
 }
 
 function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waiting: ReactNode }) {

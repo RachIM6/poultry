@@ -16,6 +16,16 @@ declare const self: ServiceWorkerGlobalScope;
 
 const DAY = 24 * 60 * 60;
 
+// Runtime-cached build files are stored without Skew Protection's ?dpl= (see precacheOptions), so the next deployment's
+// URL for the same file finds them, online or not.
+const noDpl: SerwistPlugin = {
+  cacheKeyWillBeUsed: async ({ request }) => {
+    const url = new URL(request.url);
+    url.searchParams.delete("dpl");
+    return url.href;
+  },
+};
+
 // Pages and RSC fetches (a tap on a link), not /api/*: a sync pull can take longer than this on 3G.
 const isPage: RouteMatchCallback = ({ request, url, sameOrigin }) =>
   sameOrigin && !url.pathname.startsWith("/api/") && (request.mode === "navigate" || request.headers.get("RSC") === "1" || url.searchParams.has("_rsc"));
@@ -36,8 +46,9 @@ const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   // Three downloads at a time (default 10), so the first install doesn't saturate a 3G link. A shell's tab and page
   // (`?tab=`, `?page=`, tasks/plan-ui-cleanup.md §2.4) are read by the screen, so they open the same precached shell;
-  // utm_ and fbclid are Serwist's defaults, which this list replaces.
-  precacheOptions: { concurrency: 3, ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^tab$/, /^page$/] },
+  // utm_ and fbclid are Serwist's defaults, which this list replaces. dpl: Vercel's Skew Protection adds ?dpl=<deployment>
+  // to /_next/static URLs, and the precache keys have none.
+  precacheOptions: { concurrency: 3, ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^tab$/, /^page$/, /^dpl$/] },
   // poultry-pwa §0.6: a new version waits until the user accepts it (PwaProvider's update banner sends SKIP_WAITING).
   skipWaiting: false,
   clientsClaim: true,
@@ -49,12 +60,12 @@ const serwist = new Serwist({
   // signed-in data (and sync pulls) in Cache Storage on a shared phone (poultry-pwa §0.2). Only public build files here.
   runtimeCaching: [
     {
-      matcher: /\/_next\/static\/.+\.(?:js|css)$/i, // content-hashed
-      handler: new CacheFirst({ cacheName: "next-static", plugins: [new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 30 * DAY })] }),
+      matcher: ({ sameOrigin, url }) => sameOrigin && /^\/_next\/static\/.+\.(?:js|css)$/i.test(url.pathname), // content-hashed; the path, so ?dpl= matches
+      handler: new CacheFirst({ cacheName: "next-static", plugins: [noDpl, new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 30 * DAY })] }),
     },
     {
       matcher: ({ sameOrigin, url }) => sameOrigin && /\.(?:png|svg|ico|webp|woff2?)$/i.test(url.pathname),
-      handler: new StaleWhileRevalidate({ cacheName: "static-assets", plugins: [new ExpirationPlugin({ maxEntries: 64 })] }),
+      handler: new StaleWhileRevalidate({ cacheName: "static-assets", plugins: [noDpl, new ExpirationPlugin({ maxEntries: 64 })] }),
     },
     { matcher: (options) => Date.now() < deadUntil && isPage(options), handler: new NetworkOnly({ networkTimeoutSeconds: 1 }) },
     { matcher: isPage, handler: new NetworkOnly({ networkTimeoutSeconds: 5, plugins: [watchLink] }) },

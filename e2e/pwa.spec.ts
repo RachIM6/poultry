@@ -72,6 +72,25 @@ test("a new version waits for the user, then reloads the page", async ({ page })
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/serwist\/sw\.js\?next$/);
 });
 
+// Vercel's Skew Protection adds ?dpl=<deployment id> to /_next/static URLs; the precache keys have none.
+test("offline, a precached script asked with Skew Protection's ?dpl= comes from the precache", async ({ page, context }) => {
+  await page.goto("/fr/login");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const src = await page.locator('script[src*="/_next/static/"]:not([nomodule])').first().getAttribute("src");
+
+  await context.setOffline(true);
+  await context.route("**", (route) => route.abort("internetdisconnected"));
+  const served = await page.evaluate(async (path) => {
+    const url = new URL(path!, location.href);
+    url.searchParams.set("dpl", "dpl_next");
+    const res = await fetch(url);
+    return { status: res.status, length: (await res.text()).length };
+  }, src);
+  expect(served.status).toBe(200);
+  expect(served.length).toBeGreaterThan(0);
+});
+
 // The phone's « Plus » tab is a precached shell too: offline, the screens it lists (farms, eggs, climate…) stay reachable.
 test("offline, « Plus » opens and leads to a precached screen", async ({ page, context }) => {
   test.setTimeout(90_000);

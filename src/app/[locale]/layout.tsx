@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Readex_Pro } from "next/font/google";
 import { locale } from "next/root-params";
 import { getTranslations } from "next-intl/server";
+import { DIGITS_SCRIPT } from "@/components/digits";
 import { CAPTURE_SCRIPT } from "@/components/install-prompt";
 import { PwaProvider } from "@/components/pwa-provider";
 import { NAV_SCRIPT } from "@/components/nav-mode";
@@ -39,6 +40,8 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
         <script dangerouslySetInnerHTML={{ __html: CAPTURE_SCRIPT }} />
         {/* The folded sidebar, before the first paint (nav-mode.ts). */}
         <script dangerouslySetInnerHTML={{ __html: NAV_SCRIPT }} />
+        {/* Arabic-script digits typed in a number field become ASCII (digits.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: DIGITS_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
         {/* What the layouts' client components read (PwaProvider, AppNav, the error boundary); pages add theirs. */}

@@ -19,14 +19,14 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
    - Never cache responses that carry `Set-Cookie`, tokens, or anything from another origin.
 3. **Pages that must work offline are static shells.** With `cacheComponents`, keep them fully prerendered (○ in the build output) and load user data on the client from IndexedDB. A page that reads cookies or headers is dynamic and cannot be precached.
 4. **One manifest per locale**, served at `/{locale}/manifest.webmanifest` (`src/app/[locale]/manifest.webmanifest/route.ts`).
-   - `start_url` is `/ar` or `/fr` because the `/` → locale redirect runs on the server and fails offline.
-   - `id` is `/`, so one app per user whatever the locale. **Never change `id`**, and avoid changing `start_url`: browsers treat it as a new app (users must reinstall).
+   - `start_url` is `/ar/dashboard` or `/fr/dashboard`: locale-prefixed because the `/` → locale redirect runs on the server and fails offline. Online it opens the dashboard (or the login when signed out); offline the worker answers `/dashboard` with its precached twin `/today` (`src/sw.ts` fallbacks).
+   - `id` is `/`, so one app per user whatever the locale. **Never change `id`**: it is the installed app's identity, and a new one is a new app (users must reinstall). With `id` set, a `start_url` change keeps the installed app.
+   - Both manifests are prerendered at build time (`generateStaticParams` in the route): they read no request data.
    - `lang` and `dir` match the locale. Icons: 192 and 512 PNG, plus a 512 maskable.
    - Installed apps pick up manifest changes late or only after reinstall (iOS: reinstall only). Get names and icons right before the pilot.
 5. **The service worker is first-party and self-contained.** Bundle everything into `/serwist/sw.js` from `src/sw.ts`. No `importScripts()` from a CDN: it is a supply-chain risk, and it breaks the first offline install when the CDN is unreachable.
 6. **Updates must not mix versions silently.** web.dev advises against `skipWaiting()` without the user's consent: a page loaded with old JS can be served the new worker's assets, and old precached chunks are deleted on activation, which breaks lazy loads offline.
-   - Target: the new worker waits; the app shows "New version available, reload" and calls `skipWaiting` when the user agrees, never during a half-filled form.
-   - ⚠️ **Current deviation:** `src/sw.ts` sets `skipWaiting: true, clientsClaim: true` (Serwist template). Fix it with the update banner when the sync client lands (T9), before Checkpoint C.
+   - In place: `src/sw.ts` sets `skipWaiting: false`; the new worker waits, and `PwaProvider`'s update banner ("Une nouvelle version de l’application est prête.") sends `SKIP_WAITING` when the user taps « Mettre à jour », then reloads. `clientsClaim: true` stays, so the first install controls the open page.
 7. **Never reload the page on reconnect.** `PwaProvider` sets `reloadOnOnline={false}`: Serwist's default reload wipes a half-filled daily entry. Reconnecting triggers a sync (T9), not a reload.
 8. **Ask for persistent storage and handle full storage.**
    - `navigator.storage.persist()` runs on start (`PwaProvider`). Chrome grants it silently by heuristics (installed, bookmarked, engagement, notification permission); Firefox asks the user; WebKit uses heuristics, and opening as a Home Screen app counts.
@@ -41,7 +41,7 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
     - Lighthouse 12 removed the PWA / installable audit, and `Page.getInstallabilityErrors` returns `[]` even without a manifest. Use `Page.getAppManifest` (no parse errors) plus a manifest-content test, and check real installation on phones at the checkpoints.
     - The e2e server runs on port 3100 so it never reuses another app on 3000.
 11. **Serwist 9 specifics in this repo.**
-    - Turbopack integration (`@serwist/turbopack`). Its route helper's `dynamic` / `revalidate` / `dynamicParams` exports are rejected by `cacheComponents`, so `src/app/serwist/[path]/route.ts` exports only `generateStaticParams` and `GET`. The worker is bundled on the first request after each server start, and **that build stalls the whole Node server for about 2–3 s** (measured: a concurrent auth request went from 0.05 s to 2.45 s). Server code must not hold a database transaction open across round trips, or such a stall can time it out. Building the worker at build time instead is the fix to make with the hosting choice (OQ1) or Serwist 10.
+    - Turbopack integration (`@serwist/turbopack`). Its route helper's `dynamic` / `revalidate` / `dynamicParams` exports are rejected by `cacheComponents`, so `src/app/serwist/[path]/route.ts` exports only `generateStaticParams` and `GET`. Its `GET` bundles the worker inside a `"use cache"` function (`cacheLife("max")`), so `next build` prerenders `/serwist/sw.js` and it is served as a static file: no bundling, and no server stall, at request time. The precached HTML's revision is `SW_REVISION` (`next.config.ts`: Vercel's deployment id or a random id per build).
     - **Exactly one copy of `serwist` must be installed.** `defaultCache` uses `instanceof Strategy`; with two copies the offline fallback is dropped silently. `pnpm-workspace.yaml` overrides `browserslist` for this. After any dependency change, check the lockfile, not `node_modules/.pnpm` (old folders stay there): `grep -cE "^  serwist@[^:]+\(" pnpm-lock.yaml` must print 1 (one peer-dependency variant).
     - The worker is disabled in `next dev` (`PwaProvider`). Test PWA behaviour on `pnpm build && pnpm start` (launch config `web-prod`, port 3100).
 12. **Offline UX follows web.dev's guidelines.** Say what works offline, show the sync status and the pending count, confirm "saved on this phone, will sync", disable only what needs the network, never block the screen with a spinner, and don't rely on colour or the word "offline" alone. Every message exists in `ar.json` and `fr.json`.
@@ -50,7 +50,7 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
 
 ```
 src/sw.ts                                     the worker: precache, runtime caching, fallbacks
-src/app/serwist/[path]/route.ts               builds and serves /serwist/sw.js (revision = Next build id)
+src/app/serwist/[path]/route.ts               builds and serves /serwist/sw.js (revision = SW_REVISION)
 src/components/pwa-provider.tsx               registration, storage.persist(), no reload on reconnect
 src/app/[locale]/manifest.webmanifest/route.ts  per-locale manifest
 src/app/[locale]/offline/page.tsx             fallback for pages never opened online
@@ -90,7 +90,8 @@ e2e/pwa.spec.ts                               offline reload, fallback, manifest
 - Storing offline data in `localStorage` (synchronous, about 5 MB, strings only, unavailable in workers).
 - Loading Workbox or any script from a CDN inside the worker.
 - A generic browser error page offline instead of the localized offline page.
-- `skipWaiting()` on every deploy without asking (current deviation, rule 6).
+- `skipWaiting()` on every deploy without asking (rule 6).
+- Navigation preload with precached shells: Serwist's precache awaits the preload response, with no timeout, before its cache, so a shell waits on a dead link. `src/sw.ts` keeps it off (`navigationPreload: false` and `disableNavigationPreload()`, for registrations an older worker enabled).
 - Reloading the page when the network comes back.
 - Treating `beforeinstallprompt`, Background Sync or push as available everywhere.
 - Testing offline with `setOffline` alone, or only in `next dev` (the worker is disabled there).

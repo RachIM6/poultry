@@ -1,12 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type RefObject } from "react";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
 import {
   Batch,
   DEATH_CAUSES,
-  EMPTY_DAY,
   FLOCK_MUTATIONS as M,
   birdsOnHand,
   birdsStarted,
@@ -19,7 +18,7 @@ import {
   type SoldBirdsDto,
 } from "@/modules/flock/shared";
 import { parseQuantity, type StockItemDto } from "@/modules/inventory/shared";
-import { card, danger, field, primary } from "@/components/ui";
+import { card, danger, field, primary, secondarySm, warn } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
 
 // SPEC B2 on the phone: one short screen, built to be filled in under a minute. Same checks as the server; only the
@@ -33,41 +32,147 @@ export const lastFeed = (entries: DailyEntryDto[], day: string) =>
 
 export type Write = (mutation: { type: string; payload: unknown }, records: { entity: string; id: string; data: unknown }[]) => Promise<boolean>;
 
-export function DayForm({ batch, entries, sold, feedItems, write }: { batch: BatchDto; entries: DailyEntryDto[]; sold: SoldBirdsDto[]; feedItems: StockItemDto[]; write: Write }) {
-  const t = useTranslations("Day");
-  const [day, setDay] = useState<string>(today());
+/** The form's fields as text, as FormData reads them: a draft, or a saved day's (none: an empty day on `feedItem`). */
+export type Fields = Record<string, string>;
+const kg = (g: number) => String(g / 1000).replace(".", ",");
+export const savedFields = (saved: DayFields | null, feedItem: string): Fields => ({
+  dead: saved?.dead ? String(saved.dead) : "",
+  cause: saved?.deathCause ?? "unknown",
+  culled: saved?.culled ? String(saved.culled) : "",
+  feedItem: saved?.feed?.stockItemId ?? feedItem,
+  feedKg: saved?.feed ? kg(saved.feed.grams) : "",
+  water: saved?.waterMl ? kg(saved.waterMl) : "",
+  note: saved?.note ?? "",
+});
+
+/** `now`, the form's fields, when one differs from the saved day's; else null: nothing typed to keep. */
+export const unsaved = (now: Fields, saved: Fields) => (Object.keys(saved).some((k) => (now[k] ?? "") !== saved[k]) ? now : null);
+const typedFields = (form: HTMLFormElement | null, saved: Fields) =>
+  form && unsaved(Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)])), saved);
+
+/** The day a link asks for (`?day=`, a missing day), if the batch has it; else today. */
+export const openDay = (search: string, placedOn: string, now: string) => {
+  const day = new URLSearchParams(search).get("day");
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= placedOn && day <= now ? day : now;
+};
+
+// Mobile review: typed values outlive Android killing the app (WhatsApp opened, then back). Kept in sessionStorage,
+// written when the page hides; the logout clears it (logout-button.tsx). Unavailable storage: no draft, no error.
+const readDraft = (key: string): Fields | null => {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? "null") as Fields | null;
+  } catch {
+    return null;
+  }
+};
+const writeDraft = (key: string, fields: Fields | null) => {
+  try {
+    if (fields) sessionStorage.setItem(key, JSON.stringify(fields));
+    else sessionStorage.removeItem(key);
+  } catch {}
+};
+
+/** `draftKey`: the scope's and the batch's, so a draft never shows to another user or on another batch. */
+export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { batch: BatchDto; entries: DailyEntryDto[]; sold: SoldBirdsDto[]; feedItems: StockItemDto[]; write: Write; draftKey: string }) {
+  const t = useTranslations();
+  // A missing day's link opens that day; the day stays in the URL, so a reload reopens it with its draft.
+  const [day, setDay] = useState(() => openDay(typeof window === "undefined" ? "" : window.location.search, batch.placedOn, today()));
+  const key = `${draftKey}:${day}`;
+  const [draft, setDraft] = useState(() => readDraft(key));
+  const [asking, setAsking] = useState<string>(); // another day, asked for while values are typed
+  const form = useRef<HTMLFormElement>(null);
   const id = useId();
+  const saved = savedFields(entries.find((e) => e.id === dailyEntryId(batch.id, day)) ?? null, feedItems.find((i) => i.id === lastFeed(entries, day))?.id ?? feedItems[0]?.id ?? "");
+  useEffect(() => {
+    const keep = () => writeDraft(key, typedFields(form.current, saved));
+    const hidden = () => document.visibilityState === "hidden" && keep();
+    window.addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", keep);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  });
+  const go = (next: string) => {
+    writeDraft(key, null); // the day left: what was typed there is dropped (asked first)
+    setAsking(undefined);
+    setDraft(readDraft(`${draftKey}:${next}`));
+    setDay(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("day", next);
+    window.history.replaceState(null, "", url);
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <label htmlFor={id}>{t("day")}</label>
-        <input id={id} type="date" value={day} max={today()} min={batch.placedOn} onChange={(e) => setDay(e.target.value)} className={field} />
+        <label htmlFor={id}>{t("Day.day")}</label>
+        <input
+          id={id}
+          type="date"
+          value={day}
+          max={today()}
+          min={batch.placedOn}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (!next || next === day) return;
+            if (typedFields(form.current, saved)) setAsking(next);
+            else go(next);
+          }}
+          className={field}
+        />
       </div>
-      {/* keyed by day: switching days reloads that day's saved values */}
-      <EntryFields key={day} batch={batch} day={day} entries={entries} sold={sold} feedItems={feedItems} write={write} />
+      {asking && (
+        <div role="alert" className={`${warn} flex flex-wrap items-center gap-2`}>
+          <p className="flex-1">{t("Ui.discardAsk")}</p>
+          <button type="button" onClick={() => setAsking(undefined)} className={secondarySm}>{t("Ui.keepEditing")}</button>
+          <button type="button" onClick={() => go(asking)} className={secondarySm}>{t("Ui.discard")}</button>
+        </div>
+      )}
+      {draft && <p className="rounded-2xl bg-chick-soft p-3 text-sm">{t("Day.draftRestored")}</p>}
+      {/* keyed by day: switching days reloads that day's saved values, or its draft */}
+      <EntryFields
+        key={day}
+        form={form}
+        initial={draft ?? saved}
+        batch={batch}
+        day={day}
+        entries={entries}
+        sold={sold}
+        feedItems={feedItems}
+        write={write}
+        onSaved={() => {
+          writeDraft(key, null);
+          setDraft(null);
+        }}
+      />
     </div>
   );
 }
 
 function EntryFields({
+  form,
+  initial,
   batch,
   day,
   entries,
   sold,
   feedItems,
   write,
+  onSaved,
 }: {
+  form: RefObject<HTMLFormElement | null>;
+  initial: Fields;
   batch: BatchDto;
   day: string;
   entries: DailyEntryDto[];
   sold: SoldBirdsDto[];
   feedItems: StockItemDto[];
   write: Write;
+  onSaved: () => void;
 }) {
   const t = useTranslations();
   const entryId = dailyEntryId(batch.id, day);
   const saved = entries.find((e) => e.id === entryId) ?? null;
-  const current: DayFields = saved ?? EMPTY_DAY;
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<string>(); // said under the button, in view on a phone
 
@@ -106,38 +211,38 @@ function EntryFields({
     if ("feed" in changes) records.push({ entity: "movement", id: entryId, data: movement });
     const ok = await write({ type: M.recordDay, payload: { batchId: batch.id, day, changes } }, records);
     setResult(ok ? "Farms.saved" : "Farms.saveFailed");
+    if (ok) onSaved();
   };
 
-  const kg = (g: number) => String(g / 1000).replace(".", ",");
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2.5">
+    <form ref={form} onSubmit={submit} className="flex flex-col gap-2.5">
       <section className={card}>
-        <Stepper name="dead" label={t("Day.dead")} defaultValue={current.dead ? String(current.dead) : ""} step={1} big />
+        <Stepper name="dead" label={t("Day.dead")} defaultValue={initial.dead} step={1} big />
         <fieldset className="flex flex-wrap gap-1.5">
           <legend className="sr-only">{t("Day.cause")}</legend>
           {DEATH_CAUSES.map((c) => (
             <label key={c} className="relative inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-card px-3.5 text-[15px] has-checked:border-ink has-checked:bg-ink has-checked:font-semibold has-checked:text-shell">
-              <input type="radio" name="cause" value={c} defaultChecked={(current.deathCause ?? "unknown") === c} className="absolute inset-0 cursor-pointer appearance-none rounded-full" />
+              <input type="radio" name="cause" value={c} defaultChecked={initial.cause === c} className="absolute inset-0 cursor-pointer appearance-none rounded-full" />
               {t(`Day.causes.${c}`)}
             </label>
           ))}
         </fieldset>
         <div className="border-t border-line pt-2.5">
-          <Stepper name="culled" label={t("Day.culled")} defaultValue={current.culled ? String(current.culled) : ""} step={1} />
+          <Stepper name="culled" label={t("Day.culled")} defaultValue={initial.culled} step={1} />
         </div>
       </section>
       <section className={card}>
-        <Select name="feedItem" label={t("Day.feed")} defaultValue={current.feed?.stockItemId ?? feedItems.find((i) => i.id === lastFeed(entries, day))?.id ?? feedItems[0]?.id ?? ""}>
+        <Select name="feedItem" label={t("Day.feed")} defaultValue={initial.feedItem}>
           <option value="">{t("Day.noFeed")}</option>
           {feedItems.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
         </Select>
-        <Stepper name="feedKg" label={t("Day.feedKg")} defaultValue={current.feed ? kg(current.feed.grams) : ""} step={25} decimal big />
+        <Stepper name="feedKg" label={t("Day.feedKg")} defaultValue={initial.feedKg} step={25} decimal big />
         <p className="text-[13px] text-muted">{t("Day.feedHint")}</p>
       </section>
       <section className={card}>
-        <Stepper name="water" label={t("Day.water")} defaultValue={current.waterMl ? kg(current.waterMl) : ""} step={100} decimal />
+        <Stepper name="water" label={t("Day.water")} defaultValue={initial.water} step={100} decimal />
       </section>
-      <Field name="note" label={t("Day.note")} defaultValue={current.note ?? ""} maxLength={500} />
+      <Field name="note" label={t("Day.note")} defaultValue={initial.note} maxLength={500} />
       {error && <p role="alert" className={danger}>{t(error)}</p>}
       <button type="submit" className={primary}>{t("Day.save")}</button>
       <SaveStatus message={result} />

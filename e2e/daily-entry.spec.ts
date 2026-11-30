@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { batchTab, controlled, farmWithBatch, outboxEmpty, ownerWithFarm, query, queuedWrites, scopeRemembered } from "./auth";
+import { batchTab, controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, query, queuedWrites, scopeRemembered } from "./auth";
 
 // T16 acceptance (browser part): the daily entry offline, its feed as one consumption movement, edited not duplicated.
 // The two-phones merge is tested on the server (src/modules/flock/daily-entries.int.test.ts). "Under 60 s" is timed
@@ -150,4 +150,62 @@ test("the stepper shows its focus ring round the whole control, and each button 
     expect(await plus.evaluate(ring)).toMatchObject({ style: "solid", width: "3px" });
     expect(await control.evaluate(ring)).toMatchObject({ style: "none" });
   }
+});
+
+// Mobile review: « N saisies manquantes » opened today. It opens the oldest one, the date the task names.
+test("« N saisies manquantes » opens the oldest missing day", async ({ page }) => {
+  test.setTimeout(90_000);
+  await ownerWithFarm(page, "Élevage des Jours");
+  await scopeRemembered(page);
+  await farmWithBatch(page, "ross-308", farmDaysAgo(3)); // days 1 and 2 not entered (the placement day isn't due)
+  await page.goto("/fr/dashboard");
+  await page.getByRole("link", { name: /2 saisies manquantes, dès le/ }).click();
+  await expect(page.getByLabel("Jour", { exact: true })).toHaveValue(farmDaysAgo(2));
+  await expect(page).toHaveURL(new RegExp(`day=${farmDaysAgo(2)}`));
+});
+
+// Mobile review: typed values were lost when the date changed, and when Android killed the app behind WhatsApp.
+test("typed values survive a reload until saved; changing the date with unsaved values asks first", async ({ page }) => {
+  test.setTimeout(90_000);
+  await ownerWithFarm(page, "Élevage du Brouillon");
+  await scopeRemembered(page);
+  await farmWithBatch(page, "ross-308", farmDaysAgo(2));
+  await page.goto("/fr/batches");
+  await page.getByRole("link", { name: "Saisir le jour" }).click();
+  const dead = page.getByLabel("Morts", { exact: true });
+  const note = page.getByLabel("Note (facultatif)", { exact: true });
+  const date = page.getByLabel("Jour", { exact: true });
+  await dead.fill("4");
+  await note.fill("toux légère");
+
+  // Android kills the app while WhatsApp is open: the page loads again.
+  await page.reload();
+  await expect(page.getByText("Brouillon restauré : ces valeurs ne sont pas encore enregistrées.")).toBeVisible();
+  await expect(dead).toHaveValue("4");
+  await expect(note).toHaveValue("toux légère");
+
+  // Another date with unsaved values: asked first; « Continuer la saisie » keeps the day and what was typed.
+  await date.fill(farmDaysAgo(1));
+  await expect(page.getByRole("alert").filter({ hasText: "Abandonner les modifications ?" })).toBeVisible();
+  await page.getByRole("button", { name: "Continuer la saisie" }).click();
+  await expect(date).toHaveValue(farmDaysAgo(0));
+  await expect(dead).toHaveValue("4");
+
+  // Saved: the draft goes; a reload shows the saved day, without the note.
+  await page.getByRole("button", { name: "Enregistrer la journée" }).click();
+  await expect(page.getByText("Enregistré sur ce téléphone. L’envoi se fait dès qu’il y a du réseau.")).toBeVisible();
+  await expect(page.getByText(/^Brouillon restauré/)).toHaveCount(0);
+  await page.reload();
+  await expect(dead).toHaveValue("4");
+  await expect(page.getByText(/^Brouillon restauré/)).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("dayDraft:")))).toEqual([]);
+
+  // Typed again, then « Abandonner »: the other date opens empty, and nothing typed is kept for today.
+  await dead.fill("6");
+  await date.fill(farmDaysAgo(1));
+  await page.getByRole("button", { name: "Abandonner" }).click();
+  await expect(date).toHaveValue(farmDaysAgo(1));
+  await expect(dead).toHaveValue("");
+  await date.fill(farmDaysAgo(0)); // nothing typed on that day: no question
+  await expect(dead).toHaveValue("4");
 });

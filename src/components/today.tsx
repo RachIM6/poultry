@@ -290,7 +290,7 @@ export function Today({ title, userId, organizationId, role, alert, money = null
               </Link>
             ))}
             {recording && missing.length > 0 && (
-              <Link href={{ pathname: "/batches", hash: b.id }} className={`${task} bg-card`}>
+              <Link href={{ pathname: "/batches", query: { day: missing[0].day }, hash: b.id }} className={`${task} bg-card`}>
                 <span className={`${icon} bg-brick-soft text-brick-fg`}><Icon d={ICONS.missing} /></span>
                 <span className="flex flex-1 flex-col gap-0.5">
                   <span className="text-[17px] font-semibold">{t("Today.missing", { count: missing.length, n: formatCount(missing.length), date: shortDay(missing[0].day) })}</span>

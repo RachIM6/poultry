@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastFeed } from "@/components/daily-entry";
+import { lastFeed, openDay, savedFields, unsaved } from "@/components/daily-entry";
 import type { DailyEntryDto } from "@/modules/flock/shared";
 
 // The demo rehearsal: day 24 of a batch on grower opened on the starter, and 850 kg came out of the starter's 258 kg.
@@ -17,5 +17,29 @@ describe("lastFeed", () => {
   it("is none before the first day with feed", () => {
     expect(lastFeed(entries, "2026-11-10")).toBeUndefined();
     expect(lastFeed([], "2026-11-10")).toBeUndefined();
+  });
+});
+
+// Mobile review: a draft is what the form holds when it differs from the saved day; a missing day's link opens that day.
+describe("drafts", () => {
+  const saved = savedFields({ dead: 3, deathCause: "heat", culled: 0, feed: { stockItemId: "grower", grams: 85_500 }, waterMl: null, note: null }, "starter");
+
+  it("reads a saved day as the form shows it", () => {
+    expect(saved).toEqual({ dead: "3", cause: "heat", culled: "", feedItem: "grower", feedKg: "85,5", water: "", note: "" });
+    expect(savedFields(null, "starter")).toEqual({ dead: "", cause: "unknown", culled: "", feedItem: "starter", feedKg: "", water: "", note: "" });
+  });
+
+  it("keeps the form only when a field differs from the saved day", () => {
+    expect(unsaved({ ...saved }, saved)).toBeNull();
+    expect(unsaved({ ...saved, note: "toux" }, saved)).toEqual({ ...saved, note: "toux" });
+    expect(unsaved({ ...saved, dead: "" }, saved)).not.toBeNull();
+  });
+
+  it("opens a link's day within the batch, else today", () => {
+    expect(openDay("?day=2026-11-20", "2026-11-18", "2026-11-30")).toBe("2026-11-20");
+    expect(openDay("?tab=saisie", "2026-11-18", "2026-11-30")).toBe("2026-11-30");
+    expect(openDay("?day=2026-11-17", "2026-11-18", "2026-11-30")).toBe("2026-11-30"); // before placement
+    expect(openDay("?day=2026-12-01", "2026-11-18", "2026-11-30")).toBe("2026-11-30"); // in the future
+    expect(openDay("?day=20-11-2026", "2026-11-18", "2026-11-30")).toBe("2026-11-30");
   });
 });

@@ -924,6 +924,7 @@
     "water": "Eau (litres, facultatif)",
     "note": "Note (facultatif)",
     "save": "Enregistrer la journée",
+    "draftRestored": "Brouillon restauré : ces valeurs ne sont pas encore enregistrées.",
     "nothing": "Rien n’a changé.",
     "onHand": "Oiseaux présents : {birds}",
     "minus": "Moins {step} · {label}",

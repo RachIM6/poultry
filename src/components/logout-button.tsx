@@ -25,6 +25,9 @@ export function LogoutButton({ everywhere = false, className = secondary }: { ev
           .catch(() => null); // never blocks logging out
         await postJson(everywhere ? "/api/auth/logout?everywhere" : "/api/auth/logout", { endpoint: push?.endpoint });
         if (scope) await signOutLocally(scope);
+        try {
+          sessionStorage.clear(); // the daily entry's unsaved drafts (daily-entry.tsx): not for the next user of the phone
+        } catch {}
         await push?.unsubscribe().catch(() => {});
         router.replace("/login");
       }}

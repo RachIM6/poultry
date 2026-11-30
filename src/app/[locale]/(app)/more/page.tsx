@@ -6,6 +6,9 @@ import { moreGroups } from "@/components/more-groups";
 import { card } from "@/components/ui";
 import { Link, redirect } from "@/i18n/navigation";
 import { getTenantContext } from "@/modules/identity";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Nav.more");
 
 // The "Plus" tab (tasks/plan-ui.md U2): every screen that isn't a tab, by role. Online, like the dashboard. The language
 // and the sign-out are in the header's account menu (U20).

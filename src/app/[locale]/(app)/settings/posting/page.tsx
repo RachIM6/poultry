@@ -10,6 +10,9 @@ import { OverridesForm } from "./form";
 import { SettingsTabs } from "../accounting/settings-tabs";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Accounting.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Chart.ops", "Expenses.categories", "Nav", "Offline", "Overrides", "Sync.refused", "Ui", "errors"];

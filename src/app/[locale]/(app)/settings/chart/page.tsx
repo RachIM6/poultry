@@ -9,6 +9,9 @@ import { can } from "@/lib/permissions";
 import { chartView } from "@/modules/finance";
 import { getTenantContext } from "@/modules/identity";
 import { SettingsTabs } from "../accounting/settings-tabs";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Accounting.title");
 
 // Mockup F-Chart, SPEC-finance FN2, FN6, FN8: each operation and the account it is posted to, in both charts, and the
 // owner's replacement when there is one (set on /settings/posting). Online, read-only.

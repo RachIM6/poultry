@@ -24,6 +24,7 @@ import { pageOf, TABLE_PAGE } from "@/components/paging";
 import { Sheet } from "@/components/sheet";
 import { cardRow, tightHead } from "@/components/layout-tight";
 import { card, danger, field, ghost, link, primary, secondary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC-finance FX4 on the static /expenses shell, offline: a quick expense (electricity, water, vet, insurance, catching
 // crew, bank fees) paid from a cash box, a bank account or on credit, and the organisation's cash boxes and bank accounts
@@ -110,7 +111,7 @@ function Expenses(scope: Scope) {
 
   return (
     <>
-      {message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       {/* Wide screens: the recent expenses as a table, the form beside it and in view (first on the phone, as it was).
           A 360 px form, not half the page: the table's five columns need the room. */}
       <div className={splitNarrow}>

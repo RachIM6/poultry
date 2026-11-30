@@ -21,6 +21,7 @@ import { useInline } from "@/components/focus";
 import { dataTable, dataTableWrap, empty, formActions, sectionHead, sectionTitle } from "@/components/layout";
 import { Sheet } from "@/components/sheet";
 import { card, field, ghost, primary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC R2 on the static /protocol shell: the template comes from the cached reference data, the organisation's copies
 // from its own database; both work offline (ADR-003, R4). tasks/plan-ui-cleanup.md: the farm's own programmes first, each
@@ -75,7 +76,7 @@ function Protocols(scope: Scope) {
   const notes = [allUnreviewed && t("Protocol.notReviewedAll"), allEmpty && t("Protocol.emptyTemplates")].filter(Boolean).join(" ");
   return (
     <>
-      {message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       <section className="flex flex-col gap-3" aria-labelledby="yours">
         <h2 id="yours" className={sectionTitle}>{t("Protocol.yours")}</h2>
         {copies.length === 0 ? (

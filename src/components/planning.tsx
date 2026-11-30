@@ -9,7 +9,8 @@ import { useFieldError, useInline } from "@/components/focus";
 import { dataTable, dataTableWrap, formActions, num, sectionTitle } from "@/components/layout";
 import { Scoped } from "@/components/scoped";
 import { Sheet } from "@/components/sheet";
-import { danger, done, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { formatDay } from "@/lib/format";
 import { farmDayOf, nextFarmDay, type FarmDay } from "@/lib/kernel/farm-day";
 import { parseCentimes, typedCentimes } from "@/lib/kernel/money";
@@ -117,7 +118,7 @@ function Planning(scope: Scope) {
         )}
         {sheetPlan && open?.startsWith("edit:") && <PlanForm plan={sheetPlan} houses={houses} strains={strains} today={today} onSave={(p) => savePlan(p).then(close)} onCancel={close} />}
       </Sheet>
-      {message && <p role="status" className={done}>{t(message)}</p>}
+      <SaveStatus message={message} />
       {farms.map((farm) => {
         const min = downtimeOn(rules, farm.id, today);
         return (

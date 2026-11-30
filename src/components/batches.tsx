@@ -27,6 +27,7 @@ import { startSync } from "@/offline/sync";
 import { BatchStrip, batchStrip } from "@/components/batch-strip";
 import { BackLink } from "@/components/app-nav";
 import { Page } from "@/components/page";
+import { SaveStatus } from "@/components/save-status";
 import { pickTab } from "@/components/paging";
 import { card, link, primarySm, secondarySm } from "@/components/ui";
 
@@ -195,7 +196,7 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
       write={write}
     />
   );
-  const status = message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>;
+  const status = <SaveStatus message={message} />;
   const nextVaccine = (batchId: string) => {
     const v = vaccinationsOf(batchId).filter((x) => !x.done).sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
     if (!v) return null;

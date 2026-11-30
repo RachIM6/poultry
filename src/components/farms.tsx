@@ -16,6 +16,7 @@ import { useInline } from "@/components/focus";
 import { empty, formActions, rowHead, rowTable, sectionHead, sectionTitle } from "@/components/layout";
 import { Sheet } from "@/components/sheet";
 import { danger, field, ghost, primary, secondary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC F2–F4. Runs on the static /farms shell: everything comes from and goes to the phone's database (ADR-003).
 // tasks/plan-ui-cleanup.md: « Ajouter une ferme » and « Ajouter un bâtiment » open their form in a sheet; the edits stay
@@ -71,7 +72,7 @@ function Farms(scope: Scope) {
   const db = localDb({ userId, organizationId });
   const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house").toArray(), [userId, organizationId]);
   const openId = useHash();
-  const [message, setMessage] = useState<"saved" | "saveFailed">();
+  const [message, setMessage] = useState<"Farms.saved" | "Farms.saveFailed">();
 
   if (!records) return null;
   const farms = records.filter((r) => r.entity === "farm").map((r) => r.data as FarmDto).sort((x, y) => x.name.localeCompare(y.name));
@@ -80,10 +81,10 @@ function Farms(scope: Scope) {
   const save: Save = async (mutation, record) => {
     try {
       await writeLocal(db, mutation, record);
-      setMessage("saved");
+      setMessage("Farms.saved");
       return true;
     } catch {
-      setMessage("saveFailed"); // QuotaExceededError: never pretend it was saved (poultry-pwa §0.8)
+      setMessage("Farms.saveFailed"); // QuotaExceededError: never pretend it was saved (poultry-pwa §0.8)
       return false;
     }
   };
@@ -93,7 +94,7 @@ function Farms(scope: Scope) {
   const shown = open ?? (openId ? undefined : farms[0]);
   return (
     <>
-      {message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       <div className={master}>
         <div className={openId ? wideOnly : column}>
           <FarmList farms={farms} houses={houses} manage={manage} save={save} selected={open?.id} />

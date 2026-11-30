@@ -49,6 +49,7 @@ import { pageOf, pickTab, TABLE_PAGE } from "@/components/paging";
 import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
 import { danger, field, ghost, link, primary, primarySm, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC S1–S3 on the static /stock shell: everything from and to the phone's database (ADR-003). Workers get no money
 // from the server at all (I5), so the money parts only render for those allowed to manage stock.
@@ -202,7 +203,7 @@ function Stock(scope: Scope) {
           </Select>
         </div>
       )}
-      {message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       {manage && (
         <Tabs
           label={t("Stock.title")}

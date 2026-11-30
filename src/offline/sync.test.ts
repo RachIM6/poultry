@@ -129,6 +129,25 @@ describe("outbox (ADR-003)", () => {
   });
 });
 
+describe("reference data after a sync (SPEC R4)", () => {
+  it("is asked for when the page opens or the pull brought changes, not on every round", async () => {
+    const s = scope();
+    const db = localDb(s);
+    const srv = server({ changes: [{ entity: "farm", id: "f1", version: 1, data: { name: "A" } }] });
+    const asked = () => srv.calls.filter((url) => url === "/api/reference").length;
+
+    await syncOnce(db, s, srv.fetchFn); // the first pull moves the cursor
+    expect(asked()).toBe(1);
+    await syncOnce(db, s, srv.fetchFn); // nothing new
+    expect(asked()).toBe(1);
+    await syncOnce(db, s, srv.fetchFn, { reference: true }); // a page's first round
+    expect(asked()).toBe(2);
+    srv.log.push({ entity: "farm", id: "f1", version: 2, data: { name: "B" } });
+    await syncOnce(db, s, srv.fetchFn);
+    expect(asked()).toBe(3);
+  });
+});
+
 describe("pull merge (ADR-003)", () => {
   it("applies changes after the cursor, deletions included, and moves the cursor", async () => {
     const s = scope();

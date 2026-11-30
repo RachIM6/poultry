@@ -27,14 +27,17 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     if (!open || !dialog || dialog.open) return;
     dialog.showModal(); // focuses the close button, the first control
     dialog.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus();
+    // Next keeps a page we leave hidden in the document (cacheComponents): an open modal there would leave the page shown
+    // inert. Closed here, it opens again when the page comes back, `open` being kept; so this close doesn't call `onClose`.
+    return () => dialog.close();
   }, [open]);
   if (!open) return null;
   return (
-    // Escape closes the dialog natively, then fires `close`; the close button unmounts it (no `close` event then).
+    // Escape fires `cancel`, then closes the dialog natively; the close button unmounts it.
     <dialog
       ref={ref}
       aria-labelledby={id}
-      onClose={onClose}
+      onCancel={onClose}
       className="inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-[18px] bg-card p-4 text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:start-auto lg:end-0 lg:h-dvh lg:max-h-none lg:w-[28rem] lg:rounded-none lg:rounded-s-[18px] lg:p-6"
     >
       <div className="mb-4 flex items-center justify-between gap-3">

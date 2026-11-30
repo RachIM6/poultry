@@ -9,12 +9,12 @@ import type { MessagePath } from "@/i18n/pick";
 const MESSAGES: MessagePath[] = ["Closing", "EggSale", "EggStock", "Farms.saveFailed", "Farms.saved", "Nav", "Sale", "Sync.login", "Sync.signedOut", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): the egg stock comes from IndexedDB (SPEC-m3 E4).
-// The screen puts its opener in `#actions` and reads its page (?page=).
+// The screen puts its opener in the header's `<span data-actions>` and reads its page (?page=).
 export default function Eggs() {
   const t = useTranslations();
   return (
     <ClientMessages paths={MESSAGES}>
-      <Page width="wide" back="/more" title={t("EggStock.title")} actions={<span id="actions" className="contents" />}>
+      <Page width="wide" back="/more" title={t("EggStock.title")} actions={<span data-actions className="contents" />}>
         <Suspense>
           <EggStockScreen />
         </Suspense>

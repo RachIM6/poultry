@@ -2,8 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState, type FormEvent } from "react";
 import { v7 as uuidv7 } from "uuid";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -11,6 +10,7 @@ import { dataTable, dataTableWrap, num, sectionTitle, split, formActions } from 
 import { Pager } from "@/components/pager";
 import { pageOf, TABLE_PAGE } from "@/components/paging";
 import { useInline } from "@/components/focus";
+import { HeaderActions } from "@/components/header-actions";
 import { Sheet } from "@/components/sheet";
 import { card, danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
 import { can } from "@/lib/permissions";
@@ -51,12 +51,6 @@ const TRAY = 30; // display only (MQ8): eggs are counted one by one
 const FOLD_AFTER = 7; // display only: downgraded eggs laid longer ago fold under the recent lots
 /** A cell shown from lg only: on the phone its content is in the row's first cell. */
 const wide = "hidden lg:table-cell";
-
-/** Into the page header's actions (the shell's `<span id="actions">`): the opener needs the screen's data and state. */
-function HeaderActions({ children }: { children: ReactNode }) {
-  const slot = document.getElementById("actions");
-  return slot && createPortal(children, slot);
-}
 
 export function EggStockScreen() {
   const t = useTranslations("Sync");

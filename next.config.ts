@@ -34,6 +34,12 @@ const nextConfig: NextConfig = {
   // T25 security headers. HSTS only means something over HTTPS, which `next start` on localhost ignores.
   async headers() {
     return [
+      // Next serves public/ and the metadata icons with max-age=0: every page load asked the server for them again. A
+      // day, then a week served stale while it checks. Not immutable: these names carry no content hash.
+      ...["/icons/:file*", "/screenshots/:file*", "/favicon.ico", "/icon.svg"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      })),
       {
         source: "/(.*)",
         headers: [

@@ -14,13 +14,13 @@ import { freezeClosedBatches } from "@/modules/finance/application/batch-results
 import { layEvents } from "@/modules/finance/application/hens";
 import { deliveryPayments } from "@/modules/finance/application/placements";
 import { alertThresholdOnce } from "@/modules/finance/application/threshold";
-import { postEntry } from "@/modules/finance/application/ledger";
+import { openBooks, postEntry } from "@/modules/finance/application/ledger";
 import { overridesFor } from "@/modules/finance/application/overrides";
 import { chartOf } from "@/modules/finance/domain/chart";
 import { hensMethodOf } from "@/modules/finance/domain/hens";
 import { firstOpenMonth, monthOf, reversalOf } from "@/modules/finance/domain/entry";
 import { inChart, postingOf, samePosting, unpostedConsumption, type FarmEvent } from "@/modules/finance/domain/posting";
-import { firstPostedAt, ledgerAccounts, lockCursor, lockedMonths, moveCursor, pendingOrganizations, standingEntryFor } from "@/modules/finance/infrastructure/ledger";
+import { firstPostedAt, lockCursor, moveCursor, pendingOrganizations, standingEntryFor } from "@/modules/finance/infrastructure/ledger";
 
 // voided: a record cancelled at its source (SPEC-finance §9 "Cancelled records"), by id: its standing entry is reversed.
 type Change = { version: bigint; event: FarmEvent } | { version: bigint; voided: string };
@@ -29,13 +29,18 @@ type Read = { changes: Change[]; readTo: bigint };
 type Source = { name: string; module: string; entity: string; read: (tx: Tx, ctx: TenantContext, after: bigint, entity: LegalEntityDto) => Promise<Read> };
 const mapRead = <T>(read: { items: T[]; readTo: bigint }, change: (item: T) => Change): Read => ({ changes: read.items.map(change), readTo: read.readTo });
 
+// Changes posted per transaction, well under SYNC_TX's 15 s behind a pooler (~10 queries each); up to PAGES pages per
+// source and run, so a run still takes up to 500 changes of a source, as before pages, and a backlog drains over runs.
+const PAGE = 100;
+const PAGES = 5;
+
 const SOURCES: Source[] = [
   {
     name: "inventory.purchase",
     module: "inventory",
     entity: "purchase", // what its read takes from the change log
     read: async (tx, ctx, after) =>
-      mapRead(await purchasesChangedSince(tx, ctx, after), (p) => ("voided" in p ? p : {
+      mapRead(await purchasesChangedSince(tx, ctx, after, PAGE), (p) => ("voided" in p ? p : {
         version: p.version,
         event: { type: "purchase", id: p.id, day: p.day, itemKind: p.itemKind, amount: p.amountCentimes, paid: p.paidCentimes, vat: p.vatCentimes, method: p.paidMethod },
       })),
@@ -45,7 +50,7 @@ const SOURCES: Source[] = [
     module: "inventory",
     entity: "supplierPayment",
     read: async (tx, ctx, after) =>
-      mapRead(await supplierPaymentsChangedSince(tx, ctx, after), (p) => ({
+      mapRead(await supplierPaymentsChangedSince(tx, ctx, after, PAGE), (p) => ({
         version: p.version,
         event: { type: "supplierPayment", id: p.id, day: p.day as FarmDay, amount: BigInt(p.amountCentimes), method: p.method },
       })),
@@ -55,14 +60,14 @@ const SOURCES: Source[] = [
     module: "inventory",
     entity: "issuedDebit",
     read: async (tx, ctx, after) =>
-      mapRead(await issuedDebitsChangedSince(tx, ctx, after), (d) => ({ version: d.version, event: { type: "issuedDebit", id: d.id, day: d.day, amount: d.amountCentimes, kind: d.kind } })),
+      mapRead(await issuedDebitsChangedSince(tx, ctx, after, PAGE), (d) => ({ version: d.version, event: { type: "issuedDebit", id: d.id, day: d.day, amount: d.amountCentimes, kind: d.kind } })),
   },
   {
     name: "flock.placement",
     module: "flock",
     entity: "batch",
     read: async (tx, ctx, after) =>
-      mapRead(await placementsChangedSince(tx, ctx, after), (b) => ({
+      mapRead(await placementsChangedSince(tx, ctx, after, PAGE), (b) => ({
         version: b.version,
         event: { type: "chicks", id: b.id, day: b.placedOn, amount: b.chicksCentimes, vat: b.vatCentimes, layers: b.species === "layer" && !b.fromBatchId }, // FC6: point-of-lay hens
       })),
@@ -73,7 +78,7 @@ const SOURCES: Source[] = [
     module: "finance",
     entity: "batch",
     read: async (tx, ctx, after) => {
-      const { items, readTo } = await placementsChangedSince(tx, ctx, after);
+      const { items, readTo } = await placementsChangedSince(tx, ctx, after, PAGE);
       return { changes: await deliveryPayments(tx, ctx, items), readTo };
     },
   },
@@ -83,7 +88,7 @@ const SOURCES: Source[] = [
     module: "flock",
     entity: "batch",
     read: async (tx, ctx, after, entity) => {
-      const { items, readTo } = await placementsChangedSince(tx, ctx, after);
+      const { items, readTo } = await placementsChangedSince(tx, ctx, after, PAGE);
       return { changes: await layEvents(tx, ctx, entity, items), readTo };
     },
   },
@@ -92,7 +97,7 @@ const SOURCES: Source[] = [
     module: "sales",
     entity: "sale",
     read: async (tx, ctx, after, entity) => {
-      const read = await salesChangedSince(tx, ctx, after);
+      const read = await salesChangedSince(tx, ctx, after, PAGE);
       const batches = await batchPlaces(tx, ctx, [...new Set(read.items.flatMap((s) => ("voided" in s ? [] : [s.batchId])))]); // FC6: culled hens of a laying flock
       return mapRead(read, (s) => ("voided" in s ? s : {
         version: s.version,
@@ -107,7 +112,7 @@ const SOURCES: Source[] = [
     module: "sales",
     entity: "buyerPayment",
     read: async (tx, ctx, after) =>
-      mapRead(await paymentsChangedSince(tx, ctx, after), (p) => ({
+      mapRead(await paymentsChangedSince(tx, ctx, after, PAGE), (p) => ({
         version: p.version,
         event: { type: "receipt", id: p.id, day: p.day, amount: p.amountCentimes, method: p.method },
       })),
@@ -117,7 +122,7 @@ const SOURCES: Source[] = [
     module: "sales",
     entity: "instrumentStatus",
     read: async (tx, ctx, after) =>
-      mapRead(await instrumentStepsChangedSince(tx, ctx, after), (i) => ({
+      mapRead(await instrumentStepsChangedSince(tx, ctx, after, PAGE), (i) => ({
         version: i.version,
         event: { type: "instrument", id: i.id, day: i.day, amount: i.amountCentimes, kind: i.kind, from: i.from, to: i.to },
       })),
@@ -127,21 +132,21 @@ const SOURCES: Source[] = [
     module: "workforce",
     entity: "advance",
     read: async (tx, ctx, after) =>
-      mapRead(await advancesChangedSince(tx, ctx, after), (a) => ({ version: a.version, event: { type: "advance", id: a.id, day: a.day as FarmDay, amount: BigInt(a.amountCentimes) } })),
+      mapRead(await advancesChangedSince(tx, ctx, after, PAGE), (a) => ({ version: a.version, event: { type: "advance", id: a.id, day: a.day as FarmDay, amount: BigInt(a.amountCentimes) } })),
   },
   {
     name: "workforce.payPayment",
     module: "workforce",
     entity: "payPayment",
     read: async (tx, ctx, after) =>
-      mapRead(await payPaymentsChangedSince(tx, ctx, after), (p) => ({ version: p.version, event: { type: "wagesPaid", id: p.id, day: p.day as FarmDay, amount: BigInt(p.netCentimes), from: p.paidFrom } })),
+      mapRead(await payPaymentsChangedSince(tx, ctx, after, PAGE), (p) => ({ version: p.version, event: { type: "wagesPaid", id: p.id, day: p.day as FarmDay, amount: BigInt(p.netCentimes), from: p.paidFrom } })),
   },
   {
     name: "workforce.payMonth",
     module: "workforce",
     entity: "payMonth",
     read: async (tx, ctx, after) =>
-      mapRead(await payMonthsChangedSince(tx, ctx, after), (p) => ({
+      mapRead(await payMonthsChangedSince(tx, ctx, after, PAGE), (p) => ({
         version: p.version,
         event: {
           type: "pay",
@@ -163,7 +168,8 @@ const SOURCES: Source[] = [
  * reversal and a new entry; one that doesn't (a batch closing) posts nothing. A locked month sends the entry to the
  * first open month (FN5). Runs after each sync push (api/sync/push), from the scheduler and before a read of the books
  * (§9 "Postings catch up"). Two runs at once are safe: each source's cursor row stays locked until its transaction
- * commits, so the second waits, then reads past the moved cursor. Returns the entries posted.
+ * commits, so the second waits, then reads past the moved cursor. Each page of a source is its own transaction, its
+ * cursor moved at its commit. Returns the entries posted.
  */
 export async function postPending(pusher: TenantContext): Promise<number> {
   // Most pushes (a daily entry) change nothing the books read: one query, not a transaction per source. A batch's
@@ -177,54 +183,61 @@ export async function postPending(pusher: TenantContext): Promise<number> {
   const ctx: TenantContext = { ...pusher, role: "owner" };
   let posted = 0;
   for (const source of SOURCES) {
-    posted += await db.$transaction(async (tx) => {
-      const after = await lockCursor(tx, ctx, source.name);
-      const { changes, readTo } = await source.read(tx, ctx, after, entity);
-      if (changes.length === 0) {
-        if (readTo > after) await moveCursor(tx, ctx, source.name, readTo); // only changes the read drops: none pending any more
-        return 0;
-      }
-      const all = await ledgerAccounts(tx);
-      const chart = chartOf(all, entity.accountingProfile.base, entity.accountingProfile.overlays);
-      const everything = chartOf(all, "cgnc", ["pca"]);
-      const locked = await lockedMonths(tx, ctx, entity.id);
-      const override = await overridesFor(tx, ctx, entity, chart);
-      const classicHens = hensMethodOf(entity.accountingProfile, entity.hensMethod) === "classic"; // FC6
-      const openDay = (day: FarmDay) => (locked.has(monthOf(day)) ? (`${firstOpenMonth(monthOf(day), locked)}-01` as FarmDay) : day);
+    for (let page = 0, more = true; more && page < PAGES; page++) {
+      const run = await db.$transaction(async (tx) => {
+        const after = await lockCursor(tx, ctx, source.name);
+        const { changes, readTo } = await source.read(tx, ctx, after, entity);
+        if (changes.length === 0) {
+          if (readTo > after) await moveCursor(tx, ctx, source.name, readTo); // only changes the read drops: none pending any more
+          return { n: 0, more: false };
+        }
+        // Read once for the page, not per entry: the entity row-locked first, so the locked months hold till the commit
+        const books = await openBooks(tx, ctx, entity.id);
+        if (!books) throw new Error(`${source.name}: legal entity ${entity.id} not found`);
+        const chart = chartOf(books.accounts, entity.accountingProfile.base, entity.accountingProfile.overlays);
+        const everything = chartOf(books.accounts, "cgnc", ["pca"]);
+        const { locked } = books;
+        const override = await overridesFor(tx, ctx, entity, chart);
+        const classicHens = hensMethodOf(entity.accountingProfile, entity.hensMethod) === "classic"; // FC6
+        const openDay = (day: FarmDay) => (locked.has(monthOf(day)) ? (`${firstOpenMonth(monthOf(day), locked)}-01` as FarmDay) : day);
 
-      let n = 0;
-      const post = async (e: Parameters<typeof postEntry>[2]) => {
-        const r = await postEntry(tx, ctx, e);
-        if (!r.ok) throw new Error(`${source.name} ${e.id}: ${r.error}`); // a rule or seed bug: retried at the next run
-        n++;
-      };
-      for (const change of changes) {
-        if ("voided" in change) {
-          const standing = await standingEntryFor(tx, ctx, source.module, change.voided);
-          if (standing) await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day: openDay(standing.day as FarmDay), label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
-          continue;
+        let n = 0;
+        const post = async (e: Parameters<typeof postEntry>[2]) => {
+          const r = await postEntry(tx, ctx, e, books);
+          if (!r.ok) throw new Error(`${source.name} ${e.id}: ${r.error}`); // a rule or seed bug: retried at the next run
+          n++;
+        };
+        for (const change of changes) {
+          if ("voided" in change) {
+            const standing = await standingEntryFor(tx, ctx, source.module, change.voided);
+            if (standing) await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day: openDay(standing.day as FarmDay), label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
+            continue;
+          }
+          const { version, event } = change;
+          // FC7: a home consumption that can't post (FQ25, no value) is left out, and listed on /books instead
+          const rule = event.type === "consumption" && unpostedConsumption(event, everything, chart) ? null : postingOf(event, entity.vatRegistered, classicHens);
+          // FN8: the owner's overrides in force when the source was first posted (a new source: today's)
+          const overridden = rule && override ? override(rule, await firstPostedAt(tx, ctx, source.module, event.id)) : rule;
+          const posting = overridden && inChart(overridden, everything, chart);
+          if (rule && !posting) throw new Error(`${source.name} ${event.id}: an account has no home in this chart`);
+          const day = openDay(event.day);
+          const standing = await standingEntryFor(tx, ctx, source.module, event.id);
+          if (standing && posting && samePosting(standing, { day, lines: posting.lines })) continue;
+          if (standing) {
+            await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
+          }
+          if (posting) {
+            const key = { module: source.module, id: event.id, version: Number(version) };
+            await post({ id: uuidv7(), legalEntityId: entity.id, journal: posting.journal, day, label: posting.label, reversesId: null, lines: posting.lines, source: key });
+          }
         }
-        const { version, event } = change;
-        // FC7: a home consumption that can't post (FQ25, no value) is left out, and listed on /books instead
-        const rule = event.type === "consumption" && unpostedConsumption(event, everything, chart) ? null : postingOf(event, entity.vatRegistered, classicHens);
-        // FN8: the owner's overrides in force when the source was first posted (a new source: today's)
-        const overridden = rule && override ? override(rule, await firstPostedAt(tx, ctx, source.module, event.id)) : rule;
-        const posting = overridden && inChart(overridden, everything, chart);
-        if (rule && !posting) throw new Error(`${source.name} ${event.id}: an account has no home in this chart`);
-        const day = openDay(event.day);
-        const standing = await standingEntryFor(tx, ctx, source.module, event.id);
-        if (standing && posting && samePosting(standing, { day, lines: posting.lines })) continue;
-        if (standing) {
-          await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
-        }
-        if (posting) {
-          const key = { module: source.module, id: event.id, version: Number(version) };
-          await post({ id: uuidv7(), legalEntityId: entity.id, journal: posting.journal, day, label: posting.label, reversesId: null, lines: posting.lines, source: key });
-        }
-      }
-      await moveCursor(tx, ctx, source.name, readTo);
-      return n;
-    }, SYNC_TX);
+        await moveCursor(tx, ctx, source.name, readTo);
+        // a full page: more may be pending. A page its read thinned (dropped changes) stops here: the next run goes on.
+        return { n, more: changes.length >= PAGE };
+      }, SYNC_TX);
+      posted += run.n;
+      more = run.more;
+    }
   }
   await freezeClosedBatches(ctx); // FN14: a batch that closed in this push gets its allocation frozen
   if (posted > 0) await alertThresholdOnce(ctx); // FN17: the 90 % notification, once a fiscal year

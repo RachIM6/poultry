@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { locale } from "next/root-params";
+import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { cache, Suspense } from "react";
 import { FirstPull } from "@/components/first-pull";
@@ -29,12 +30,30 @@ const MESSAGES: MessagePath[] = [
 
 // "Aujourd'hui" (tasks/plan-ui.md U3, Today.dc.html): the batches and the day's tasks, from the phone's database.
 export default function Dashboard() {
+  const t = useTranslations("Nav");
   return (
     <ClientMessages paths={MESSAGES}>
-      <Suspense>
+      <Suspense fallback={<Waiting title={t("today")} />}>
         <Content />
       </Suspense>
     </ClientMessages>
+  );
+}
+
+// Mobile review: on 3G the server answers seconds after the static shell. Meanwhile the shell shows the home's frame
+// (its title, placeholders for the strips and the tasks), not a blank page.
+function Waiting({ title }: { title: string }) {
+  return (
+    <div className="flex w-full flex-1 flex-col lg:mx-auto lg:max-w-6xl lg:gap-5 lg:px-4 lg:pt-7">
+      <header className="flex flex-col gap-[18px] rounded-b-3xl bg-ink px-5 pb-[22px] pt-5 text-shell lg:rounded-none lg:bg-transparent lg:p-0 lg:text-ink">
+        <h1 className="text-[22px] font-semibold lg:text-[26px]">{title}</h1>
+        <div aria-hidden="true" className="h-16 rounded-2xl bg-shell/10 lg:bg-line" />
+      </header>
+      <div aria-hidden="true" className="mx-auto flex w-full max-w-xl flex-col gap-3.5 p-5 lg:mx-0 lg:max-w-none lg:p-0">
+        <div className="h-20 rounded-[18px] bg-card" />
+        <div className="h-20 rounded-[18px] bg-card" />
+      </div>
+    </div>
   );
 }
 

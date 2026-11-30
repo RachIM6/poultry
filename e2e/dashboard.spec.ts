@@ -22,3 +22,15 @@ test("the home streams the day's tasks before the money card's figures", async (
   await expect(page.getByRole("region", { name: "Argent" })).toContainText("Trésorerie disponible");
   await expect(page.getByRole("region", { name: "Argent" })).not.toHaveAttribute("aria-busy", "true");
 });
+
+// Mobile review: on 3G the server answers /dashboard seconds after the static shell, which showed nothing meanwhile.
+// With JavaScript off, React never swaps the server's part in: what shows is what a phone shows until it arrives.
+test("the home shows its frame before the server's part arrives", async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  await ownerWithFarm(page, "Élevage Lent");
+  const slow = await browser.newContext({ ...test.info().project.use, javaScriptEnabled: false, storageState: await page.context().storageState() });
+  const home = await slow.newPage();
+  await home.goto("/fr/dashboard");
+  await expect(home.getByRole("heading", { level: 1, name: "Aujourd’hui" })).toBeVisible();
+  await slow.close();
+});

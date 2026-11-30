@@ -27,6 +27,7 @@ import { startSync } from "@/offline/sync";
 import { BatchStrip, batchStrip } from "@/components/batch-strip";
 import { BackLink } from "@/components/app-nav";
 import { Page } from "@/components/page";
+import { SaveStatus } from "@/components/save-status";
 import { pickTab } from "@/components/paging";
 import { card, link, primarySm, secondarySm } from "@/components/ui";
 
@@ -102,6 +103,12 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
   const [placing, setPlacing] = useState(false);
   const [message, setMessage] = useState<string>();
   const tab = useTab();
+  // A save's message stays on the screen it was made on: another batch, the list or another tab opens without it.
+  const [messageAt, setMessageAt] = useState(`${openId}?${tab}`);
+  if (messageAt !== `${openId}?${tab}`) {
+    setMessageAt(`${openId}?${tab}`);
+    setMessage(undefined);
+  }
   const grouped = useMemo(() => groupRecords(records ?? []), [records]); // once per read, not per card
   const { of, ofBatch } = grouped;
   if (!records || reference === undefined) return waiting;
@@ -136,15 +143,13 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
     return { age, days, label: t("Today.stripLabel", { day: String(age), missing: String(days.filter((d) => d.state === "missing").length) }) };
   };
 
+  // QuotaExceededError: never pretend it was saved. The day's form says it under its own button (save); the batch
+  // screen's other forms through the page's message (write).
+  const save: Write = (mutation, recs) => writeLocal(db, mutation, recs).then(() => true, () => false);
   const write: Write = async (mutation, recs) => {
-    try {
-      await writeLocal(db, mutation, recs);
-      setMessage("Farms.saved");
-      return true;
-    } catch {
-      setMessage("Farms.saveFailed"); // QuotaExceededError: never pretend it was saved
-      return false;
-    }
+    const ok = await save(mutation, recs);
+    setMessage(ok ? "Farms.saved" : "Farms.saveFailed");
+    return ok;
   };
 
   const shown = batches.find((b) => b.id === openId);
@@ -195,7 +200,7 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
       write={write}
     />
   );
-  const status = message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>;
+  const status = <SaveStatus message={message} />;
   const nextVaccine = (batchId: string) => {
     const v = vaccinationsOf(batchId).filter((x) => !x.done).sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
     if (!v) return null;
@@ -248,11 +253,12 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
           <div className={lower}>
             {record && (
               <DayForm
+                key={open.id} // another batch's day starts afresh: its own date, no earlier save's message
                 batch={open}
                 entries={entriesOf(open.id)}
                 sold={soldOf(open.id)}
                 feedItems={of<StockItemDto>("stockItem").filter((i) => i.farmId === open.farmId && i.kind === "feed")}
-                write={write}
+                write={save}
               />
             )}
             {eggs && (

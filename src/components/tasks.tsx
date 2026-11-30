@@ -8,7 +8,8 @@ import { useInline } from "@/components/focus";
 import { empty, formActions, sectionHead, sectionTitle, split } from "@/components/layout";
 import { Scoped } from "@/components/scoped";
 import { Sheet } from "@/components/sheet";
-import { card, danger, done, field, ghost, primary, secondarySm } from "@/components/ui";
+import { card, danger, field, ghost, primary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { Link } from "@/i18n/navigation";
 import { formatDay } from "@/lib/format";
 import { farmDayOf, farmMinutesOf, type FarmDay } from "@/lib/kernel/farm-day";
@@ -132,7 +133,7 @@ function Tasks(scope: Scope) {
               </span>
             </section>
           )}
-          {message && <p role="status" className={done}>{t(message)}</p>}
+          <SaveStatus message={message} />
           {shown.length === 0 ? (
             <p className={card}>{t("Tasks.none")}</p>
           ) : (

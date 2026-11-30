@@ -13,7 +13,8 @@ import { Pager } from "@/components/pager";
 import { pageOf, pickTab, TABLE_PAGE } from "@/components/paging";
 import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
-import { card, danger, done, field, ghost, primary, primarySm, secondary, secondarySm } from "@/components/ui";
+import { card, danger, field, ghost, primary, primarySm, secondary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { formatDay, formatMoney } from "@/lib/format";
 import { formatMonth } from "@/lib/format-month";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
@@ -76,7 +77,7 @@ function Staff(scope: Scope) {
   return (
     <>
       <Tabs label={t("Staff.title")} current={tab} tabs={keys.map((k) => ({ key: k, label: t(`Staff.tabs.${k}`), href: { pathname: "/staff", query: { tab: k } } }))} />
-      {message && <p role="status" className={done}>{t(message)}</p>}
+      <SaveStatus message={message} />
       {tab === "team" && (
         <section aria-labelledby={teamId} className="flex flex-col gap-3">
           <div className={sectionHead}>

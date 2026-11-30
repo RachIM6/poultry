@@ -12,7 +12,8 @@ import { Pager } from "@/components/pager";
 import { pageOf, TABLE_PAGE } from "@/components/paging";
 import { Scoped } from "@/components/scoped";
 import { Sheet } from "@/components/sheet";
-import { card, danger, done, field, primary, secondarySm } from "@/components/ui";
+import { card, danger, field, primary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { formatDay } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { farmDayOf, farmMinutesOf, type FarmDay } from "@/lib/kernel/farm-day";
@@ -100,7 +101,7 @@ function Climate(scope: Scope) {
       <div className={split}>
         <div className="flex flex-col gap-5">
           <p className="text-sm text-ink-2">{age === null ? t("Climate.noBatch") : t("Climate.age", { day: String(age) })}</p>
-          {message && <p role="status" className={done}>{t(message)}</p>}
+          <SaveStatus message={message} />
           {savedVerdicts && outOfRange(savedVerdicts) && (
             <p role="alert" className={danger}>{t("Climate.outOfRange", { values: off.map((k) => t(`Climate.offValue.${k}.${savedVerdicts[k]}`)).join(", ") })}</p>
           )}

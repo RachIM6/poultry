@@ -72,6 +72,58 @@ test("the day's entry in Arabic, right to left", async ({ page }) => {
   await expect.poll(dead).toBe(2);
 });
 
+// Review findings A and B: the day's save is said right under « Enregistrer la journée » (in view on a phone, not at the
+// top of the screen); no save's message follows the farmer to another batch; a failed save (a full phone's storage) is
+// an alert, never dressed as « Enregistré ».
+test("a save is said under its button, stays on its batch, and a failed save is an alert", async ({ page }) => {
+  test.setTimeout(90_000);
+  // QuotaExceededError on the phone's database writes, once the test says the storage is full
+  await page.addInitScript(() => {
+    for (const name of ["add", "put"] as const) {
+      const real = IDBObjectStore.prototype[name];
+      IDBObjectStore.prototype[name] = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+        if ((window as { storageFull?: boolean }).storageFull) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        return real.apply(this, args);
+      };
+    }
+  });
+  await ownerWithFarm(page, "Élevage du Retour");
+  await scopeRemembered(page);
+  await farmWithBatch(page);
+  await farmWithBatch(page);
+  const saved = page.getByText("Enregistré sur ce téléphone. L’envoi se fait dès qu’il y a du réseau.");
+  const save = page.getByRole("button", { name: "Enregistrer la journée" });
+  const underSave = save.locator("xpath=following-sibling::*[1]");
+
+  await page.goto("/fr/batches");
+  const open = page.getByRole("link", { name: "Saisir le jour" });
+  await expect(open).toHaveCount(2);
+  await open.first().click();
+  await page.getByLabel("Morts", { exact: true }).fill("1");
+  await save.click();
+  await expect(underSave).toHaveAttribute("role", "status");
+  await expect(underSave).toHaveText("Enregistré sur ce téléphone. L’envoi se fait dès qu’il y a du réseau.");
+  await expect(underSave).toBeInViewport();
+  // the batch's other forms still say it through the page's message
+  await page.getByLabel("Poids des oiseaux (kg), séparés par des espaces").fill("0,040 0,045 0,042");
+  await page.getByRole("button", { name: "Enregistrer la pesée" }).click();
+  await expect(saved).toHaveCount(2);
+
+  await page.getByRole("link", { name: "Toutes les bandes" }).click();
+  await expect(open).toHaveCount(2);
+  await expect(saved).toHaveCount(0);
+  await open.nth(1).click();
+  await expect(save).toBeVisible();
+  await expect(saved).toHaveCount(0);
+
+  await page.evaluate(() => ((window as { storageFull?: boolean }).storageFull = true));
+  await page.getByLabel("Morts", { exact: true }).fill("2");
+  await save.click();
+  await expect(underSave).toHaveAttribute("role", "alert");
+  await expect(underSave).toHaveText("Impossible d’enregistrer : la mémoire du téléphone est peut-être pleine.");
+  await expect(saved).toHaveCount(0);
+});
+
 // Owner feedback: the stepper's focus ring goes round the whole − value + control, as on a field (WCAG 2.4.7); on the
 // input alone it cut through the − and + buttons. Each button keeps its own ring. Phone and wide screens.
 test("the stepper shows its focus ring round the whole control, and each button its own", async ({ page }) => {

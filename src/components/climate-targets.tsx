@@ -8,7 +8,8 @@ import { useInline } from "@/components/focus";
 import { dataTable, dataTableWrap, formActions, num, sectionHead, sectionTitle } from "@/components/layout";
 import { Scoped } from "@/components/scoped";
 import { Sheet } from "@/components/sheet";
-import { danger, done, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { formatDay } from "@/lib/format";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
 import { can } from "@/lib/permissions";
@@ -63,7 +64,7 @@ function Targets(scope: Scope) {
         <h2 id={headId} className={sectionTitle}>{t("Climate.currentTargets")}</h2>
         {can(scope, "climate.manage") && <button type="button" aria-haspopup="dialog" {...opener("targets")} className={primarySm}>{t("Climate.enterTargets")}</button>}
       </div>
-      {message && <p role="status" className={done}>{t(message)}</p>}
+      <SaveStatus message={message} />
       {groups.map(({ type, set: current }) => current ? (
         <section key={type ?? "all"} aria-label={type ? t(`Types.${type}`) : t("Climate.currentTargets")} className="flex flex-col gap-2">
           <h3 className="font-semibold">{type ? t(`Types.${type}`) : t("Climate.allTypes")}</h3>

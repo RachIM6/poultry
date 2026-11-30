@@ -3,7 +3,8 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { done, secondary } from "@/components/ui";
+import { secondary } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { Link } from "@/i18n/navigation";
 import { can, type Action } from "@/lib/permissions";
 import { currentScope, localDb, scopeKey, type LocalDb, type LocalRecord, type Scope } from "@/offline/db";
@@ -53,7 +54,7 @@ function Records({ scope, entities, action, forbidden, screen: Inner }: ShellPro
   };
   return (
     <>
-      {message && <p role="status" className={done}>{t(message)}</p>}
+      <SaveStatus message={message} />
       <Inner {...scope} db={db} records={records} save={save} />
     </>
   );

@@ -21,9 +21,14 @@ const isPage: RouteMatchCallback = ({ request, url, sameOrigin }) =>
   sameOrigin && !url.pathname.startsWith("/api/") && (request.mode === "navigate" || request.headers.get("RSC") === "1" || url.searchParams.has("_rsc"));
 // SPEC X1: on a connected-but-dead link a page gives up after 5 s and reaches the offline fallbacks below. A failed RSC
 // fetch makes Next reload the page; for 10 s after a timeout, page requests get 1 s, so that reload doesn't wait 5 s
-// more. Only the 5 s rule opens the window: a slow-but-alive link can't stay stuck on the 1 s rule.
+// more. Only the 5 s rule opens the window: a slow-but-alive link can't stay stuck on the 1 s rule. Only a tap opens it:
+// a background prefetch (Next-Router-Prefetch) that gives up says nothing about the next tap.
 let deadUntil = 0;
-const watchLink: SerwistPlugin = { handlerDidRespond: async ({ response }) => void (deadUntil = response ? 0 : Date.now() + 10_000) };
+const watchLink: SerwistPlugin = {
+  handlerDidRespond: async ({ request, response }) => {
+    if (!request.headers.has("Next-Router-Prefetch")) deadUntil = response ? 0 : Date.now() + 10_000;
+  },
+};
 
 const serwist = new Serwist({
   // Next's static assets plus the public shells (src/app/serwist/[path]/route.ts): offline, sync and the screens that

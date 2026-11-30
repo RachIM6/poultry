@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { controlled, ownerWithFarm, scopeRemembered } from "./auth";
 
 test("after the first visit, the shell reloads offline", async ({ page, context }) => {
   await page.goto("/ar/today");
@@ -69,4 +70,24 @@ test("a new version waits for the user, then reloads the page", async ({ page })
   await page.getByRole("button", { name: "Mettre à jour" }).click();
   await reloaded;
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/serwist\/sw\.js\?next$/);
+});
+
+// The phone's « Plus » tab is a precached shell too: offline, the screens it lists (farms, eggs, climate…) stay reachable.
+test("offline, « Plus » opens and leads to a precached screen", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await ownerWithFarm(page, "Élevage du Menu");
+  await scopeRemembered(page);
+  await controlled(page); // shells precached
+
+  await context.setOffline(true);
+  await context.route("**", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Plus", exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/more$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Plus" })).toBeVisible();
+  // A full load too (a phone that restarted): the shell comes from the precache, not the offline page.
+  expect((await page.reload())?.fromServiceWorker()).toBe(true);
+  await expect(page.getByRole("region", { name: "Argent" })).toBeVisible(); // the owner's groups, from the phone's role
+  await page.getByRole("main").getByRole("link", { name: "Fermes et bâtiments" }).click();
+  await expect(page).toHaveURL(/\/fr\/farms$/);
+  await expect(page.getByText("Aucune ferme pour l’instant.").filter({ visible: true })).toBeVisible();
 });

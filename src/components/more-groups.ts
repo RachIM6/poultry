@@ -3,8 +3,8 @@ import { can } from "@/lib/permissions";
 import { pulls } from "@/lib/sync/views";
 import type { TenantContext } from "@/lib/tenant";
 
-// The "Plus" screens (tasks/plan-ui.md U2), by group and role: the /more page (server) and the wide sidebar (client,
-// app-nav-live.tsx) both list these. Labels are message keys, icons SVG paths (the sidebar's, Menu4.dc.html). The
+// The "Plus" screens (tasks/plan-ui.md U2), by group and role: the /more page (more-links.tsx) and the wide sidebar
+// (app-nav-live.tsx) both list these, for the role remembered on the phone. Labels are message keys, icons SVG paths (the sidebar's, Menu4.dc.html). The
 // sidebar's filter is for display only: the server still checks every page. tasks/plan-ui-cleanup.md §3: one entry per
 // topic, its other pages reached by the page's route tabs (`routes`: what else marks it current); `phone`: only on /more,
 // the header holds it on wide screens (the bell, the sync chip).

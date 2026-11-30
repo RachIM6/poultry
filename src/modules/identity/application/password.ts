@@ -273,9 +273,10 @@ type ChangePasswordError = "UNAUTHENTICATED" | "TOO_MANY_REQUESTS" | "INVALID_CU
 
 /**
  * A signed-in user sets a new password, giving the current one. A wrong current password, or none set, is always
- * INVALID_CURRENT_PASSWORD. Every try counts per user and per IP (changePassword policy) until one succeeds; sign-in
- * is untouched, so the account never locks. On success every other session of the user ends and this one stays, and
- * `forgetDevices` stops the pushes to every device (a lost or shared phone); the page then re-registers this one.
+ * INVALID_CURRENT_PASSWORD. Every try counts per user and per IP (changePassword policy); a success resets the user's
+ * count only. Sign-in is untouched, so the account never locks. On success every other session of the user ends and
+ * this one stays, the reset codes die, and `forgetDevices` stops the pushes to every device (a lost or shared phone);
+ * the page then re-registers this one.
  * The new password follows sign-up's rules; it is checked first, so a weak one spends no try.
  */
 export async function changePassword(
@@ -320,9 +321,15 @@ export async function changePassword(
     await tx.account.update({ where: { id: credential.id }, data: { password: hash } });
     const { count } = await tx.session.deleteMany({ where: { userId: session.userId, id: { not: session.sessionId } } });
     await forgetDevices(tx, session.userId);
+    await tx.passwordReset.deleteMany({ where: { userId: session.userId } }); // a code issued before can't undo the change
+    const memberships = await tx.membership.findMany({ where: { userId: session.userId }, select: { organizationId: true } });
+    for (const { organizationId } of memberships)
+      await tx.auditEvent.create({
+        data: { organizationId, userId: session.userId, entity: "Session", entityId: session.userId, action: "revoke", after: { passwordChanged: true, otherDevices: count } },
+      });
     return count;
   });
-  await reset("changePassword", dims);
+  await reset("changePassword", { user: session.userId }); // not the IP: one IP can't clear its cap across users
   await event("password_changed", `other_sessions_ended:${ended}`);
   return ok(undefined);
 }

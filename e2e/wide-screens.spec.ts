@@ -150,7 +150,8 @@ test("WebBatch and WebSales in Arabic: the same columns, right to left", async (
 });
 
 // tasks/plan-ui.md U18, Main.dc.html « A · Cockpit »: from lg the home puts its figures on top, the batches as rows
-// beside the day's checklist and the money; the phone keeps its dark header and big task cards. A worker sees no money.
+// above the day's checklist and the money, beside them from 1 400 px; the phone keeps its dark header and big task
+// cards. A worker sees no money.
 test("the wide home: figures on top, the batches beside the checklist, no money for a worker, the phone as before", async ({ page }) => {
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage du Cockpit");
@@ -173,7 +174,10 @@ test("the wide home: figures on top, the batches beside the checklist, no money 
   await expect(tasks.getByRole("link", { name: "Saisir · Bâtiment 1" })).toHaveAttribute("href", /\/fr\/batches#/);
   await expect(page.getByRole("link", { name: /Saisie du jour · Bâtiment 1/ })).toHaveCount(0); // the phone's card is hidden
   await below(figures, batches);
+  await below(batches, tasks); // the rail under the batches until 1 400 px: the strip keeps its room (fix/desktop-layout)
+  await page.setViewportSize({ width: 1440, height: 900 });
   await beside(batches, tasks);
+  await page.setViewportSize(WIDE);
   // The cash is the top row's tile, not repeated in « Argent »: with no closed batch either, no card on a wide screen.
   await expect(page.getByRole("region", { name: "Argent" })).toBeHidden();
   await expect(tasks.getByRole("list", { name: /^Saisies du jour/ }).getByRole("listitem")).toHaveText([/^Bâtiment 1\s*Saisir/]); // the house alone

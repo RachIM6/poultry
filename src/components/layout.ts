@@ -62,8 +62,11 @@ export const sectionTitle = "text-lg font-semibold text-ink";
  * ```tsx
  * <div className={dataTableWrap}><table className={dataTable}><thead><tr><th>Désignation</th><th className={num}>Coût</th></tr></thead>…</table></div>
  * ```
+ * `tableScroll` is the same scroll without the card, for a table already in one (a loan's schedule).
  */
-export const dataTableWrap = "overflow-x-auto rounded-[18px] bg-card shadow-[0_1px_2px_rgba(36,33,28,.06),0_6px_18px_rgba(36,33,28,.05)] lg:overflow-visible";
+const scroll = "overflow-x-auto lg:overflow-visible";
+export const tableScroll = `relative ${scroll}`;
+export const dataTableWrap = `${scroll} rounded-[18px] bg-card shadow-[0_1px_2px_rgba(36,33,28,.06),0_6px_18px_rgba(36,33,28,.05)]`;
 export const dataTable =
   "w-full text-sm [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-start [&_th]:font-medium [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_thead_th]:bg-shell [&_thead_th]:text-ink-2 [&_thead_th:first-child]:rounded-ss-[18px] [&_thead_th:last-child]:rounded-se-[18px] lg:[&_thead_th]:sticky lg:[&_thead_th]:top-0";
 // text-end! (important): dataTable's `[&_th]:text-start` is the more specific rule on a header cell.

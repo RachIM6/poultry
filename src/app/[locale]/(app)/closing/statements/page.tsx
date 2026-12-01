@@ -3,7 +3,7 @@ import { locale } from "next/root-params";
 import { getTranslations } from "next-intl/server";
 import { Fragment, Suspense } from "react";
 import { Page, PeriodNav } from "@/components/page";
-import { empty as emptyBox } from "@/components/layout";
+import { empty as emptyBox, tableScroll } from "@/components/layout";
 import { pickTab } from "@/components/paging";
 import { Tabs } from "@/components/tabs";
 import { ghost } from "@/components/ui";
@@ -41,7 +41,7 @@ export default function StatementsPage({ searchParams }: { searchParams: Search 
 }
 
 const sheet =
-  "w-full border-collapse text-sm [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:bg-shell [&_th]:p-2 [&_th]:text-start [&_th]:font-semibold print:[&_td]:border-black print:[&_th]:border-black";
+  "w-full border-collapse text-sm [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:bg-shell [&_th]:p-2 [&_th]:text-start [&_th]:font-semibold lg:[&_thead_th]:sticky lg:[&_thead_th]:top-0 print:[&_td]:border-black print:[&_th]:border-black";
 
 async function StatementsView({ searchParams }: { searchParams: Search }) {
   const [ctx, lang, t, search] = await Promise.all([getTenantContext(await headers()), locale(), getTranslations("Statements"), searchParams]);
@@ -197,13 +197,13 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
 
       <section aria-label={t("bilan")} className={`${part("actif", "passif")} flex-col gap-4`}>
         <h2 className="text-xl font-semibold">{t("bilan")}</h2>
-        <div className={`${tab === "passif" ? "hidden print:block" : ""} relative overflow-x-auto`}>{bilanSide("actif")}</div>
-        <div className={`${tab === "actif" ? "hidden print:block" : ""} relative overflow-x-auto`}>{bilanSide("passif")}</div>
+        <div className={`${tab === "passif" ? "hidden print:block" : ""} ${tableScroll}`}>{bilanSide("actif")}</div>
+        <div className={`${tab === "actif" ? "hidden print:block" : ""} ${tableScroll}`}>{bilanSide("passif")}</div>
       </section>
 
       <section aria-label={t("cpc")} className={`${part("cpc")} flex-col gap-4 print:break-before-page`}>
         <h2 className="text-xl font-semibold">{t("cpc")}</h2>
-        <div className="relative overflow-x-auto">
+        <div className={tableScroll}>
           <table className={sheet}>
             <thead>
               <tr>

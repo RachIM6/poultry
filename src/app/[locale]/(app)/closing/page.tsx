@@ -3,7 +3,7 @@ import { locale } from "next/root-params";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { Page, PeriodNav } from "@/components/page";
-import { dataTable, empty } from "@/components/layout";
+import { dataTable, empty, tableScroll } from "@/components/layout";
 import { card, done, warn } from "@/components/ui";
 import { Num } from "@/components/num";
 import { redirect } from "@/i18n/navigation";
@@ -71,7 +71,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const stockTable = stocks.length > 0 && (
     <ValuesForm year={year} write={owner}>
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
-      <div className="relative overflow-x-auto">
+      <div className={tableScroll}>
         <table className={dataTable} aria-label={t("Close.stocks")}>
           <thead>
             <tr>
@@ -109,7 +109,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const batchTable = batches.length > 0 && (
     <ValuesForm year={year} write={batches.some((b) => b.valued && typeable(b))}>
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
-      <div className="relative overflow-x-auto">
+      <div className={tableScroll}>
         <table className={dataTable} aria-label={t("Close.batches")}>
           <thead>
             <tr>
@@ -169,7 +169,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
     <ValuesForm year={year} write={eggs.some((e) => e.posted && typeable(e))}>
       {how(t("Close.eggsHint"))}
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
-      <div className="relative overflow-x-auto">
+      <div className={tableScroll}>
         <table className={dataTable} aria-label={t("Close.eggs")}>
           <thead>
             <tr>
@@ -218,7 +218,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   );
   const num = (text: string) => <Num className="whitespace-nowrap">{text}</Num>;
   const hensRows = (cols: string[], cells: (h: Hen) => React.ReactNode) => (
-    <div className="relative overflow-x-auto">
+    <div className={tableScroll}>
       <table className={dataTable} aria-label={t("Close.hens")}>
         <thead>
           <tr>
@@ -305,7 +305,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
         {/* From lg, an entry beside the lines it values. */}
         <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start lg:gap-x-6 lg:has-[>:only-child]:grid-cols-1">
         {e.lines.length > 0 && (
-          <div className="relative overflow-x-auto">
+          <div className={tableScroll}>
             <table className={dataTable} aria-label={t("Close.entryOf", { kind })}>
               <thead>
                 <tr>

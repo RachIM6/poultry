@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { cacheLife } from "next/cache";
 import { createSerwistRoute } from "@serwist/turbopack";
 
@@ -12,6 +13,14 @@ const serwist = createSerwistRoute({
   useNativeEsbuild: true,
   // Serwist's defaults, plus the font files next/font preloads (the ".p." ones), so the first offline launch has fonts.
   globPatterns: [".next/static/**/*.{js,css,html,ico,apng,png,avif,jpg,jpeg,jfif,pjpeg,pjp,gif,svg,webp,json,webmanifest}", ".next/static/media/*.p.*.woff2", "public/**/*"],
+  // Not Next's legacy-browser polyfills (~39 KB gzip): pages load them with nomodule, so a browser that runs this module
+  // worker never asks for them. Their file name is a content hash; the build manifest lists them.
+  manifestTransforms: [
+    async (entries) => {
+      const { polyfillFiles } = JSON.parse(await readFile(".next/build-manifest.json", "utf8")) as { polyfillFiles: string[] };
+      return { manifest: entries.filter((e) => !polyfillFiles.some((file) => e.url.endsWith(file))), warnings: [] };
+    },
+  ],
   // Public, static shells only (poultry-pwa §0.3). /sync reads the signed-in user's data from IndexedDB, not the HTML.
   additionalPrecacheEntries: ["/offline", "/sync", "/farms", "/batches", "/protocol", "/inbox", "/stock", "/eggs", "/compare", "/receivables", "/origin", "/expenses", "/today", "/staff", "/tasks", "/climate/targets", "/climate", "/prices", "/planning", "/visitors", "/disposal", "/cleanout", "/documents", "/register", "/inspection", "/more"].flatMap((path) => ["ar", "fr"].map((l) => ({ url: `/${l}${path}`, revision }))),
 });

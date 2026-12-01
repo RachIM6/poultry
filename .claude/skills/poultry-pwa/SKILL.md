@@ -27,6 +27,7 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
 5. **The service worker is first-party and self-contained.** Bundle everything into `/serwist/sw.js` from `src/sw.ts`. No `importScripts()` from a CDN: it is a supply-chain risk, and it breaks the first offline install when the CDN is unreachable.
 6. **Updates must not mix versions silently.** web.dev advises against `skipWaiting()` without the user's consent: a page loaded with old JS can be served the new worker's assets, and old precached chunks are deleted on activation, which breaks lazy loads offline.
    - In place: `src/sw.ts` sets `skipWaiting: false`; the new worker waits, and `PwaProvider`'s update banner ("Une nouvelle version de l’application est prête.") sends `SKIP_WAITING` when the user taps « Mettre à jour », then reloads. `clientsClaim: true` stays, so the first install controls the open page.
+   - Every open tab shows the banner. In a tab whose worker another tab's tap already activated, the button just reloads that tab (`waiting.state !== "installed"`); no tab reloads without its own tap.
 7. **Never reload the page on reconnect.** `PwaProvider` sets `reloadOnOnline={false}`: Serwist's default reload wipes a half-filled daily entry. Reconnecting triggers a sync (T9), not a reload.
 8. **Ask for persistent storage and handle full storage.**
    - `navigator.storage.persist()` runs on start (`PwaProvider`). Chrome grants it silently by heuristics (installed, bookmarked, engagement, notification permission); Firefox asks the user; WebKit uses heuristics, and opening as a Home Screen app counts.
@@ -35,6 +36,8 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
 9. **Know what each platform supports** (full table: `references/platform-support.md`).
    - `beforeinstallprompt` (one-tap install): Chromium only. iOS needs the manual Safari steps.
    - Background Sync / Periodic Background Sync: Chromium on Android and desktop only. On iPhone, sync when the app opens, on `online`, and on `visibilitychange`.
+   - Sync rounds take turns on a per-scope Web Lock (`syncOnce` in `src/offline/sync.ts`), across tabs and the worker; Background Sync's round is `outboxOnly`, so it makes no request when a page already sent the outbox.
+   - The 60 s poll runs only while the page is visible (becoming visible syncs at once); `/api/reference` is asked for only when a pull moved the cursor or on a page's first successful round.
    - Web Push: Android anywhere; iPhone only for Home Screen apps (iOS 16.4+), and every push must show a visible notification.
 10. **Prove offline behaviour with real offline tests** (recipes: `references/testing.md`).
     - Playwright's `context.setOffline(true)` does **not** stop the service worker's own fetches in Chromium. Also abort every request with `context.route("**", r => r.abort("internetdisconnected"))`, and assert `response.fromServiceWorker()`.
@@ -43,6 +46,8 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
 11. **Serwist 9 specifics in this repo.**
     - Turbopack integration (`@serwist/turbopack`). Its route helper's `dynamic` / `revalidate` / `dynamicParams` exports are rejected by `cacheComponents`, so `src/app/serwist/[path]/route.ts` exports only `generateStaticParams` and `GET`. Its `GET` bundles the worker inside a `"use cache"` function (`cacheLife("max")`), so `next build` prerenders `/serwist/sw.js` and it is served as a static file: no bundling, and no server stall, at request time. The precached HTML's revision is `SW_REVISION` (`next.config.ts`: Vercel's deployment id or a random id per build).
     - **Exactly one copy of `serwist` must be installed.** `defaultCache` uses `instanceof Strategy`; with two copies the offline fallback is dropped silently. `pnpm-workspace.yaml` overrides `browserslist` for this. After any dependency change, check the lockfile, not `node_modules/.pnpm` (old folders stay there): `grep -cE "^  serwist@[^:]+\(" pnpm-lock.yaml` must print 1 (one peer-dependency variant).
+    - Vercel Skew Protection is safe: the precache ignores `?dpl=` (`ignoreURLParametersMatching`), and the `next-static` and `static-assets` runtime caches store keys without it (`noDpl` plugin).
+    - Next's legacy polyfill chunk (loaded with `nomodule`, never fetched by a module worker's browser) is left out of the precache: the Serwist route filters `polyfillFiles` from `.next/build-manifest.json`.
     - The worker is disabled in `next dev` (`PwaProvider`). Test PWA behaviour on `pnpm build && pnpm start` (launch config `web-prod`, port 3100).
 12. **Offline UX follows web.dev's guidelines.** Say what works offline, show the sync status and the pending count, confirm "saved on this phone, will sync", disable only what needs the network, never block the screen with a spinner, and don't rely on colour or the word "offline" alone. Every message exists in `ar.json` and `fr.json`.
 

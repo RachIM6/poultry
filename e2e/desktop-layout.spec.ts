@@ -47,3 +47,15 @@ test("a long loan schedule keeps its column headings in view while it scrolls", 
   expect(top).toBeLessThan(5); // at the top of the screen, over rows that scrolled past
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
+
+test("the journal entry gets a wide sheet: its lines are a table of fields", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ownerWithFarm(page, "Élevage des Écritures");
+  await scopeRemembered(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/fr/books");
+  await page.getByRole("button", { name: "Écriture manuelle" }).click();
+  const sheet = page.getByRole("dialog", { name: "Écriture manuelle" });
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.width).toBeGreaterThanOrEqual(600);
+});

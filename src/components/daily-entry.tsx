@@ -47,8 +47,7 @@ export const savedFields = (saved: DayFields | null, feedItem: string): Fields =
 
 /** `now`, the form's fields, when one differs from the saved day's; else null: nothing typed to keep. */
 export const unsaved = (now: Fields, saved: Fields) => (Object.keys(saved).some((k) => (now[k] ?? "") !== saved[k]) ? now : null);
-const typedFields = (form: HTMLFormElement | null, saved: Fields) =>
-  form && unsaved(Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)])), saved);
+const fieldsOf = (form: HTMLFormElement): Fields => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)]));
 
 /** The day a link asks for (`?day=`, a missing day), if the batch has it; else today. */
 export const openDay = (search: string, placedOn: string, now: string) => {
@@ -83,6 +82,14 @@ export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { 
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
   const saved = savedFields(entries.find((e) => e.id === dailyEntryId(batch.id, day)) ?? null, feedItems.find((i) => i.id === lastFeed(entries, day))?.id ?? feedItems[0]?.id ?? "");
+  // What the last save sent. The saved day is read back from the phone's store a moment after the save (a live query),
+  // so until then the form would look typed and a quick change of date was held by the question (PR #341, kpi.spec).
+  const sent = useRef<Fields | null>(null);
+  /** The form's fields when they differ from both the saved day and the save under way; else null. */
+  const typedFields = (f: HTMLFormElement | null, base: Fields) => {
+    const now = f && unsaved(fieldsOf(f), base);
+    return now && (sent.current ? unsaved(now, sent.current) : now);
+  };
   useEffect(() => {
     const keep = () => writeDraft(key, typedFields(form.current, saved));
     const hidden = () => document.visibilityState === "hidden" && keep();
@@ -95,6 +102,7 @@ export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { 
   });
   const go = (next: string) => {
     writeDraft(key, null); // the day left: what was typed there is dropped (asked first)
+    sent.current = null;
     setAsking(undefined);
     setDraft(readDraft(`${draftKey}:${next}`));
     setDay(next);
@@ -140,7 +148,9 @@ export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { 
         sold={sold}
         feedItems={feedItems}
         write={write}
-        onSaved={() => {
+        onSaving={() => (sent.current = form.current && fieldsOf(form.current))}
+        onSaved={(ok) => {
+          if (!ok) return void (sent.current = null); // not saved: what was typed is still to keep
           writeDraft(key, null);
           setDraft(null);
         }}
@@ -158,6 +168,7 @@ function EntryFields({
   sold,
   feedItems,
   write,
+  onSaving,
   onSaved,
 }: {
   form: RefObject<HTMLFormElement | null>;
@@ -168,7 +179,8 @@ function EntryFields({
   sold: SoldBirdsDto[];
   feedItems: StockItemDto[];
   write: Write;
-  onSaved: () => void;
+  onSaving: () => void;
+  onSaved: (ok: boolean) => void;
 }) {
   const t = useTranslations();
   const entryId = dailyEntryId(batch.id, day);
@@ -209,9 +221,10 @@ function EntryFields({
       : null; // S4: the phone's stock shows the consumption at once
     const records: { entity: string; id: string; data: unknown }[] = [{ entity: "dailyEntry", id: entryId, data: entry }];
     if ("feed" in changes) records.push({ entity: "movement", id: entryId, data: movement });
+    onSaving();
     const ok = await write({ type: M.recordDay, payload: { batchId: batch.id, day, changes } }, records);
     setResult(ok ? "Farms.saved" : "Farms.saveFailed");
-    if (ok) onSaved();
+    onSaved(ok);
   };
 
   return (

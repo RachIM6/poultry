@@ -18,7 +18,7 @@ import { can } from "@/lib/permissions";
 import type { FarmDto, HouseDto } from "@/modules/farm-registry/schema";
 import type { BatchDto } from "@/modules/flock/schema";
 import { HEALTH_MUTATIONS as H, planFor } from "@/modules/health/shared";
-import { checkDowntimeRule, downtimeOn, houseTimeline, OFFICIAL_DOWNTIME, PLANNING_MUTATIONS as P, saleDay, type DowntimeRule, type PlanDto, type Slot } from "@/modules/planning/shared";
+import { checkDowntimeRule, downtimeOn, houseTimeline, PLANNING_MUTATIONS as P, saleDay, type DowntimeRule, type PlanDto, type Slot } from "@/modules/planning/shared";
 import type { ProtocolDto } from "@/modules/reference-data/schema";
 import { cachedReference, localDb, type Scope } from "@/offline/db";
 import { writeLocal } from "@/offline/outbox";
@@ -339,7 +339,7 @@ function DowntimeForm({ farms, today, onSave, onCancel }: { farms: FarmDto[]; to
       )}
       {farms.length === 1 && <input type="hidden" name="farm" value={farms[0].id} />}
       <label htmlFor={id.days}>{t("Planning.minDays")}</label>
-      <input id={id.days} name="days" type="number" min={OFFICIAL_DOWNTIME.minDays} max={365} required autoFocus={farms.length === 1} {...bad("days")} className={field} />
+      <input id={id.days} name="days" inputMode="numeric" pattern="\d+" dir="ltr" required autoFocus={farms.length === 1} {...bad("days")} className={field} />
       <label htmlFor={id.source}>{t("Pay.source")}</label>
       <input id={id.source} name="source" required minLength={3} maxLength={300} className={field} />
       <label htmlFor={id.from}>{t("Pay.validFrom")}</label>

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Readex_Pro } from "next/font/google";
 import { locale } from "next/root-params";
 import { getTranslations } from "next-intl/server";
+import { DIGITS_SCRIPT } from "@/components/digits";
 import { CAPTURE_SCRIPT } from "@/components/install-prompt";
 import { PwaProvider } from "@/components/pwa-provider";
 import { NAV_SCRIPT } from "@/components/nav-mode";
@@ -26,7 +27,10 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { themeColor: "#24211c" };
+// viewportFit cover: the page fills an iPhone's screen, globals.css pads it off the notch and the home indicator
+// (env() is 0 elsewhere). resizes-content: on Android the keyboard shrinks the page, so a bottom sheet and its Save
+// button sit above the keyboard instead of under it (Chrome's default only shrinks the visual viewport; iOS ignores it).
+export const viewport: Viewport = { themeColor: "#24211c", viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 // Unknown locales 404 in i18n/request.ts, which runs before anything below renders.
 export default async function RootLayout({ children }: LayoutProps<"/[locale]">) {
@@ -39,6 +43,8 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
         <script dangerouslySetInnerHTML={{ __html: CAPTURE_SCRIPT }} />
         {/* The folded sidebar, before the first paint (nav-mode.ts). */}
         <script dangerouslySetInnerHTML={{ __html: NAV_SCRIPT }} />
+        {/* Arabic-script digits typed in a number field become ASCII (digits.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: DIGITS_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
         {/* What the layouts' client components read (PwaProvider, AppNav, the error boundary); pages add theirs. */}

@@ -1,9 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useInline } from "@/components/focus";
-import { ghost, secondarySm } from "@/components/ui";
+import { ghost, secondarySm, warn } from "@/components/ui";
 
 // tasks/plan-ui-cleanup.md §2.7: an occasional form in a native modal <dialog>, which makes the page behind it inert
 // and keeps Tab inside it: a side sheet from lg, a bottom sheet on the phone. No dependency. The page lists "Ui" in its
@@ -19,32 +19,57 @@ export const useCloseSheet = () => useContext(Close);
  * the focus. Where the focus goes back is the opener's job: `useInline` (focus.ts) does it, as `SheetButton` below.
  */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
+  return open ? <Dialog onClose={onClose} title={title}>{children}</Dialog> : null;
+}
+
+// Mounted while open: what was typed, and the question, start afresh each time.
+function Dialog({ onClose, title, children }: { onClose: () => void; title: ReactNode; children: ReactNode }) {
   const t = useTranslations("Ui");
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     const dialog = ref.current;
-    if (!open || !dialog || dialog.open) return;
+    if (!dialog || dialog.open) return;
     dialog.showModal(); // focuses the close button, the first control
-    dialog.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus();
-  }, [open]);
-  if (!open) return null;
+    // A phone: the heading, so the keyboard doesn't open over the sheet and its Save button. A mouse: the first field.
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    dialog.querySelector<HTMLElement>(coarse ? "h2" : "input:not([type=hidden]), select, textarea")?.focus();
+  }, []);
+  useEffect(() => {
+    if (asking) ref.current?.querySelector<HTMLElement>("[data-keep]")?.focus();
+  }, [asking]);
   return (
-    // Escape closes the dialog natively, then fires `close`; the close button unmounts it (no `close` event then).
+    // Escape (Android's back) closes the dialog natively, then fires `close`; once something was typed, `cancel` asks
+    // first (a second Escape closes: Chrome allows one held cancel per user action). The close button unmounts it.
     <dialog
       ref={ref}
       aria-labelledby={id}
+      onInput={() => (typed.current = true)}
+      onCancel={(e) => {
+        if (!typed.current || asking) return;
+        e.preventDefault();
+        setAsking(true);
+      }}
       onClose={onClose}
-      className="inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-[18px] bg-card p-4 text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:start-auto lg:end-0 lg:h-dvh lg:max-h-none lg:w-[28rem] lg:rounded-none lg:rounded-s-[18px] lg:p-6"
+      className="inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-full scroll-pb-24 overflow-y-auto overscroll-contain rounded-t-[18px] bg-card p-4 px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:start-auto lg:end-0 lg:h-dvh lg:max-h-none lg:w-[28rem] lg:rounded-none lg:rounded-s-[18px] lg:p-6"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        <h2 id={id} tabIndex={-1} className="text-lg font-semibold">{title}</h2>
         <button type="button" aria-label={t("close")} onClick={onClose} className={`${ghost} min-w-11 lg:min-w-8`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
       </div>
+      {asking && (
+        <div role="alert" className={`${warn} mb-4 flex flex-wrap items-center gap-2`}>
+          <p className="flex-1">{t("discardAsk")}</p>
+          <button type="button" data-keep onClick={() => setAsking(false)} className={secondarySm}>{t("keepEditing")}</button>
+          <button type="button" onClick={onClose} className={secondarySm}>{t("discard")}</button>
+        </div>
+      )}
       <Close value={onClose}>{children}</Close>
     </dialog>
   );

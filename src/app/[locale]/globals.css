@@ -34,6 +34,14 @@ body {
   background: var(--color-shell);
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
+  /* viewport-fit=cover (layout.tsx): off an iPhone's notch and home indicator; 0 on Android and desktop. The fixed tab
+     bar and the sheets pad themselves. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* No double-tap zoom on a button tapped fast (the − / + steppers), nor its wait. */
+button {
+  touch-action: manipulation;
 }
 
 /* Radios and checkboxes in the palette, not the browser's blue. */
@@ -106,7 +114,7 @@ input[type="checkbox"] {
 /* WCAG 2.4.11: below lg the fixed bottom tab bar (77 px) must not cover the field that has focus. */
 html {
   @variant max-lg {
-    scroll-padding-bottom: 5rem;
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 }
 

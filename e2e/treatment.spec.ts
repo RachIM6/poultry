@@ -45,10 +45,11 @@ test("a treatment recorded offline shows the withdrawal banner; an ended withdra
 
   await context.setOffline(true);
   await context.route("**", (route) => route.abort("internetdisconnected"));
-  // The form opens in a sheet: its first field takes the focus, Escape closes it and the focus is back on its opener.
+  // The form opens in a sheet: its heading takes the focus (a phone: no keyboard at once), Escape closes it and the
+  // focus is back on its opener.
   const add = page.getByRole("button", { name: "Ajouter un traitement" });
   await add.click();
-  await expect(page.getByRole("dialog", { name: "Ajouter un traitement" }).getByLabel("Médicament")).toBeFocused();
+  await expect(page.getByRole("dialog", { name: "Ajouter un traitement" }).getByRole("heading", { name: "Ajouter un traitement" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();

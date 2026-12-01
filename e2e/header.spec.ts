@@ -281,7 +281,7 @@ test("the bell: the 5 latest unread in a panel, by keyboard, all marked read at 
   await page.waitForURL(/\/fr\/inbox$/);
 });
 
-test("the sync chip: sent, waiting, offline, refused, each in the same box, to /sync", async ({ page, context }) => {
+test("the sync chip: sent, waiting, offline with what waits, refused, nothing else moving, to /sync", async ({ page, context }) => {
   test.setTimeout(120_000);
   await ownerWithFarm(page, "Élevage Synchronisé");
   await scopeRemembered(page);
@@ -302,10 +302,17 @@ test("the sync chip: sent, waiting, offline, refused, each in the same box, to /
   await expect(chip(page)).toHaveAccessibleName("Synchronisation : 2 en attente");
   expect(await width()).toBe(160);
 
-  // No network: said first.
+  // No network: said first, with what waits; the longer text widens the chip towards the bar's empty start only.
+  const bellAt = (await bell(page).boundingBox())!.x;
   await context.setOffline(true);
-  await expect(chip(page)).toHaveAccessibleName("Synchronisation : Hors ligne");
-  expect(await width()).toBe(160);
+  await expect(chip(page)).toHaveAccessibleName("Synchronisation : Hors ligne · 2 en attente");
+  expect(await width()).toBeGreaterThanOrEqual(160);
+  expect((await bell(page).boundingBox())!.x).toBe(bellAt);
+  const whole = () => chip(page).getByText("Hors ligne · 2 en attente").evaluate((e) => e.scrollWidth <= e.clientWidth); // not cut short
+  expect(await whole()).toBe(true);
+  await page.setViewportSize({ width: 412, height: 915 }); // the phone's bar too
+  expect(await whole()).toBe(true);
+  await page.setViewportSize(WIDE);
 
   // Back online, both are refused: they wait on the user, on /sync.
   await context.unroute("**/api/sync/push");

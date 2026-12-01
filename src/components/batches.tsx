@@ -143,8 +143,8 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
     return { age, days, label: t("Today.stripLabel", { day: String(age), missing: String(days.filter((d) => d.state === "missing").length) }) };
   };
 
-  // QuotaExceededError: never pretend it was saved. The day's form says it under its own button (save); the batch
-  // screen's other forms through the page's message (write).
+  // QuotaExceededError: never pretend it was saved. The day's and the egg collection's forms say it under their own
+  // button (save); the batch screen's other forms through the page's message (write).
   const save: Write = (mutation, recs) => writeLocal(db, mutation, recs).then(() => true, () => false);
   const write: Write = async (mutation, recs) => {
     const ok = await save(mutation, recs);
@@ -264,7 +264,7 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
             {eggs && (
               <div className="flex flex-col gap-5">
                 <Link href="/eggs" className={link}>{t("EggStock.title")}</Link>
-                <EggCollections batch={open} collections={ofBatch<EggCollectionDto>("eggCollection", open.id)} write={write} />
+                <EggCollections batch={open} collections={ofBatch<EggCollectionDto>("eggCollection", open.id)} write={save} main={!record} />
               </div>
             )}
             {record && (

@@ -44,13 +44,14 @@ test("the pager: a range, numbered links that keep the tab, no link past either 
   await expect(pager).toContainText("126–132 sur 132");
 });
 
-test("the sheet: first field focused, Tab stays inside, Escape and « Fermer » close it, the focus goes back to its button", async ({ page }) => {
+test("the sheet: its heading focused on the phone, Tab stays inside, Escape and « Fermer » close it, the focus goes back to its button", async ({ page }) => {
   await page.goto("/fr/ui-kit");
   const opener = page.getByRole("button", { name: "Ajouter une ligne" });
   const sheet = page.getByRole("dialog", { name: "Nouvelle ligne" });
   await opener.click();
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByLabel("Libellé")).toBeFocused();
+  // a touch screen: not the first field, whose keyboard would cover the sheet (a mouse: e2e/mobile-forms.spec.ts)
+  await expect(sheet.getByRole("heading", { name: "Nouvelle ligne" })).toBeFocused();
   // The page behind is inert: Tab cycles through the sheet's controls only (the browser's own UI may take a turn).
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("Tab");

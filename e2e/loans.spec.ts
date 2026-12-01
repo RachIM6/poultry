@@ -27,9 +27,12 @@ test("the owner creates a loan, confirms its schedule, marks the first installme
   await form.getByLabel("Capital emprunté").fill("100 000");
   await form.getByLabel("Taux annuel du contrat, en %").fill("5,55");
   await form.getByLabel("Périodicité").selectOption("quarterly");
-  await form.getByLabel("Nombre d’échéances de capital").fill("6");
+  await form.getByLabel("Nombre d’échéances de capital").fill("700");
   await form.getByLabel("Date de déblocage").fill("2026-01-15");
   await form.getByLabel("Date de la première échéance").fill("2026-03-31");
+  await form.getByRole("button", { name: "Calculer l’échéancier" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Le nombre d’échéances de capital va de 1 à 600."); // said, not « Vérifiez les champs »
+  await form.getByLabel("Nombre d’échéances de capital").fill("6");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // the form fits the phone
   await form.getByRole("button", { name: "Calculer l’échéancier" }).click();
   await expect(form).toBeHidden(); // saved, the sheet closes on the draft, its schedule open to adjust

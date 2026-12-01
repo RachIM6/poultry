@@ -4,6 +4,20 @@ import { ownerWithFarm, pushAs, scopeRemembered } from "./auth";
 // The desktop review (fix/desktop-layout): a mouse and a keyboard on a laptop screen, not the phone the other specs use.
 test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
+test("the pager brings the list back into view instead of leaving the reader at the bottom", async ({ page }) => {
+  await page.goto("/fr/ui-kit");
+  const pager = page.getByRole("navigation", { name: "Pagination" });
+  await pager.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(200); // 25 rows: the pager is below the fold
+  await pager.getByRole("link", { name: "Suivant" }).click();
+  await expect(pager).toContainText("26–50 sur 132");
+  await expect(page.getByRole("cell", { name: "Ligne 26", exact: true })).toBeInViewport();
+  await expect(page.locator("table:visible thead th").first()).toBeInViewport();
+  // Back: the browser's own scroll, nothing added
+  await page.goBack();
+  await expect(pager).toContainText("1–25 sur 132");
+});
+
 test("a long loan schedule keeps its column headings in view while it scrolls", async ({ page }) => {
   test.setTimeout(120_000);
   await ownerWithFarm(page, "Élevage des Échéances");

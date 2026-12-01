@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import type { ComponentProps } from "react";
+import { PagerScroll } from "@/components/pager-scroll";
 import { pageWindow } from "@/components/paging";
 import { Link } from "@/i18n/navigation";
 
@@ -25,7 +26,7 @@ export function Pager({ page, size, total, href }: { page: number; size: number;
   const target = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 hover:bg-shell lg:min-h-8 lg:min-w-8";
   const step = (to: number, label: string, arrow: string, before: boolean) =>
     to < 1 || to > count ? null : (
-      <Link href={href(to)} scroll={false} className={`${target} gap-1 text-ink-2 hover:text-ink`}>
+      <Link href={href(to)} scroll={false} data-page={to} className={`${target} gap-1 text-ink-2 hover:text-ink`}>
         {before && <span aria-hidden="true">{arrow}</span>}
         {label}
         {!before && <span aria-hidden="true">{arrow}</span>}
@@ -45,6 +46,7 @@ export function Pager({ page, size, total, href }: { page: number; size: number;
             key={n}
             href={href(n)}
             scroll={false}
+            data-page={n}
             aria-label={t("page", { n: String(n) })}
             aria-current={n === page ? "page" : undefined}
             className={`${target} aria-[current=page]:bg-ink aria-[current=page]:font-semibold aria-[current=page]:text-shell`}
@@ -54,6 +56,7 @@ export function Pager({ page, size, total, href }: { page: number; size: number;
         ),
       )}
       {step(page + 1, t("next"), "›", false)}
+      <PagerScroll page={page} />
     </nav>
   );
 }

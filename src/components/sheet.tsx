@@ -17,13 +17,14 @@ export const useCloseSheet = () => useContext(Close);
 /**
  * Open while `open`: Escape and the close button call `onClose`, which sets `open` to false. Shown, the first field takes
  * the focus. Where the focus goes back is the opener's job: `useInline` (focus.ts) does it, as `SheetButton` below.
+ * `wide`: from lg, room for a form laid out as a table (the journal entry's lines), not a column of fields' 448 px.
  */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
-  return open ? <Dialog onClose={onClose} title={title}>{children}</Dialog> : null;
+export function Sheet({ open, onClose, title, wide, children }: { open: boolean; onClose: () => void; title: ReactNode; wide?: boolean; children: ReactNode }) {
+  return open ? <Dialog onClose={onClose} title={title} wide={wide}>{children}</Dialog> : null;
 }
 
 // Mounted while open: what was typed, and the question, start afresh each time.
-function Dialog({ onClose, title, children }: { onClose: () => void; title: ReactNode; children: ReactNode }) {
+function Dialog({ onClose, title, wide, children }: { onClose: () => void; title: ReactNode; wide?: boolean; children: ReactNode }) {
   const t = useTranslations("Ui");
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -53,7 +54,7 @@ function Dialog({ onClose, title, children }: { onClose: () => void; title: Reac
         setAsking(true);
       }}
       onClose={onClose}
-      className="inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-full scroll-pb-24 overflow-y-auto overscroll-contain rounded-t-[18px] bg-card p-4 px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:start-auto lg:end-0 lg:h-dvh lg:max-h-none lg:w-[28rem] lg:rounded-none lg:rounded-s-[18px] lg:p-6"
+      className={`inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-full scroll-pb-24 overflow-y-auto overscroll-contain rounded-t-[18px] bg-card p-4 px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:start-auto lg:end-0 lg:h-dvh lg:max-h-none lg:rounded-none lg:rounded-s-[18px] lg:p-6 ${wide ? "lg:w-[40rem] xl:w-[48rem]" : "lg:w-[28rem]"}`}
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={id} tabIndex={-1} className="text-lg font-semibold">{title}</h2>

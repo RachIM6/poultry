@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 // title comes from the phone (batches.tsx) renders it too; BackLink is the nav's, already loaded.
 const WIDTHS = {
   form: "max-w-xl", // a form or field entry
-  wide: "max-w-xl lg:max-w-6xl", // lists, money, operations
+  wide: "max-w-xl lg:max-w-6xl print:max-w-none print:p-0", // lists, money, operations; on paper, the page's width for the tables
   doc: "max-w-xl lg:max-w-5xl print:max-w-none print:p-0", // a printable document
   docAside: "max-w-xl lg:max-w-6xl print:max-w-none print:p-0", // a printable document with its contents beside it (/inspection, /register)
 } as const;
@@ -45,7 +45,7 @@ export function Page({ width, back, title, subtitle, actions, nav, screenOnly, c
                 <h1 className="text-2xl font-semibold">{title}</h1>
                 {subtitle && <p className="text-sm text-ink-2">{subtitle}</p>}
               </div>
-              {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+              {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
             </div>
           )}
           {nav}
@@ -60,7 +60,7 @@ type Href = ComponentProps<typeof Link>["href"];
 
 /**
  * The « ← novembre 2026 → » stepper (books, closing, count, statements), for Page's `nav`. Each arrow is a link with
- * its own name; they mirror in Arabic. `end` sits on the end side (« Exporter », « Imprimer »).
+ * its own name; they mirror in Arabic. `end` sits on the end side (« Exporter », « Imprimer »). On paper, the period only.
  * ```tsx
  * <PeriodNav label={t("Count.year")} period={<span dir="ltr">{year}</span>}
  *   prev={{ href: { pathname: "/closing", query: { year: year - 1 } }, label: t("Count.previousYear") }}
@@ -76,11 +76,11 @@ export function PeriodNav({ label, period, prev, next, end }: {
 }) {
   const arrow = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-shell rtl:-scale-x-100 lg:min-h-9 lg:min-w-9";
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-2 print:hidden">
-      <Link href={prev.href} aria-label={prev.label} className={arrow}>←</Link>
+    <nav aria-label={label} className="flex flex-wrap items-center gap-2">
+      <Link href={prev.href} aria-label={prev.label} className={`${arrow} print:hidden`}>←</Link>
       <span className="font-semibold">{period}</span>
-      <Link href={next.href} aria-label={next.label} className={arrow}>→</Link>
-      {end && <div className="ms-auto flex flex-wrap items-center gap-2">{end}</div>}
+      <Link href={next.href} aria-label={next.label} className={`${arrow} print:hidden`}>→</Link>
+      {end && <div className="ms-auto flex flex-wrap items-center gap-2 print:hidden">{end}</div>}
     </nav>
   );
 }

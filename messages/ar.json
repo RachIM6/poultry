@@ -692,7 +692,8 @@
     "panelTitle": "الإشعارات",
     "markAllRead": "تحديد الكل كمقروء",
     "noUnread": "لا توجد إشعارات غير مقروءة.",
-    "allNotifications": "كل الإشعارات"
+    "allNotifications": "كل الإشعارات",
+    "skip": "الانتقال إلى المحتوى"
   },
   "Inbox": {
     "title": "الإشعارات",

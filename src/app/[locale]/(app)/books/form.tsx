@@ -149,7 +149,7 @@ export function ManualEntrySheet({ label, open: initial, children }: { label: st
   return (
     <>
       <button ref={opener} type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={secondarySm}>{label}</button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={label}>{children}</Sheet>
+      <Sheet open={open} onClose={() => setOpen(false)} title={label} wide>{children}</Sheet>
     </>
   );
 }

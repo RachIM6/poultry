@@ -692,7 +692,8 @@
     "panelTitle": "Notifications",
     "markAllRead": "Tout marquer lu",
     "noUnread": "Aucune notification non lue.",
-    "allNotifications": "Toutes les notifications"
+    "allNotifications": "Toutes les notifications",
+    "skip": "Aller au contenu"
   },
   "Inbox": {
     "title": "Notifications",

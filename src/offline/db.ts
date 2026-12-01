@@ -37,6 +37,8 @@ export function localDb(scope: Pick<Scope, "userId" | "organizationId">): LocalD
   if (!db) {
     db = new Dexie(name) as LocalDb;
     db.version(1).stores({ outbox: "id", needsAttention: "id", records: "key, entity", meta: "key" });
+    // Adds an index, keeps every record: a screen reads a batch's history without the farm's whole history (recordsOf).
+    db.version(2).stores({ records: "key, entity, [entity+data.batchId]" });
     open.set(name, db);
   }
   return db;
@@ -54,6 +56,23 @@ export async function applyRecords(db: LocalDb, changes: Iterable<{ entity: stri
   }
   await db.records.bulkDelete([...latest].flatMap(([key, record]) => (record ? [] : [key])));
   await db.records.bulkPut([...latest.values()].filter((record) => record !== null));
+}
+
+/**
+ * A screen's records of these entities, as `where("entity").anyOf(...)` returned them (by entity, then key), one getAll
+ * per entity; with `batchIds`, only those batches' (`data.batchId`), by entity, batch, then key. `anyOf` walked a cursor,
+ * one step per record, and the screens read every batch's history: 3 s on a mid-range phone for a 3-year farm, at each
+ * open and after each save. Each read watches only its own entity (and batch), and Dexie's live-query cache answers the
+ * ones a write left alone.
+ */
+export async function recordsOf(db: LocalDb, entities: readonly string[], batchIds?: Iterable<string>) {
+  const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort();
+  const reads = sorted(entities).flatMap((entity) =>
+    batchIds === undefined
+      ? [db.records.where("entity").equals(entity).toArray()]
+      : sorted(batchIds).map((batchId) => db.records.where("[entity+data.batchId]").equals([entity, batchId]).toArray()),
+  );
+  return (await Promise.all(reads)).flat();
 }
 
 export const metaValue = async <K extends Meta["key"]>(db: LocalDb, key: K) =>

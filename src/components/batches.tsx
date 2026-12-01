@@ -20,7 +20,7 @@ import type { ProtocolDto } from "@/modules/reference-data/schema";
 import dynamic from "next/dynamic";
 import { ageText as batchAge } from "@/components/batch-age";
 import { DayForm, type Write } from "@/components/daily-entry";
-import { cachedReference, currentScope, localDb, scopeKey, type Scope } from "@/offline/db";
+import { cachedReference, currentScope, localDb, recordsOf, scopeKey, type Scope } from "@/offline/db";
 import { groupRecords } from "@/offline/group";
 import { writeLocal } from "@/offline/outbox";
 import { startSync } from "@/offline/sync";
@@ -73,6 +73,13 @@ const inPlace = (e: MouseEvent) => {
   window.dispatchEvent(new Event(MOVED));
 };
 
+// The batches whose history the screen reads, not the farm's whole history: the open ones (cards, strips, birds), and
+// the one opened with its other sex's batch, same house and placement day (SPEC-m3 B9), open or closed.
+const showing = (batches: BatchDto[], openId: string) => {
+  const opened = batches.find((b) => b.id === openId);
+  return new Set(batches.filter((b) => b.status === "open" || (opened && b.houseId === opened.houseId && b.placedOn === opened.placedOn)).map((b) => b.id));
+};
+
 // UX review B2: one title per screen, through Page: the list's, or the batch's own on its day. Until the phone's
 // storage is read, the list's title (the static shell's), none on a batch's day.
 export function BatchesScreen() {
@@ -103,7 +110,11 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
   const locale = useLocale();
   useEffect(() => startSync({ userId, organizationId, role }), [userId, organizationId, role]);
   const db = localDb({ userId, organizationId });
-  const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "batch", "dailyEntry", "weighing", "stockItem", "protocol", "vaccination", "treatment", "vetVisit", "soldBirds", "buyer", "sale", "batchCost", "eggCollection", "cleanout", "downtimeRule", "treasuryAccount").toArray(), [userId, organizationId]);
+  const read = useLiveQuery(async () => {
+    const farm = await recordsOf(db, ["farm", "house", "batch", "stockItem", "protocol", "buyer", "sale", "cleanout", "downtimeRule", "treasuryAccount"]);
+    const ids = showing(farm.flatMap((r) => (r.entity === "batch" ? [r.data as BatchDto] : [])), openId);
+    return { ids, records: [...farm, ...(await recordsOf(db, ["dailyEntry", "weighing", "vaccination", "treatment", "vetVisit", "soldBirds", "batchCost", "eggCollection"], ids))] };
+  }, [userId, organizationId, openId]);
   const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
   const [placing, setPlacing] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -114,9 +125,9 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
     setMessageAt(`${openId}?${tab}`);
     setMessage(undefined);
   }
-  const grouped = useMemo(() => groupRecords(records ?? []), [records]); // once per read, not per card
+  const grouped = useMemo(() => groupRecords(read?.records ?? []), [read]); // once per read, not per card
   const { of, ofBatch } = grouped;
-  if (!records || reference === undefined) return waiting;
+  if (!read || reference === undefined) return waiting;
 
   const farms = new Map(of<FarmDto>("farm").map((f) => [f.id, f]));
   const houses = of<HouseDto>("house");
@@ -126,6 +137,7 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
   const batches = [...of<BatchDto>("batch")].sort(
     (x, y) => openFirst(x) - openFirst(y) || band(y).localeCompare(band(x)) || (band(x) ? x.placedOn.localeCompare(y.placedOn) : y.placedOn.localeCompare(x.placedOn)),
   );
+  if ([...showing(batches, openId)].some((id) => !read.ids.has(id))) return waiting; // another batch opened: its history is on its way
   const strains = reference?.data.strains ?? [];
   const houseName = (id: string) => houses.find((h) => h.id === id)?.name ?? "";
   const busy = new Set(batches.filter((b) => b.status === "open").map((b) => b.houseId));

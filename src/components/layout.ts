@@ -62,9 +62,10 @@ export const sectionTitle = "text-lg font-semibold text-ink";
  * ```tsx
  * <div className={dataTableWrap}><table className={dataTable}><thead><tr><th>Désignation</th><th className={num}>Coût</th></tr></thead>…</table></div>
  * ```
- * `tableScroll` is the same scroll without the card, for a table already in one (a loan's schedule).
+ * `tableScroll` is the same scroll without the card, for a table already in one (a loan's schedule). Neither scrolls in
+ * print: a clipped column would be lost on paper.
  */
-const scroll = "overflow-x-auto lg:overflow-visible";
+const scroll = "overflow-x-auto lg:overflow-visible print:overflow-visible";
 export const tableScroll = `relative ${scroll}`;
 export const dataTableWrap = `${scroll} rounded-[18px] bg-card shadow-[0_1px_2px_rgba(36,33,28,.06),0_6px_18px_rgba(36,33,28,.05)]`;
 export const dataTable =

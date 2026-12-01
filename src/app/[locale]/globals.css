@@ -180,4 +180,26 @@ html {
     background: #ffffff;
     color: #000000;
   }
+  /* A4 is narrower than lg, so a page prints its phone layout: a table there drops the columns only wide screens show
+     (`hidden lg:table-cell`, treasury's « wide ») for a phone-only one, and its cells repeat them as a second line.
+     Paper gets the wide screen's columns, without a row's buttons (« Payer »), in smaller type and whole (no « … »):
+     treasury's movements were 724 px in Arabic on A4's 680. */
+  table {
+    font-size: 0.75rem;
+  }
+  table :is(td, th) {
+    padding-inline: 0.375rem;
+  }
+  table .truncate {
+    overflow: visible;
+    white-space: normal;
+  }
+  :is(th, td).lg\:table-cell {
+    display: table-cell;
+  }
+  :is(th, td).lg\:hidden,
+  :is(th, td) .lg\:hidden,
+  table button {
+    display: none;
+  }
 }

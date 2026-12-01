@@ -2,8 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
-import { changeMyPassword } from "@/app/[locale]/(app)/organizations/actions";
-import { OfflineHint, unsent, useOnline } from "@/components/online";
+import { OfflineHint, useOnline } from "@/components/online";
 import { danger, field, secondary } from "@/components/ui";
 import { postJson } from "@/lib/api";
 
@@ -30,9 +29,11 @@ export function PasswordForm() {
   const online = useOnline();
   const [state, action, pending] = useActionState(async (_: State, form: FormData): Promise<State> => {
     if (form.get("newPassword") !== form.get("confirmPassword")) return { messageKey: "errors.PASSWORDS_DIFFER" };
-    const result = await unsent(changeMyPassword(form));
-    if (result.saved) await keepThisDevicesPushes();
-    return result;
+    // A route handler: its answer carries this device's new session cookie (sign-in's), and the old one is refused.
+    const res = await postJson("/api/auth/change-password", { currentPassword: form.get("currentPassword"), newPassword: form.get("newPassword"), confirmPassword: form.get("confirmPassword") });
+    if (res.status !== 200) return { messageKey: res.messageKey ?? "Offline.failed" };
+    await keepThisDevicesPushes(); // with the new cookie
+    return { messageKey: "Account.passwordChanged", saved: true };
   }, {});
   return (
     <form action={action} className="flex flex-col gap-2.5">

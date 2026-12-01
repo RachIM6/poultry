@@ -152,7 +152,7 @@ test("WebBatch and WebSales in Arabic: the same columns, right to left", async (
 // tasks/plan-ui.md U18, Main.dc.html « A · Cockpit »: from lg the home puts its figures on top, the batches as rows
 // above the day's checklist and the money, beside them from 1 400 px; the phone keeps its dark header and big task
 // cards. A worker sees no money.
-test("the wide home: figures on top, the batches beside the checklist, no money for a worker, the phone as before", async ({ page }) => {
+test("the wide home: figures on top, the batches above the checklist (beside from 1 400 px), no money for a worker, the phone as before", async ({ page }) => {
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage du Cockpit");
   await scopeRemembered(page);

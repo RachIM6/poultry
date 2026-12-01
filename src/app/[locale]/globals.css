@@ -51,8 +51,8 @@ button {
     cursor: pointer;
   }
   /* An amount, a count, a weight is typed where the tables show it: at the field's end, digits in columns (the cells'
-     `num`). In base, so a field's own `text-center` or `text-start` still wins. */
-  input:is([inputmode="decimal"], [inputmode="numeric"]) {
+     `num`); not a sign-in code. In base, so a field's own `text-center` or `text-start` still wins. */
+  input:is([inputmode="decimal"], [inputmode="numeric"]):not([autocomplete="one-time-code"]) {
     text-align: end;
     font-variant-numeric: tabular-nums;
   }

@@ -36,15 +36,17 @@ export function FirstPull({ scope, main = false, children }: { scope: Scope; mai
     const timer = setTimeout(() => setStuck(true), STUCK_MS);
     return () => clearTimeout(timer);
   }, [state]);
-  if (state === "done") return children;
-  if (!waiting) return null; // reading the phone's storage
+  if (state === undefined) return null; // reading the phone's storage
   const loading = state === "loading" && navigator.onLine;
-  const note = <p role="status">{loading ? t("firstPull") : t("firstPullOffline")}</p>;
-  if (loading && !stuck) return main ? <main className="mx-auto w-full max-w-xl flex-1 p-5">{note}</main> : note;
+  const blocking = loading && !stuck;
+  let note: ReactNode = waiting && <p role="status">{loading ? t("firstPull") : t("firstPullOffline")}</p>;
+  if (note && main) note = blocking ? <main className="mx-auto w-full max-w-xl flex-1 p-5">{note}</main> : <div className="mx-auto w-full max-w-xl px-5 pt-5">{note}</div>;
+  // The same two slots whatever the state: when the note goes, the screen under it stays mounted (its open sheet, a
+  // file being sent) instead of starting again.
   return (
     <>
-      {main ? <div className="mx-auto w-full max-w-xl px-5 pt-5">{note}</div> : note}
-      {children}
+      {note}
+      {blocking ? null : children}
     </>
   );
 }

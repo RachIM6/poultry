@@ -74,6 +74,11 @@ export const num = "text-end! tabular-nums whitespace-nowrap";
 
 /** The end of a form: the submit first, « Annuler » as `ghost`. Takes the whole row of a `fields2` form. */
 export const formActions = "flex flex-wrap items-center gap-3 lg:col-span-full";
+/**
+ * The buttons' row of a `card` form that can start below the fold (the `splitAside` form beside a long list): from lg
+ * it stays at the bottom of the screen until the form's end is in view, on the card's white, edge to edge.
+ */
+export const stickyActions = "lg:sticky lg:bottom-0 lg:z-10 lg:-mx-4 lg:bg-card lg:px-4 lg:py-3 lg:col-span-full";
 
 /** Nothing here yet: one sentence saying what will appear and how, and at most one `secondarySm` action. */
 export const empty = "flex flex-col items-center gap-3 rounded-[18px] border border-dashed border-line p-6 text-center text-sm text-ink-2";

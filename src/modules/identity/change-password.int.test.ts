@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as changeRoute } from "@/app/api/auth/change-password/route";
 import { POST as signInRoute } from "@/app/api/auth/sign-in/route";
 import { POST as signUpRoute } from "@/app/api/auth/sign-up/route";
 import { db } from "@/lib/db";
@@ -29,6 +30,12 @@ const signIn = async (identifier: string, password = PASSWORD) => post(signInRou
 // What the app passes (notifications forgetPushSubscriptions; identity can't import it, CAPABILITY-MAP). e2e/login.spec.ts covers the real one.
 const forgetPushes: ForgetDevices = (tx, userId) => tx.pushSubscription.deleteMany({ where: { userId } });
 const change = (headers: Headers, current: string, next = NEW, confirm = next) => changePassword(headers, { current, next, confirm }, forgetPushes);
+/** A successful change's Set-Cookie, as the browser sends it back: this device's new session. */
+const changed = (result: Awaited<ReturnType<typeof change>>) => {
+  if (!result.ok) throw new Error(result.error);
+  return new Headers({ cookie: result.value.getSetCookie().map((c) => c.split(";")[0]).join("; ") });
+};
+const attributes = (setCookies: string[]) => setCookies.map((c) => c.split(";").slice(1).map((a) => a.trim()).filter((a) => !/^expires=/i.test(a)).sort());
 const events = (action: string) => db.authEvent.findMany({ where: { action }, orderBy: { id: "asc" } });
 const hashOf = async (phone: string) =>
   (await db.account.findFirstOrThrow({ where: { providerId: "credential", user: { phoneNumber: phone } } })).password;
@@ -36,19 +43,29 @@ const hashOf = async (phone: string) =>
 describe("changePassword", () => {
   beforeEach(() => db.rateLimitHit.deleteMany());
 
-  it("keeps this session, ends every other one, forgets the pushes, and only the new password signs in; audited", async () => {
+  it("ends every session, this one's token too, opens a new one here, forgets the pushes, and only the new password signs in; audited", async () => {
     const here = await signUp("0647000001");
-    const others = [cookieOf(await signIn("0647000001")), cookieOf(await signIn("0647000001"))];
+    const signedIn = await signIn("0647000001");
+    const others = [cookieOf(signedIn), cookieOf(await signIn("0647000001"))];
     const someoneElse = await signUp("0647000002");
     const [me, them] = [(await getSession(here))!.userId, (await getSession(someoneElse))!.userId];
+    const before = (await getSession(here))!.sessionId;
     const pushes = (userId: string) => db.pushSubscription.count({ where: { userId } });
     for (const [userId, n] of [[me, 1], [me, 2], [them, 3]] as const)
       await db.pushSubscription.create({ data: { userId, endpoint: `https://fcm.googleapis.com/fcm/send/change-${n}`, p256dh: "k", auth: "a" } });
     const org = await db.organization.create({ data: { name: "Élevage du Mot de Passe" } });
     await db.membership.create({ data: { organizationId: org.id, userId: me, role: "owner" } });
+    if (!(await issueResetFor("0647000001")).ok) throw new Error("no reset code");
 
-    expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined });
-    expect(await getSession(here)).toMatchObject({ phone: "+212647000001" });
+    const result = await change(here, PASSWORD);
+    expect(result.ok && attributes(result.value.getSetCookie())).toEqual(attributes(signedIn.headers.getSetCookie())); // sign-in's cookie
+    const fresh = changed(result);
+    expect(fresh.get("cookie")).toMatch(/^__Secure-sid=/);
+    expect(await getSession(here)).toBeNull(); // a leaked cookie dies with the old password
+    expect(await getSession(fresh)).toMatchObject({ userId: me, phone: "+212647000001" });
+    expect((await getSession(fresh))!.sessionId).not.toBe(before);
+    expect(await db.session.count({ where: { userId: me } })).toBe(1); // only this device's new one
+    expect(await db.passwordReset.count({ where: { userId: me } })).toBe(0);
     for (const other of others) expect(await getSession(other)).toBeNull();
     expect(await getSession(someoneElse)).not.toBeNull(); // nobody else's sessions
     expect(await pushes(me)).toBe(0); // a lost or shared phone stops showing this user's notifications (the page re-registers this one)
@@ -56,7 +73,7 @@ describe("changePassword", () => {
     expect((await signIn("0647000001")).status).toBe(401); // the old password
     expect((await signIn("0647000001", NEW)).status).toBe(200);
 
-    expect((await events("password_changed")).at(-1)).toMatchObject({ reason: "other_sessions_ended:2", phone: "+2126•••••01" });
+    expect((await events("password_changed")).at(-1)).toMatchObject({ reason: "other_sessions_ended:2;session_rotated", phone: "+2126•••••01" });
     expect(await db.auditEvent.findMany({ where: { organizationId: org.id, entity: "Session", action: "revoke" } })).toMatchObject([
       { userId: me, after: { passwordChanged: true, otherDevices: 2 } },
     ]);
@@ -68,7 +85,7 @@ describe("changePassword", () => {
     const here = await signUp("0647000060");
     const issued = await issueResetFor("0647000060");
     if (!issued.ok) throw new Error(issued.error);
-    expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined });
+    changed(await change(here, PASSWORD));
     expect(await resetPassword("0647000060", issued.value.code, "yet another phrase", "fr", {}, forgetPushes)).toEqual({ ok: false, error: "INVALID_RESET_CODE" });
     expect((await signIn("0647000060", NEW)).status).toBe(200);
   });
@@ -111,11 +128,11 @@ describe("changePassword", () => {
   it("5 tries an hour per user, then refused even with the right password; sign-in still works, and a success resets", async () => {
     const here = await signUp("0647000040");
     for (let i = 0; i < 4; i++) await change(here, "not the password");
-    expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined }); // the 5th try
+    const fresh = changed(await change(here, PASSWORD)); // the 5th try
     expect(await db.rateLimitHit.count({ where: { key: { startsWith: "changePassword:" } } })).toBe(0); // reset
 
-    for (let i = 0; i < 5; i++) await change(here, "not the password");
-    expect(await change(here, NEW, "another long phrase")).toEqual({ ok: false, error: "TOO_MANY_REQUESTS" });
+    for (let i = 0; i < 5; i++) await change(fresh, "not the password");
+    expect(await change(fresh, NEW, "another long phrase")).toEqual({ ok: false, error: "TOO_MANY_REQUESTS" });
     expect((await events("rate_limited")).at(-1)).toMatchObject({ reason: "changePassword:user", phone: "+2126•••••40" });
     expect((await signIn("0647000040", NEW)).status).toBe(200); // the account never locks
   });
@@ -127,9 +144,26 @@ describe("changePassword", () => {
     expect(await change(here, PASSWORD)).toEqual({ ok: false, error: "TOO_MANY_REQUESTS" });
     expect((await events("rate_limited")).at(-1)).toMatchObject({ reason: "changePassword:ip", ip: "105.66.9.0/24" });
     here.set("x-forwarded-for", "105.66.8.8");
-    expect(await change(here, PASSWORD)).toEqual({ ok: true, value: undefined });
+    changed(await change(here, PASSWORD));
     // A success forgets the user's tries only: one IP can't clear its cap across users by changing its own password.
     expect(await db.rateLimitHit.count({ where: { key: "changePassword:ip:3600:105.66.8.8" } })).toBe(1);
     expect(await db.rateLimitHit.count({ where: { key: { startsWith: "changePassword:user:" } } })).toBe(0);
+  });
+
+  it("POST /api/auth/change-password: same-origin only; a success answers with the new session's cookie", async () => {
+    const here = await signUp("0647000070");
+    const send = (extra: Record<string, string>) =>
+      changeRoute(
+        new Request(`${ORIGIN}/api/auth/change-password`, {
+          method: "POST",
+          headers: { cookie: here.get("cookie")!, "content-type": "application/json", ...extra },
+          body: JSON.stringify({ currentPassword: PASSWORD, newPassword: NEW, confirmPassword: NEW }),
+        }),
+      );
+    expect((await send({})).status).toBe(403); // no Origin, no custom header: never reaches the password
+    const res = await send({ origin: ORIGIN, "x-requested-with": "poultry" });
+    expect(res.status).toBe(200);
+    expect(await getSession(here)).toBeNull();
+    expect(await getSession(cookieOf(res))).toMatchObject({ phone: "+212647000070" });
   });
 });

@@ -18,7 +18,7 @@ test("a power cut started and ended offline syncs once with the generator's deta
   await page.reload();
   await page.getByRole("button", { name: "Courant revenu" }).click(); // the end of the cut is noted in a sheet
   const open = page.getByRole("form", { name: "Courant revenu" });
-  await expect(open.getByLabel("Le groupe électrogène a démarré")).toBeFocused();
+  await expect(page.getByRole("dialog", { name: "Courant revenu" }).getByRole("heading", { name: "Courant revenu" })).toBeFocused(); // a phone: no keyboard at once
   await open.getByLabel("Le groupe électrogène a démarré").check();
   await open.getByLabel("Temps de démarrage du groupe (secondes, facultatif)").fill("40");
   await open.getByLabel("Gasoil utilisé (litres, facultatif)").fill("18,5");

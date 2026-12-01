@@ -20,7 +20,7 @@ import { SyncStart } from "@/components/sync-status";
 import { homeKpis } from "@/components/today-cockpit";
 import { CockpitBatches, CockpitFigures, CockpitTasks, type CockpitRow } from "@/components/today-wide";
 import { FirstPull } from "@/components/first-pull";
-import { cachedReference, currentScope, localDb, scopeKey } from "@/offline/db";
+import { cachedReference, currentScope, localDb, recordsOf, scopeKey } from "@/offline/db";
 import { groupRecords } from "@/offline/group";
 
 // tasks/plan-ui.md U3, Today.dc.html: the home screen. A dark header with each open batch's 42-day strip, then the
@@ -68,7 +68,12 @@ export function Today({ title, userId, organizationId, role, alert, money = null
   const t = useTranslations();
   const locale = useLocale();
   const db = localDb({ userId, organizationId });
-  const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "batch", "dailyEntry", "weighing", "soldBirds", "vaccination", "treatment", "eggCollection").toArray(), [userId, organizationId]);
+  // The home shows the open batches only: their records, not the farm's whole history.
+  const records = useLiveQuery(async () => {
+    const farm = await recordsOf(db, ["farm", "house", "batch"]);
+    const open = farm.filter((r) => r.entity === "batch" && (r.data as BatchDto).status === "open").map((r) => r.id);
+    return [...farm, ...(await recordsOf(db, ["dailyEntry", "weighing", "soldBirds", "vaccination", "treatment", "eggCollection"], open))];
+  }, [userId, organizationId]);
   const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
   const { of, ofBatch } = useMemo(() => groupRecords(records ?? []), [records]); // once per read, not per batch
   if (!records || reference === undefined) return null;

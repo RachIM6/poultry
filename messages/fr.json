@@ -376,6 +376,9 @@
   "Sync": {
     "title": "Synchronisation",
     "savedHere": "Ce que vous saisissez est enregistré sur ce téléphone, puis envoyé dès qu’il y a du réseau.",
+    "kept": "Le navigateur garde ces données : il ne les efface pas pour faire de la place.",
+    "notKept": "Le navigateur peut effacer ces données s’il manque de place.",
+    "notKeptInstall": "Le navigateur peut effacer ces données s’il manque de place, et sur iPhone après 7 jours sans ouvrir l’application. Installez-la pour les garder :",
     "pending": "Modifications en attente d’envoi : {count}",
     "upToDate": "Tout est envoyé.",
     "lastSync": "Dernière synchronisation : {time}",

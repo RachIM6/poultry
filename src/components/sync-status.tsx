@@ -2,7 +2,8 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { isInstalled } from "@/components/install-prompt";
 import { Link } from "@/i18n/navigation";
 import { formatDateTime, formatDay } from "@/lib/format";
 import type { FarmDay } from "@/lib/kernel/farm-day";
@@ -50,6 +51,25 @@ export function SyncPanel() {
   return <ScopedPanel key={scopeKey(scope)} {...scope} />;
 }
 
+/**
+ * poultry-pwa §0.8: whether the browser keeps this phone's data. persisted() only reads the answer PwaProvider asked for:
+ * a status line never prompts (Firefox's persist() can). Not kept and not installed, the advice is to install: Safari
+ * wipes a site's storage after 7 days unused.
+ */
+function Kept() {
+  const t = useTranslations();
+  const [kept, setKept] = useState<boolean>();
+  useEffect(() => void navigator.storage?.persisted?.().then(setKept, () => setKept(false)), []);
+  if (kept === undefined) return null;
+  if (kept) return <p className="text-sm text-ink-2">{t("Sync.kept")}</p>;
+  if (isInstalled()) return <p className="text-sm text-ink-2">{t("Sync.notKept")}</p>;
+  return (
+    <p className="text-sm text-ink-2">
+      {t("Sync.notKeptInstall")} <Link href="/install" className="underline underline-offset-4">{t("Install.title")}</Link>
+    </p>
+  );
+}
+
 function ScopedPanel({ userId, organizationId, role }: Scope) {
   const t = useTranslations();
   const locale = useLocale();
@@ -84,6 +104,7 @@ function ScopedPanel({ userId, organizationId, role }: Scope) {
     <>
       <div role="status" className={`${card} lg:max-w-xl`}>
         <p className="text-sm text-ink-2">{t("Sync.savedHere")}</p>
+        <Kept />
         <p className="text-lg font-semibold">{pending > 0 ? t("Sync.pending", { count: String(pending) }) : t("Sync.upToDate")}</p>
         <p className="text-sm text-muted">{lastSyncAt ? t("Sync.lastSync", { time: formatDateTime(lastSyncAt, locale) }) : t("Sync.never")}</p>
         {outcome === "offline" && <p>{t("Sync.offline")}</p>}

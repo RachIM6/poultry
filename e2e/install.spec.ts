@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { ownerWithFarm, scopeRemembered } from "./auth";
 
 // The install page (src/components/install-guide.tsx). Playwright can't open Chrome's real install dialog, nor make
 // headless Chromium fire beforeinstallprompt on its own: these tests dispatch a stand-in event, the way Chrome would,
@@ -39,6 +40,9 @@ test("without an install offer, Android's steps come first and the others fold a
   await expect(page.getByRole("heading", { name: "iPhone et iPad (Safari)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ordinateur (Chrome ou Edge)" })).toBeVisible();
   expect(errors).toEqual([]);
+  // Signed out, « Retour » leads to the sign-in.
+  await page.getByRole("main").getByRole("link", { name: "Retour", exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/login$/);
 });
 
 test("Chrome's install offer becomes a button that opens its dialog", async ({ page }) => {
@@ -159,4 +163,39 @@ test("the installed app's sign-in offers no install", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "standalone", { get: () => true }));
   await page.goto("/ar/login");
   await expect(page.getByRole("link", { name: "تثبيت التطبيق" })).toHaveCount(0); // rendered by the server, gone once hydrated
+});
+
+// Signed in without installing: « Plus » keeps the way to install (no popup), and /sync says whether the browser keeps
+// this phone's data. The browser's answer is stubbed: Chromium grants persistence by its own heuristics.
+test("signed in without installing, « Plus » offers the install and /sync advises it", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => (StorageManager.prototype.persisted = () => Promise.resolve(false)));
+  await ownerWithFarm(page, "Élevage de l’Installation");
+  await scopeRemembered(page);
+  await page.goto("/fr/more");
+  await page.getByRole("main").getByRole("link", { name: "Installer l'application" }).click();
+  await expect(page).toHaveURL(/\/fr\/install$/);
+  // Signed in, « Retour » leads back into the app, not to the sign-in.
+  await page.getByRole("main").getByRole("link", { name: "Retour", exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/dashboard$/);
+
+  await page.goto("/fr/sync");
+  await expect(page.getByText("Le navigateur peut effacer ces données s’il manque de place, et sur iPhone", { exact: false })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Installer l'application" })).toHaveAttribute("href", "/fr/install");
+});
+
+test("in the installed app, « Plus » has no install entry and /sync says the data is kept", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
+    StorageManager.prototype.persisted = () => Promise.resolve(true);
+  });
+  await ownerWithFarm(page, "Élevage de l’Application");
+  await scopeRemembered(page);
+  await page.goto("/fr/more");
+  await expect(page.getByRole("main").getByRole("link", { name: "Mes exploitations" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Installer l'application" })).toHaveCount(0);
+
+  await page.goto("/fr/sync");
+  await expect(page.getByText("Le navigateur garde ces données : il ne les efface pas pour faire de la place.")).toBeVisible();
 });

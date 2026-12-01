@@ -19,7 +19,8 @@ import { statusOn, withdrawalUntil, type TreatmentDto, type VaccinationDto } fro
 import { SyncStart } from "@/components/sync-status";
 import { homeKpis } from "@/components/today-cockpit";
 import { CockpitBatches, CockpitFigures, CockpitTasks, type CockpitRow } from "@/components/today-wide";
-import { cachedReference, currentScope, localDb, metaValue, scopeKey } from "@/offline/db";
+import { FirstPull } from "@/components/first-pull";
+import { cachedReference, currentScope, localDb, scopeKey } from "@/offline/db";
 import { groupRecords } from "@/offline/group";
 
 // tasks/plan-ui.md U3, Today.dc.html: the home screen. A dark header with each open batch's 42-day strip, then the
@@ -56,7 +57,9 @@ export function TodayShell() {
   return (
     <>
       <SyncStart {...scope} />
-      <Today key={scopeKey(scope)} userId={scope.userId} organizationId={scope.organizationId} role={scope.role} alert={null} />
+      <FirstPull key={scopeKey(scope)} scope={scope} main>
+        <Today userId={scope.userId} organizationId={scope.organizationId} role={scope.role} alert={null} />
+      </FirstPull>
     </>
   );
 }
@@ -67,8 +70,6 @@ export function Today({ title, userId, organizationId, role, alert, money = null
   const db = localDb({ userId, organizationId });
   const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "batch", "dailyEntry", "weighing", "soldBirds", "vaccination", "treatment", "eggCollection").toArray(), [userId, organizationId]);
   const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
-  // Right after sign-in the phone is still empty: no "no farm yet" until the first pull has answered.
-  const pulled = useLiveQuery(() => metaValue(db, "cursor").then((c) => c !== undefined), [userId, organizationId]);
   const { of, ofBatch } = useMemo(() => groupRecords(records ?? []), [records]); // once per read, not per batch
   if (!records || reference === undefined) return null;
 
@@ -248,7 +249,7 @@ export function Today({ title, userId, organizationId, role, alert, money = null
           </p>
         )}
         {tasked && <h2 className="text-[17px] font-semibold text-ink-2 lg:hidden">{t("Today.tasks")}</h2>}
-        {batches.length === 0 && pulled && (
+        {batches.length === 0 && ( // after the first pull (FirstPull): an empty phone is an empty farm
           <div className={card}>
             <p>{farms.length === 0 ? t("Farms.none") : t("Today.none")}</p>
             {can(scope, farms.length === 0 ? "farms.manage" : "flock.manage") && (
@@ -289,7 +290,7 @@ export function Today({ title, userId, organizationId, role, alert, money = null
               </Link>
             ))}
             {recording && missing.length > 0 && (
-              <Link href={{ pathname: "/batches", hash: b.id }} className={`${task} bg-card`}>
+              <Link href={{ pathname: "/batches", query: { day: missing[0].day }, hash: b.id }} className={`${task} bg-card`}>
                 <span className={`${icon} bg-brick-soft text-brick-fg`}><Icon d={ICONS.missing} /></span>
                 <span className="flex flex-1 flex-col gap-0.5">
                   <span className="text-[17px] font-semibold">{t("Today.missing", { count: missing.length, n: formatCount(missing.length), date: shortDay(missing[0].day) })}</span>

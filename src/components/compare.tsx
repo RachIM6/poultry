@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useBatchResults } from "@/components/batch-results";
 import { Num, Scroll } from "@/components/num";
 import { field, table } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 import { Link } from "@/i18n/navigation";
 import { formatDay, formatDecimal, formatKg, formatMoney, formatPercent } from "@/lib/format";
 import type { FarmDay } from "@/lib/kernel/farm-day";
@@ -31,7 +32,11 @@ export function CompareScreen() {
       </p>
     );
   }
-  return <Compare key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Compare {...scope} />
+    </FirstPull>
+  );
 }
 
 const COLUMNS = ["hatchery", "livability", "weight", "age", "fcr", "epef", "costPerKg", "dayOld", "day7"] as const;

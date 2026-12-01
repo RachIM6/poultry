@@ -6,7 +6,7 @@ import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Inbox", "Nav", "Notifications.templates", "Sync.login", "Sync.refused", "Sync.signedOut", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Inbox", "Nav", "Notifications.templates", "Sync.login", "Sync.refused", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): the notifications come from IndexedDB, and a
 // push opens this page (src/sw.ts).

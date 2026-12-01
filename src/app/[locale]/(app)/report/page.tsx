@@ -12,7 +12,7 @@ import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Nav", "Report", "Sync.refused", "Weighing"];
+const MESSAGES: MessagePath[] = ["Nav", "Report", "Sync.firstPull", "Sync.firstPullOffline", "Sync.refused", "Weighing"];
 
 // SPEC-m2-compliance RP3: the batch report, printable. Online, owner and manager: the money is finance's batch result
 // (FN13), read on the server like /results; flock and health figures come from the phone's records. The back link sits

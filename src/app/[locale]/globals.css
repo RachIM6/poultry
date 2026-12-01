@@ -45,6 +45,11 @@ button {
 }
 
 @layer base {
+  /* Tailwind 4 leaves buttons the browser's arrow; a mouse should see they can be clicked (Tailwind's upgrade guide). */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
   /* An amount, a count, a weight is typed where the tables show it: at the field's end, digits in columns (the cells'
      `num`). In base, so a field's own `text-center` or `text-start` still wins. */
   input:is([inputmode="decimal"], [inputmode="numeric"]) {

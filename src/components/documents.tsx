@@ -3,10 +3,10 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { v7 as uuidv7 } from "uuid";
 import { Field, FileUpload, Shell, of, useOnline, type Screen } from "@/components/local-screen";
 import { useInline } from "@/components/focus";
+import { HeaderActions } from "@/components/header-actions";
 import { empty, formActions, row, rowHead, rowTable } from "@/components/layout";
 import { Sheet } from "@/components/sheet";
 import { danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
@@ -27,12 +27,6 @@ const STATE_STYLE: Record<DocumentState, string> = {
   valid: "bg-olive-soft text-olive",
   none: "bg-line text-ink-2",
 };
-
-/** Into the page header's actions (the shell's `<span id="actions">`, as stock.tsx): the opener needs the screen's state. */
-function HeaderActions({ children }: { children: ReactNode }) {
-  const slot = document.getElementById("actions");
-  return slot && createPortal(children, slot);
-}
 
 export const DocumentsScreen = () => <Shell action="documents.manage" forbidden="Documents.forbidden" entities={["farm", "document"]} screen={Vault} />;
 

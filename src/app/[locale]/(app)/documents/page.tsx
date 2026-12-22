@@ -12,8 +12,8 @@ export default function DocumentsPage() {
   const t = useTranslations();
   return (
     <ClientMessages paths={MESSAGES}>
-      {/* #actions: the screen puts « Ajouter un document » there (components/documents.tsx) */}
-      <Page width="wide" back="/more" title={t("Documents.titlePage")} actions={<span id="actions" className="contents" />}>
+      {/* data-actions: the screen puts « Ajouter un document » there (components/documents.tsx) */}
+      <Page width="wide" back="/more" title={t("Documents.titlePage")} actions={<span data-actions className="contents" />}>
         <DocumentsScreen />
       </Page>
     </ClientMessages>

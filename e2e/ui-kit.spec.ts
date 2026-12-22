@@ -51,11 +51,15 @@ test("the sheet: first field focused, Tab stays inside, Escape and « Fermer » 
   await opener.click();
   await expect(sheet).toBeVisible();
   await expect(sheet.getByLabel("Libellé")).toBeFocused();
-  // The page behind is inert: Tab cycles through the sheet's controls only (the browser's own UI may take a turn).
+  // The page behind is inert: Tab cycles through the sheet's 5 controls only; the browser's own UI may take one turn
+  // (the focus then leaves the document), never two.
+  const stops: string[] = [];
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement?.closest("dialog")))).toBe(true);
+    stops.push(await page.evaluate(() => (document.activeElement?.closest("dialog") ? "sheet" : document.activeElement === document.body ? "browser" : "page")));
   }
+  expect(stops.filter((s) => s !== "sheet").length, stops.join()).toBeLessThanOrEqual(1);
+  expect(stops).not.toContain("page");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(opener).toBeFocused();
@@ -71,6 +75,19 @@ test("the sheet: first field focused, Tab stays inside, Escape and « Fermer » 
   await sheet.getByRole("button", { name: "Enregistrer" }).click(); // the form closes its sheet once saved
   await expect(sheet).toHaveCount(0);
   await expect(opener).toBeFocused();
+});
+
+test("the sheet closed natively without a cancel event (a close request with no user activation) opens again", async ({ page }) => {
+  await page.goto("/fr/ui-kit");
+  const opener = page.getByRole("button", { name: "Ajouter une ligne" });
+  const sheet = page.getByRole("dialog", { name: "Nouvelle ligne" });
+  await opener.click();
+  await expect(sheet).toBeVisible();
+  await sheet.evaluate((d: HTMLDialogElement) => d.close()); // only `close` fires, as the back gesture may
+  await expect(sheet).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(sheet).toBeVisible();
 });
 
 test("the sheet comes up from the bottom on the phone and from the end side on a wide screen, in both directions", async ({ page }) => {

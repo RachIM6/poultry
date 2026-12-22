@@ -20,6 +20,7 @@ import {
 } from "@/modules/flock/shared";
 import { parseQuantity, type StockItemDto } from "@/modules/inventory/shared";
 import { card, danger, field, primary } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC B2 on the phone: one short screen, built to be filled in under a minute. Same checks as the server; only the
 // fields that changed are sent, so two phones entering the same day merge instead of overwriting each other.
@@ -68,9 +69,11 @@ function EntryFields({
   const saved = entries.find((e) => e.id === entryId) ?? null;
   const current: DayFields = saved ?? EMPTY_DAY;
   const [error, setError] = useState<string>();
+  const [result, setResult] = useState<string>(); // said under the button, in view on a phone
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setResult(undefined);
     const data = new FormData(e.currentTarget);
     const get = (k: string) => String(data.get(k) ?? "").trim();
     const count = (k: string) => (get(k) === "" ? 0 : /^\d+$/.test(get(k)) ? Number(get(k)) : NaN);
@@ -101,7 +104,8 @@ function EntryFields({
       : null; // S4: the phone's stock shows the consumption at once
     const records: { entity: string; id: string; data: unknown }[] = [{ entity: "dailyEntry", id: entryId, data: entry }];
     if ("feed" in changes) records.push({ entity: "movement", id: entryId, data: movement });
-    await write({ type: M.recordDay, payload: { batchId: batch.id, day, changes } }, records);
+    const ok = await write({ type: M.recordDay, payload: { batchId: batch.id, day, changes } }, records);
+    setResult(ok ? "Farms.saved" : "Farms.saveFailed");
   };
 
   const kg = (g: number) => String(g / 1000).replace(".", ",");
@@ -136,6 +140,7 @@ function EntryFields({
       <Field name="note" label={t("Day.note")} defaultValue={current.note ?? ""} maxLength={500} />
       {error && <p role="alert" className={danger}>{t(error)}</p>}
       <button type="submit" className={primary}>{t("Day.save")}</button>
+      <SaveStatus message={result} />
       <p className="text-center text-[13px] text-muted">{t("Day.offline")}</p>
     </form>
   );

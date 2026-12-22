@@ -2,14 +2,15 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useId, useState, type FormEvent } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useFieldError, useInline } from "@/components/focus";
+import { HeaderActions } from "@/components/header-actions";
 import { dataTable, dataTableWrap, formActions, num, sectionTitle } from "@/components/layout";
 import { Scoped } from "@/components/scoped";
 import { Sheet } from "@/components/sheet";
-import { danger, done, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { formatDay } from "@/lib/format";
 import { farmDayOf, nextFarmDay, type FarmDay } from "@/lib/kernel/farm-day";
 import { parseCentimes, typedCentimes } from "@/lib/kernel/money";
@@ -30,12 +31,6 @@ import { writeLocal } from "@/offline/outbox";
 
 /** A cell shown from lg only: on the phone its content is in the row's « Bande » cell. */
 const wide = "hidden lg:table-cell";
-
-/** Into the page header's actions (the shell's `<span id="actions">`): the openers need the screen's data and state. */
-function HeaderActions({ children }: { children: ReactNode }) {
-  const slot = document.getElementById("actions");
-  return slot && createPortal(children, slot);
-}
 
 export const PlanningScreen = () => <Scoped>{(scope) => <Planning {...scope} />}</Scoped>;
 
@@ -117,7 +112,7 @@ function Planning(scope: Scope) {
         )}
         {sheetPlan && open?.startsWith("edit:") && <PlanForm plan={sheetPlan} houses={houses} strains={strains} today={today} onSave={(p) => savePlan(p).then(close)} onCancel={close} />}
       </Sheet>
-      {message && <p role="status" className={done}>{t(message)}</p>}
+      <SaveStatus message={message} />
       {farms.map((farm) => {
         const min = downtimeOn(rules, farm.id, today);
         return (

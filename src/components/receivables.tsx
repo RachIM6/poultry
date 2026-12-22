@@ -32,6 +32,7 @@ import { cell, formActions, row, rowHead, rowTable, sectionTitle } from "@/compo
 import { cardRow, tightHead } from "@/components/layout-tight";
 import { Sheet } from "@/components/sheet";
 import { danger, field, ghost, link, primary, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC V4 on the static /receivables shell, offline: what each buyer owes, their cheques and bills with due dates, and
 // later payments, checked with the same rule as the server. Owners and managers act, the accountant reads (SPEC-m5 PA5);
@@ -142,7 +143,7 @@ function Receivables(scope: Scope) {
 
   return (
     <>
-      {message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       {owing.length > 0 && (
         <p className="flex items-baseline justify-between gap-3 rounded-[18px] bg-ink px-4 py-3.5 text-shell">
           <span className="text-sm text-sand">{t("Receivables.totalLabel", { count: owing.length, n: String(owing.length) })}</span>

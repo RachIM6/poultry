@@ -4,8 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { v7 as uuidv7 } from "uuid";
+import { HeaderActions } from "@/components/header-actions";
 import { Link } from "@/i18n/navigation";
 import { formatCount, formatDay, formatKg, formatMoney } from "@/lib/format";
 import { formatDayShort } from "@/lib/format-day";
@@ -49,6 +49,7 @@ import { pageOf, pickTab, TABLE_PAGE } from "@/components/paging";
 import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
 import { danger, field, ghost, link, primary, primarySm, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 
 // SPEC S1–S3 on the static /stock shell: everything from and to the phone's database (ADR-003). Workers get no money
 // from the server at all (I5), so the money parts only render for those allowed to manage stock.
@@ -59,12 +60,6 @@ import { danger, field, ghost, link, primary, primarySm, secondarySm } from "@/c
 const card = "flex flex-col gap-1 rounded-2xl border border-line bg-card p-3";
 const DEFAULT_UNIT: Record<ItemKind, Unit> = { feed: "kg", vaccine: "dose", medicine: "ml", litter: "kg", gas: "unit", other: "unit" };
 const TABS = ["items", "purchases", "suppliers"] as const;
-
-/** Into the page header's actions (the shell's `<span id="actions">`): these openers need the screen's data and state. */
-function HeaderActions({ children }: { children: ReactNode }) {
-  const slot = document.getElementById("actions");
-  return slot && createPortal(children, slot);
-}
 
 export function StockScreen() {
   const t = useTranslations("Sync");
@@ -202,7 +197,7 @@ function Stock(scope: Scope) {
           </Select>
         </div>
       )}
-      {message && <p role="status" className="rounded-lg bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       {manage && (
         <Tabs
           label={t("Stock.title")}

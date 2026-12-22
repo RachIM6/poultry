@@ -33,7 +33,7 @@ export const DELETED = [
 ];
 
 /** The operator's own events (this file) stay: they are the record that a request was handled. */
-const OPERATOR_ACTIONS = ["export", "left", "rejoined", "delete"];
+export const OPERATOR_ACTIONS = ["export", "left", "rejoined", "delete"];
 const PARTLY: Record<string, string> = {
   StoredFile: `AND "purpose" <> 'receipt'`, // receipts are supporting documents of kept entries
   AuditEvent: `AND NOT ("entity" = 'Organization' AND "action" IN (${OPERATOR_ACTIONS.map((a) => `'${a}'`).join(", ")}))`,

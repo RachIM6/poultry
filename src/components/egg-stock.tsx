@@ -13,6 +13,7 @@ import { useInline } from "@/components/focus";
 import { HeaderActions } from "@/components/header-actions";
 import { Sheet } from "@/components/sheet";
 import { card, danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { can } from "@/lib/permissions";
 import { eggWithdrawalWindows, type TreatmentDto } from "@/modules/health/shared";
 import type { BuyerDto, SaleDto } from "@/modules/sales/shared";
@@ -168,7 +169,7 @@ function EggStock({ userId, organizationId, role }: Scope) {
           {farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
       )}
-      {message && <p role="status" className="rounded-2xl bg-olive-soft p-3 text-olive">{t(message)}</p>}
+      <SaveStatus message={message} />
       <p className="text-xl font-semibold">{t("EggStock.headline", { eggs: formatCount(total), trays: trays(total) })}</p>
 
       {/* Wide screens: the two summaries side by side, then the lots as a table. */}

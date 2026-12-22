@@ -10,7 +10,8 @@ import { Pager } from "@/components/pager";
 import { pageOf, pickTab, TABLE_PAGE } from "@/components/paging";
 import { Tabs } from "@/components/tabs";
 import { Scoped } from "@/components/scoped";
-import { card, done, field, primary } from "@/components/ui";
+import { card, field, primary } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
 import { formatDay, formatMoney } from "@/lib/format";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
 import { parseCentimes } from "@/lib/kernel/money";
@@ -66,7 +67,7 @@ function Prices(scope: Scope) {
 
   return (
     <>
-      {message && <p role="status" className={done}>{t(message)}</p>}
+      <SaveStatus message={message} />
       <div className={columns}>
         <section aria-label={t("Prices.latest")} className="flex flex-col gap-2 lg:col-start-1">
           <h2 className={sectionTitle}>{t("Prices.latest")}</h2>

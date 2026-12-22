@@ -106,7 +106,7 @@ async function LoansView({ searchParams }: { searchParams: Search }) {
     >
       {tab === "loans" ? (
         <>
-          {how(t("Loans.hint"))}
+          {how(t(books === "ledger" ? "Loans.hint" : "Loans.hintCashBook"))}
           {loans.length === 0 ? <p>{t("Loans.none")}</p> : loans.map((l) => <Loan key={l.id} l={l} />)}
         </>
       ) : (

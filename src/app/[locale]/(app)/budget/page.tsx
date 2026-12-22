@@ -81,7 +81,7 @@ async function Budget() {
                   <tbody key={s.id}>
                     <tr>
                       <th scope="row" className="font-semibold!">{s.name}</th>
-                      <Num className="whitespace-nowrap">{b.breakEvenPerKgCentimes === null ? "—" : `${formatMoney(b.breakEvenPerKgCentimes)} / kg`}</Num>
+                      <Num className="whitespace-nowrap">{b.breakEvenPerKgCentimes === null ? "—" : t("Budget.perKg", { amount: formatMoney(b.breakEvenPerKgCentimes) })}</Num>
                       <Num className="font-semibold">{formatMoney(b.plannedMarginCentimes)}</Num>
                     </tr>
                     {cash && (

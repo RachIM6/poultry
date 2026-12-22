@@ -29,21 +29,32 @@ function Dialog({ onClose, title, wide, children }: { onClose: () => void; title
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const typed = useRef(false);
+  const hiding = useRef(false);
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || dialog.open) return;
+    hiding.current = false;
     dialog.showModal(); // focuses the close button, the first control
     // A phone: the heading, so the keyboard doesn't open over the sheet and its Save button. A mouse: the first field.
     const coarse = matchMedia("(pointer: coarse)").matches;
     dialog.querySelector<HTMLElement>(coarse ? "h2" : "input:not([type=hidden]), select, textarea")?.focus();
+    // Next keeps a page we leave hidden in the document (cacheComponents): an open modal there would leave the page shown
+    // inert. Closed here, it opens again when the page comes back (the effect runs again, the sheet still mounted); so this
+    // close doesn't call `onClose`.
+    return () => {
+      hiding.current = true;
+      dialog.close();
+    };
   }, []);
   useEffect(() => {
     if (asking) ref.current?.querySelector<HTMLElement>("[data-keep]")?.focus();
   }, [asking]);
   return (
-    // Escape (Android's back) closes the dialog natively, then fires `close`; once something was typed, `cancel` asks
-    // first (a second Escape closes: Chrome allows one held cancel per user action). The close button unmounts it.
+    // Any native close (Escape, the phone's back gesture, with or without `cancel`) fires `close` a task later: it calls
+    // `onClose`, unless it was the cleanup's, or the sheet was shown again meanwhile (React's StrictMode double run). Once
+    // something was typed, `cancel` asks first (a second Escape closes: Chrome allows one held cancel per user action).
+    // The close button unmounts it.
     <dialog
       ref={ref}
       aria-labelledby={id}
@@ -53,7 +64,11 @@ function Dialog({ onClose, title, wide, children }: { onClose: () => void; title
         e.preventDefault();
         setAsking(true);
       }}
-      onClose={onClose}
+      onClose={(e) => {
+        const ours = hiding.current || e.currentTarget.open;
+        hiding.current = false;
+        if (!ours) onClose();
+      }}
       className={`inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-full scroll-pb-24 overflow-y-auto overscroll-contain rounded-t-[18px] bg-card p-4 px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:start-auto lg:end-0 lg:h-dvh lg:max-h-none lg:rounded-none lg:rounded-s-[18px] lg:p-6 ${wide ? "lg:w-[40rem] xl:w-[48rem]" : "lg:w-[28rem]"}`}
     >
       <div className="mb-4 flex items-center justify-between gap-3">

@@ -3,7 +3,6 @@
 import type { Payload } from "altcha-lib";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
-import { useRouter } from "@/i18n/navigation";
 import { postJson, rememberSignedIn } from "@/lib/api";
 import { CaptchaField } from "@/components/captcha-field";
 import { NameFields } from "@/components/name-form";
@@ -41,7 +40,6 @@ function CodeField({ hint }: { hint: string }) {
 /** One submit at a time; the captcha payload is single use, so every answer asks for a new one. */
 function useSubmit(url: string, always: boolean, body: (form: FormData) => Record<string, unknown>) {
   const locale = useLocale();
-  const router = useRouter();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [captcha, setCaptcha] = useState<Payload>();
@@ -55,8 +53,9 @@ function useSubmit(url: string, always: boolean, body: (form: FormData) => Recor
     setBusy(true);
     setError(undefined);
     const res = await postJson(url, { ...body(form), password: form.get("password"), locale, captcha });
-    // No organisation yet: nothing to remember, the dashboard sends to onboarding.
-    if (res.status === 200 || res.status === 201) return rememberSignedIn().then(() => router.replace("/dashboard"));
+    // No organisation yet: nothing to remember, the dashboard sends to onboarding. A full load, not a client navigation:
+    // Next's router cache would keep the previous user's pages for the back button.
+    if (res.status === 200 || res.status === 201) return rememberSignedIn().then(() => window.location.replace(`/${locale}/dashboard`));
     setError(res.messageKey);
     if (res.messageKey === "errors.CAPTCHA_REQUIRED") setNeedsCaptcha(true);
     setCaptcha(undefined);

@@ -17,7 +17,7 @@ export async function postJson(url: string, body?: unknown): Promise<{ status: n
  * Right after signing in or opening a farm, before navigating: stores who is signed in on this phone (ADR-003), so an
  * offline screen opened before the dashboard has rendered finds it. A new scope opens its own database, and a role
  * change clears the local records first (rememberScope). Dexie loads only now, off the login page's first load. Never
- * blocks: on any failure the dashboard's SyncBadge remembers it, as before.
+ * blocks: on any failure the dashboard's SyncStart remembers it, as before.
  */
 export async function rememberSignedIn() {
   try {

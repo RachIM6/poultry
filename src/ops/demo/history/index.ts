@@ -74,7 +74,7 @@ export async function seedHistory(o: HistoryOptions): Promise<HistoryResult> {
   ]);
   const notifications = await quietNotifications([owner, companyOwner, members.manager]);
 
-  await db.auditEvent.create({ data: { organizationId: target.id, entity: "Organization", entityId: target.id, action: MARKER, after: { key, operator: operator() } } });
+  await db.auditEvent.create({ data: { organizationId: target.id, entity: "Organization", entityId: target.id, action: MARKER, after: { key, today, operator: operator() } } });
   lines.push(`demo: « ${target.name} »: ${farm.applied} writes and ${farm.calls} online actions; ${await summary(target.id)}`);
   lines.push(`demo: « ${COMPANY_NAME} »: ${books.applied} writes and ${books.calls} online actions; ${await summary(company.organizationId)}, ${books.closes} year(s) closed`);
   lines.push(`demo: ${notifications.read} past notifications marked read (${notifications.unread} left unread), none pushed to phones; ${Math.round((Date.now() - started) / 1000)} s`);

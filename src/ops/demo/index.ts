@@ -74,8 +74,8 @@ async function createSarl(ownerId: string, associatePhone: string): Promise<Tena
 const farms = (organizationId: string) => db.farm.count({ where: { organizationId } });
 
 export async function seedDemo(o: DemoOptions): Promise<DemoResult> {
-  if (o.exportTo) return { added: false, ...(await exportHistory(o.phone, o.exportTo, SEED_FARMS, [SARL_NAME, COMPANY_NAME])) };
-  if (o.importFrom) return importHistory(o.phone, o.importFrom);
+  if (o.exportTo) return { added: false, ...(await exportHistory(o.phone, o.exportTo)) };
+  if (o.importFrom) return importHistory(o.phone, o.importFrom, SEED_FARMS, [SARL_NAME, COMPANY_NAME]);
   if (o.history) {
     if (!o.intoExisting) throw new Error("demo: DEMO_HISTORY_FROM fills an existing account: set DEMO_INTO_EXISTING=1");
     return seedHistory({ phone: o.phone, organizationId: o.organizationId, ...o.history, sarlName: SARL_NAME, freePhones });

@@ -3,8 +3,9 @@ import { farmWithBatch, inviteCode, login, ownerWithFarm, randomMobile, scopeRem
 
 // The demo rehearsal: a tab opened right after signing in, before the dashboard had rendered, showed « Connectez-vous
 // pour synchroniser ce téléphone ». The phone now remembers who is signed in before it navigates (src/lib/api.ts
-// rememberSignedIn). Each test holds the dashboard back, so nothing it renders can store the scope instead.
-const holdDashboard = (page: Page) => page.route(/\/fr\/dashboard/, () => {}); // never answered
+// rememberSignedIn). Each test holds the dashboard back, so nothing it renders can store the scope instead: an empty
+// page answers it (signing in loads the dashboard in full, and a load never answered would leave the phone mid-navigation).
+const holdDashboard = (page: Page) => page.route(/\/fr\/dashboard/, (route) => route.fulfill({ contentType: "text/html", body: "" }));
 const release = (page: Page) => page.unrouteAll({ behavior: "ignoreErrors" });
 
 /** The organisation the phone has open ("poultry-device", src/offline/db.ts). */

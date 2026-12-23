@@ -19,7 +19,7 @@ export function MoreLinks() {
     if (navigator.onLine) void rememberSignedIn();
   }, []);
   return (
-    <Scoped>
+    <Scoped needsData={false}>
       {(scope) =>
         moreGroups(scope).map((g) => (
           <section key={g.title} aria-label={t(g.title)} className="flex flex-col gap-2">

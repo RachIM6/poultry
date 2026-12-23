@@ -25,6 +25,11 @@ test("a new phone says its data is loading, or waits for the network, never « n
   await expect(second.getByText("Aucune ferme pour l’instant.")).toHaveCount(0);
 
   await scopeRemembered(second);
+  // « Plus » needs only the role, not the data: its links don't wait for the pull.
+  await second.goto("/fr/more");
+  await expect(second.getByRole("main").getByRole("link", { name: "Mes exploitations" })).toBeVisible();
+  await expect(second.getByText("Chargement de vos données sur ce téléphone…")).toHaveCount(0);
+
   await second.goto("/fr/batches");
   await expect(second.getByText("Chargement de vos données sur ce téléphone…")).toBeVisible();
   await expect(second.getByText("Aucune bande pour l’instant.")).toHaveCount(0);

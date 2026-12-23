@@ -11,9 +11,9 @@ import { startSync } from "@/offline/sync";
 /**
  * Static offline shells (SPEC-m4 §7): who is signed in on this phone, remembered by the last online visit, like /batches.
  * Renders nothing while reading the phone's storage, a login link when nobody is, and syncs while open. Before the
- * scope's first pull, says the data is coming (FirstPull).
+ * scope's first pull, says the data is coming (FirstPull); `needsData={false}` for a screen that reads only the scope.
  */
-export function Scoped({ children }: { children: (scope: Scope) => ReactNode }) {
+export function Scoped({ needsData = true, children }: { needsData?: boolean; children: (scope: Scope) => ReactNode }) {
   const t = useTranslations("Sync");
   const scope = useLiveQuery(() => currentScope().then((s) => s ?? null), [], undefined);
   if (scope === undefined) return null;
@@ -24,11 +24,8 @@ export function Scoped({ children }: { children: (scope: Scope) => ReactNode }) 
       </p>
     );
   }
-  return (
-    <FirstPull key={scopeKey(scope)} scope={scope}>
-      <Syncing scope={scope}>{children(scope)}</Syncing>
-    </FirstPull>
-  );
+  const screen = <Syncing key={scopeKey(scope)} scope={scope}>{children(scope)}</Syncing>;
+  return needsData ? <FirstPull key={scopeKey(scope)} scope={scope}>{screen}</FirstPull> : screen;
 }
 
 function Syncing({ scope, children }: { scope: Scope; children: ReactNode }) {

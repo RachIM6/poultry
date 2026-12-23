@@ -54,22 +54,51 @@ test("the start screen opens offline and leads a new phone to the login", async 
   await expect(page.getByRole("link", { name: "Se connecter" })).toHaveAttribute("href", "/fr/login");
 });
 
-// poultry-pwa §0.6: a new worker waits for the user's tap, then takes over and the page reloads.
-test("a new version waits for the user, then reloads the page", async ({ page }) => {
+// poultry-pwa §0.6: a new worker waits for the user's tap, then takes over and the page reloads. In every open tab: once
+// one tab's tap activated it, the old precached chunks are gone, and another tab's tap reloads that tab too.
+test("a new version waits for the user, then reloads the page, in each open tab", async ({ page }) => {
   await page.goto("/fr/login");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await expect(page.getByText("Une nouvelle version de l’application est prête.")).toBeHidden();
+  const other = await page.context().newPage();
+  await other.goto("/fr/install");
+  await expect.poll(() => other.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
   // The next deploy, as the browser sees it: a changed worker script for the same scope. (Playwright can't rewrite the
   // browser's own update check of /serwist/sw.js, so the "new" script is the same one at another URL.)
   await page.evaluate(() => navigator.serviceWorker.register("/serwist/sw.js?next", { scope: "/", type: "module" }));
   await expect(page.getByText("Une nouvelle version de l’application est prête.")).toBeVisible({ timeout: 20_000 });
+  await expect(other.getByText("Une nouvelle version de l’application est prête.")).toBeVisible();
 
   const reloaded = page.waitForEvent("load");
   await page.getByRole("button", { name: "Mettre à jour" }).click();
   await reloaded;
   expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/serwist\/sw\.js\?next$/);
+
+  const otherReloaded = other.waitForEvent("load");
+  await other.getByRole("button", { name: "Mettre à jour" }).click();
+  await otherReloaded;
+  expect(await other.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/serwist\/sw\.js\?next$/);
+});
+
+// Vercel's Skew Protection adds ?dpl=<deployment id> to /_next/static URLs; the precache keys have none.
+test("offline, a precached script asked with Skew Protection's ?dpl= comes from the precache", async ({ page, context }) => {
+  await page.goto("/fr/login");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const src = await page.locator('script[src*="/_next/static/"]:not([nomodule])').first().getAttribute("src");
+
+  await context.setOffline(true);
+  await context.route("**", (route) => route.abort("internetdisconnected"));
+  const served = await page.evaluate(async (path) => {
+    const url = new URL(path!, location.href);
+    url.searchParams.set("dpl", "dpl_next");
+    const res = await fetch(url);
+    return { status: res.status, length: (await res.text()).length };
+  }, src);
+  expect(served.status).toBe(200);
+  expect(served.length).toBeGreaterThan(0);
 });
 
 // The phone's « Plus » tab is a precached shell too: offline, the screens it lists (farms, eggs, climate…) stay reachable.

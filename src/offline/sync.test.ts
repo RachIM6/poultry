@@ -14,7 +14,9 @@ function server(opts: { decide?: (type: string) => MutationResult | "crash"; sta
   const pushed: string[] = [];
   const pulls: string[] = [];
   const log = [...(opts.changes ?? [])];
+  const calls: string[] = [];
   const fetchFn = (async (url: string, init?: RequestInit) => {
+    calls.push(url);
     if (opts.status) return new Response("{}", { status: opts.status });
     if (url === "/api/reference") return new Response(null, { status: 404 });
     if (url.startsWith("/api/sync/push")) {
@@ -42,7 +44,7 @@ function server(opts: { decide?: (type: string) => MutationResult | "crash"; sta
     const changes = log.filter((c) => c.version > since);
     return Response.json({ version: changes.at(-1)?.version ?? since, hasMore: false, changes } satisfies PullResponse);
   }) as typeof fetch;
-  return { fetchFn, pushed, log, pulls };
+  return { fetchFn, pushed, log, pulls, calls };
 }
 
 describe("outbox (ADR-003)", () => {
@@ -107,6 +109,42 @@ describe("outbox (ADR-003)", () => {
     expect(await syncOnce(db, s, server({ status: 401 }).fetchFn)).toBe("unauthenticated");
     expect(await syncOnce(db, s, server({ status: 409 }).fetchFn)).toBe("wrong-scope");
     expect(await db.outbox.count()).toBe(1);
+  });
+
+  it("pushes each write once when two rounds start together (two tabs, or a tab and Background Sync)", async () => {
+    const db = localDb(s);
+    await writeLocal(db, { type: "a", payload: {} });
+    const srv = server();
+    const slow = (async (url: string, init?: RequestInit) => (await new Promise((r) => setTimeout(r, 20)), srv.fetchFn(url, init))) as typeof fetch;
+    expect(await Promise.all([syncOnce(db, s, slow), syncOnce(db, s, slow, { outboxOnly: true })])).toEqual(["ok", "ok"]);
+    expect(srv.pushed).toEqual(["a"]);
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("lets Background Sync stand down when the page already sent everything", async () => {
+    const db = localDb(s);
+    const srv = server();
+    expect(await syncOnce(db, s, srv.fetchFn, { outboxOnly: true })).toBe("ok");
+    expect(srv.calls).toEqual([]);
+  });
+});
+
+describe("reference data after a sync (SPEC R4)", () => {
+  it("is asked for when the page opens or the pull brought changes, not on every round", async () => {
+    const s = scope();
+    const db = localDb(s);
+    const srv = server({ changes: [{ entity: "farm", id: "f1", version: 1, data: { name: "A" } }] });
+    const asked = () => srv.calls.filter((url) => url === "/api/reference").length;
+
+    await syncOnce(db, s, srv.fetchFn); // the first pull moves the cursor
+    expect(asked()).toBe(1);
+    await syncOnce(db, s, srv.fetchFn); // nothing new
+    expect(asked()).toBe(1);
+    await syncOnce(db, s, srv.fetchFn, { reference: true }); // a page's first round
+    expect(asked()).toBe(2);
+    srv.log.push({ entity: "farm", id: "f1", version: 2, data: { name: "B" } });
+    await syncOnce(db, s, srv.fetchFn);
+    expect(asked()).toBe(3);
   });
 });
 

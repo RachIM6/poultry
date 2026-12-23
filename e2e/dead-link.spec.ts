@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { farmDaysAgo, farmWithBatch, ownerWithFarm, scopeRemembered } from "./auth";
+import { controlled, farmDaysAgo, farmWithBatch, ownerWithFarm, scopeRemembered } from "./auth";
 
 // SPEC X1: on a connected-but-dead link (one bar of 3G, a saturated tower), pages and RSC fetches give up after 5 s and
 // reach the offline shells (src/sw.ts). /api/* keeps waiting: a sync pull can take longer than that on 3G.
@@ -54,4 +54,35 @@ test("on a dead link, the tabs reach their offline shells and a slow sync still 
   });
   expect(pull.status).toBe(200);
   expect(pull.ms).toBeGreaterThan(6_500);
+});
+
+// A background prefetch (Next-Router-Prefetch) that times out says nothing about the tap that follows: only a real
+// navigation's RSC fetch opens the 1 s window, or one slow prefetch sends the next taps to the offline shells for 10 s.
+test("a slow prefetch doesn't send the next tap to the offline shells", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await ownerWithFarm(page, "Élevage Patient");
+  await scopeRemembered(page);
+  await controlled(page);
+  await page.getByRole("navigation").getByRole("link", { name: "Plus", exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/more$/);
+
+  // Prefetches answer after 6 s, past the worker's 5 s; a tap's own fetches after 2.5 s, within 5 s but not 1 s.
+  let prefetched = () => {};
+  const prefetch = new Promise<void>((resolve) => (prefetched = resolve));
+  await context.route("**", async (route) => {
+    const req = route.request();
+    if (new URL(req.url()).pathname.startsWith("/_next/")) return route.continue();
+    const isPrefetch = Boolean(req.headers()["next-router-prefetch"]);
+    if (isPrefetch) prefetched();
+    await new Promise((r) => setTimeout(r, isPrefetch ? 6_000 : 2_500));
+    await route.continue().catch(() => {}); // the page may be gone by then
+  });
+  await page.reload(); // the precached « Plus » shell, whose links prefetch again
+  await prefetch;
+  await page.waitForTimeout(6_000); // the worker gave up on the prefetches
+
+  await page.getByRole("navigation").getByRole("link", { name: "Aujourd’hui" }).click();
+  await expect(page).toHaveURL(/\/fr\/dashboard$/, { timeout: 15_000 });
+  // The dashboard, online, named after the organisation; not its offline twin /today.
+  await expect(page.getByRole("heading", { level: 1, name: "Élevage Patient" })).toBeVisible({ timeout: 15_000 });
 });

@@ -53,6 +53,8 @@ function UpdateBanner() {
       <button
         type="button"
         onClick={() => {
+          // Another tab's tap already activated it (every open tab shows the banner): only this tab's reload is left.
+          if (waiting.state !== "installed") return window.location.reload();
           navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
           waiting.postMessage({ type: "SKIP_WAITING" });
         }}

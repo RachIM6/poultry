@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { locale } from "next/root-params";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { tableScroll } from "@/components/layout";
 import { Page, PeriodNav } from "@/components/page";
 import { Link, redirect } from "@/i18n/navigation";
 import { formatCount, formatDay, formatKg, formatKgValue } from "@/lib/format";
@@ -37,7 +38,7 @@ export default function CountPage({ searchParams }: { searchParams: Search }) {
 
 // As the register's tables: ruled cells that print black (src/components/register-document.tsx).
 const sheet =
-  "w-full border-collapse text-sm [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:bg-shell [&_th]:p-2 [&_th]:text-start [&_th]:font-semibold print:[&_td]:border-black print:[&_th]:border-black";
+  "w-full border-collapse text-sm [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:bg-shell [&_th]:p-2 [&_th]:text-start [&_th]:font-semibold lg:[&_thead_th]:sticky lg:[&_thead_th]:top-0 print:[&_td]:border-black print:[&_th]:border-black";
 const box = "min-h-11 w-28 rounded-lg border border-muted bg-card px-2 text-end lg:min-h-9";
 
 async function CountView({ searchParams }: { searchParams: Search }) {
@@ -128,7 +129,7 @@ async function CountView({ searchParams }: { searchParams: Search }) {
               <section key={f.id} aria-label={f.name} className={`flex flex-col gap-4 ${i > 0 ? "print:break-before-page" : ""}`}>
                 <h2 className="text-xl font-semibold">{t("Count.sheet", { farm: f.name, day: formatDay(day, lang) })}</h2>
                 {batches.length > 0 && (
-                  <div className="relative overflow-x-auto">
+                  <div className={tableScroll}>
                     <table className={sheet} aria-label={t("Count.batches")}>
                       <caption className="pb-1 text-start font-semibold">{t("Count.batches")}</caption>
                       {head(["Count.house", "Count.type", "Count.book"])}
@@ -147,7 +148,7 @@ async function CountView({ searchParams }: { searchParams: Search }) {
                   </div>
                 )}
                 {stock.length > 0 && (
-                  <div className="relative overflow-x-auto">
+                  <div className={tableScroll}>
                     <table className={sheet} aria-label={t("Count.stock")}>
                       <caption className="pb-1 text-start font-semibold">{t("Count.stock")}</caption>
                       {head(["Count.item", "Count.lot", "Count.expiresOn", "Count.book"])}
@@ -170,7 +171,7 @@ async function CountView({ searchParams }: { searchParams: Search }) {
                   </div>
                 )}
                 {eggs.length > 0 && (
-                  <div className="relative overflow-x-auto">
+                  <div className={tableScroll}>
                     <table className={sheet} aria-label={t("Count.eggs")}>
                       <caption className="pb-1 text-start font-semibold">{t("Count.eggs")}</caption>
                       {head(["Count.item", "Count.book"])}

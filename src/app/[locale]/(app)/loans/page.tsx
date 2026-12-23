@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { Page } from "@/components/page";
 import { card, field, primarySm, secondarySm, warn } from "@/components/ui";
-import { dataTable } from "@/components/layout";
+import { dataTable, tableScroll } from "@/components/layout";
 import { pickTab } from "@/components/paging";
 import { SheetButton } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
@@ -128,7 +128,7 @@ async function LoansView({ searchParams }: { searchParams: Search }) {
         {s.inalienableYears !== null && <p>{t("Subsidies.inalienable", { years: s.inalienableYears })}</p>}
         <details>
           <summary className="disclosure w-fit text-sm font-medium">{t("Subsidies.releaseShow")}</summary>
-          <div className="relative overflow-x-auto">
+          <div className={tableScroll}>
           <table className={dataTable} aria-label={name}>
             <caption className="p-2 text-start font-semibold">{name}</caption>
             <thead>
@@ -160,7 +160,7 @@ async function LoansView({ searchParams }: { searchParams: Search }) {
     const draft = !l.confirmed && owner;
     const next = l.rows.find((r) => !r.paidOn);
     const rows = (
-      <div className="relative overflow-x-auto">
+      <div className={tableScroll}>
         <table className={dataTable} aria-label={t("Loans.schedule", { lender: l.lender })}>
           <caption className="p-2 text-start font-semibold">{t("Loans.schedule", { lender: l.lender })}</caption>
           <thead>

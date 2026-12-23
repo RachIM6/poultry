@@ -44,6 +44,20 @@ button {
   touch-action: manipulation;
 }
 
+@layer base {
+  /* Tailwind 4 leaves buttons the browser's arrow; a mouse should see they can be clicked (Tailwind's upgrade guide). */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  /* An amount, a count, a weight is typed where the tables show it: at the field's end, digits in columns (the cells'
+     `num`); not a sign-in code. In base, so a field's own `text-center` or `text-start` still wins. */
+  input:is([inputmode="decimal"], [inputmode="numeric"]):not([autocomplete="one-time-code"]) {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 /* Radios and checkboxes in the palette, not the browser's blue. */
 input[type="radio"],
 input[type="checkbox"] {
@@ -58,6 +72,11 @@ input[type="checkbox"] {
 :focus-visible {
   outline: 3px solid var(--color-ink);
   outline-offset: 2px;
+}
+
+/* The skip link's target (skip-link.tsx) holds the whole page: no ring around it, Tab goes on into the page. */
+#main:focus-visible {
+  outline: none;
 }
 
 /* WCAG 2.4.7: an ink ring vanishes on the dark surfaces (home header, "Argent", update banner, wide sidebar);
@@ -160,5 +179,27 @@ html {
   body {
     background: #ffffff;
     color: #000000;
+  }
+  /* A4 is narrower than lg, so a page prints its phone layout: a table there drops the columns only wide screens show
+     (`hidden lg:table-cell`, treasury's « wide ») for a phone-only one, and its cells repeat them as a second line.
+     Paper gets the wide screen's columns, without a row's buttons (« Payer »), in smaller type and whole (no « … »):
+     treasury's movements were 724 px in Arabic on A4's 680. */
+  table {
+    font-size: 0.75rem;
+  }
+  table :is(td, th) {
+    padding-inline: 0.375rem;
+  }
+  table .truncate {
+    overflow: visible;
+    white-space: normal;
+  }
+  :is(th, td).lg\:table-cell {
+    display: table-cell;
+  }
+  :is(th, td).lg\:hidden,
+  :is(th, td) .lg\:hidden,
+  table button {
+    display: none;
   }
 }

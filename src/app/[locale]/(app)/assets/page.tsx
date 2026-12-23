@@ -5,7 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { Page } from "@/components/page";
 import { card, field, primarySm, secondarySm } from "@/components/ui";
-import { dataTable, sectionHead, sectionTitle } from "@/components/layout";
+import { dataTable, sectionHead, sectionTitle, tableScroll } from "@/components/layout";
 import { SheetButton } from "@/components/sheet";
 import { Num } from "@/components/num";
 import { redirect } from "@/i18n/navigation";
@@ -127,7 +127,7 @@ async function AssetsView() {
         {a.schedule.length > 0 && (
           <details>
             <summary className="disclosure w-fit text-sm font-medium">{t("Assets.scheduleShow")}</summary>
-            <div className="relative overflow-x-auto">
+            <div className={tableScroll}>
             <table className={dataTable} aria-label={t("Assets.schedule", { label: a.label })}>
               <caption className="p-2 text-start font-semibold">{t("Assets.schedule", { label: a.label })}</caption>
               <thead>

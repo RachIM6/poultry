@@ -19,7 +19,8 @@ import { statusOn, withdrawalUntil, type TreatmentDto, type VaccinationDto } fro
 import { SyncStart } from "@/components/sync-status";
 import { homeKpis } from "@/components/today-cockpit";
 import { CockpitBatches, CockpitFigures, CockpitTasks, type CockpitRow } from "@/components/today-wide";
-import { cachedReference, currentScope, localDb, metaValue, scopeKey } from "@/offline/db";
+import { FirstPull } from "@/components/first-pull";
+import { cachedReference, currentScope, localDb, scopeKey } from "@/offline/db";
 import { groupRecords } from "@/offline/group";
 
 // tasks/plan-ui.md U3, Today.dc.html: the home screen. A dark header with each open batch's 42-day strip, then the
@@ -56,7 +57,9 @@ export function TodayShell() {
   return (
     <>
       <SyncStart {...scope} />
-      <Today key={scopeKey(scope)} userId={scope.userId} organizationId={scope.organizationId} role={scope.role} alert={null} />
+      <FirstPull key={scopeKey(scope)} scope={scope} main>
+        <Today userId={scope.userId} organizationId={scope.organizationId} role={scope.role} alert={null} />
+      </FirstPull>
     </>
   );
 }
@@ -67,8 +70,6 @@ export function Today({ title, userId, organizationId, role, alert, money = null
   const db = localDb({ userId, organizationId });
   const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "batch", "dailyEntry", "weighing", "soldBirds", "vaccination", "treatment", "eggCollection").toArray(), [userId, organizationId]);
   const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
-  // Right after sign-in the phone is still empty: no "no farm yet" until the first pull has answered.
-  const pulled = useLiveQuery(() => metaValue(db, "cursor").then((c) => c !== undefined), [userId, organizationId]);
   const { of, ofBatch } = useMemo(() => groupRecords(records ?? []), [records]); // once per read, not per batch
   if (!records || reference === undefined) return null;
 
@@ -204,9 +205,11 @@ export function Today({ title, userId, organizationId, role, alert, money = null
   // Wide screens (U18, Main.dc.html): the title over a row of figures, then the batches beside a rail with the tasks
   // and the money, in one centred column (tasks/plan-ui.md "Desktop rules"). The phone: the dark header edge to edge
   // with the strips, the tasks under it, as before. The one exception to the 1 152 px column: from 2xl the home grows
-  // to 1 600 px, so the strips use a large screen (U18).
+  // to 1 600 px, so the strips use a large screen (U18). The 340 px rail goes beside the batches from 1 400 px only:
+  // below that a batch row's fixed 220 + 170 px columns overflowed the page (1 024 px) or left the strip ~110 px (1 280 px).
+  // In rem, not px: Tailwind sorts it after lg only when the units match.
   return (
-    <div className="flex w-full flex-1 flex-col lg:mx-auto lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_340px] lg:content-start lg:items-start lg:gap-5 lg:px-4 lg:pb-10 lg:pt-7 2xl:max-w-[1600px]">
+    <div className="flex w-full flex-1 flex-col lg:mx-auto lg:grid lg:max-w-6xl lg:grid-cols-1 lg:content-start min-[87.5rem]:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5 lg:px-4 lg:pb-10 lg:pt-7 2xl:max-w-[1600px]">
       <header className="flex flex-col gap-[18px] rounded-b-3xl bg-ink px-5 pb-[22px] pt-5 text-shell print:hidden lg:col-span-full lg:rounded-none lg:bg-transparent lg:p-0 lg:text-ink">
         <div className="flex items-start justify-between gap-3 lg:flex-wrap lg:items-end">
           <div className="flex flex-col gap-0.5">
@@ -237,8 +240,9 @@ export function Today({ title, userId, organizationId, role, alert, money = null
       <CockpitFigures kpis={kpis} cash={cash} tasksHref={routines} />
       <CockpitBatches rows={rows} farming={farming} />
 
-      {/* From lg, the rail beside the batches; with none, the whole width, the money beside the empty state (U12). */}
-      <main className={`mx-auto grid w-full max-w-xl flex-1 content-start gap-6 p-5 lg:mx-0 lg:max-w-none lg:items-start lg:gap-5 lg:p-0 ${rows.length > 0 ? "lg:col-start-2" : `lg:col-span-full ${money ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}`}>
+      {/* The rail: under the batches from lg, the tasks beside the money; beside the batches from 1 400 px. With no batch,
+          the whole width, the money beside the empty state (U12). */}
+      <main className={`mx-auto grid w-full max-w-xl flex-1 content-start gap-6 p-5 lg:mx-0 lg:max-w-none lg:items-start lg:gap-5 lg:p-0 ${money ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""} ${rows.length > 0 ? "min-[87.5rem]:col-start-2 min-[87.5rem]:grid-cols-1" : "lg:col-span-full"}`}>
         <div className="flex flex-col gap-3.5">
         {alert}
         {counting && open.some((b) => b.species === "layer") && (
@@ -248,7 +252,7 @@ export function Today({ title, userId, organizationId, role, alert, money = null
           </p>
         )}
         {tasked && <h2 className="text-[17px] font-semibold text-ink-2 lg:hidden">{t("Today.tasks")}</h2>}
-        {batches.length === 0 && pulled && (
+        {batches.length === 0 && ( // after the first pull (FirstPull): an empty phone is an empty farm
           <div className={card}>
             <p>{farms.length === 0 ? t("Farms.none") : t("Today.none")}</p>
             {can(scope, farms.length === 0 ? "farms.manage" : "flock.manage") && (
@@ -289,7 +293,7 @@ export function Today({ title, userId, organizationId, role, alert, money = null
               </Link>
             ))}
             {recording && missing.length > 0 && (
-              <Link href={{ pathname: "/batches", hash: b.id }} className={`${task} bg-card`}>
+              <Link href={{ pathname: "/batches", query: { day: missing[0].day }, hash: b.id }} className={`${task} bg-card`}>
                 <span className={`${icon} bg-brick-soft text-brick-fg`}><Icon d={ICONS.missing} /></span>
                 <span className="flex flex-1 flex-col gap-0.5">
                   <span className="text-[17px] font-semibold">{t("Today.missing", { count: missing.length, n: formatCount(missing.length), date: shortDay(missing[0].day) })}</span>

@@ -9,7 +9,7 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("EggStock.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Closing", "EggSale", "EggStock", "Farms.saveFailed", "Farms.saved", "Nav", "Sale", "Sync.login", "Sync.signedOut", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Closing", "EggSale", "EggStock", "Farms.saveFailed", "Farms.saved", "Nav", "Sale", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): the egg stock comes from IndexedDB (SPEC-m3 E4).
 // The screen puts its opener in the header's `<span data-actions>` and reads its page (?page=).

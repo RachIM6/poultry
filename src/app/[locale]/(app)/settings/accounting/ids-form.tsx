@@ -29,8 +29,8 @@ export function LegalIdsForm({ legalEntityId, ids }: { legalEntityId: string; id
       <input type="hidden" name="legalEntityId" value={legalEntityId} />
       {/* Wide screens: the five numbers three by three, their fields on one line whatever their label's length */}
       <div className="grid gap-4 sm:grid-cols-2 sm:items-end lg:grid-cols-3 lg:gap-x-6">
-        {/* 15 digits; spaces allowed as typed, the server drops them */}
-        {input("ice", 20, { inputMode: "numeric", pattern: String.raw`\s*(\d\s*){15}` })}
+        {/* 15 digits; spaces allowed as typed, the server drops them. An identifier, not an amount: at the start (globals.css) */}
+        {input("ice", 20, { inputMode: "numeric", pattern: String.raw`\s*(\d\s*){15}`, className: `${field} text-start` })}
         {input("fiscalId", 20)}
         {input("cnssNumber", 20)}
         {input("rcNumber", 20)}

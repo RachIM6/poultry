@@ -3,6 +3,9 @@ import { RegisterScreen } from "@/components/register-document";
 import { ClientMessages } from "@/i18n/client-messages";
 import { pick, type MessagePath } from "@/i18n/pick";
 import { routing } from "@/i18n/routing";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Register.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx), in the app's language.
 const MESSAGES: MessagePath[] = [

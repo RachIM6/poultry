@@ -11,6 +11,9 @@ import { getTenantContext } from "@/modules/identity";
 import { sectionTitle, splitAside, splitNarrow } from "@/components/layout";
 import { Page } from "@/components/page";
 import { ResultsTabs } from "../results/results-tabs";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Results.section");
 
 // SPEC-finance FN17: this fiscal year's agricultural sales against the exemption threshold. Online, owner and manager.
 // The section's title and tabs are static; the tracker streams in under them, its threshold as its first heading.

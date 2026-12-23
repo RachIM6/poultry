@@ -16,6 +16,9 @@ import { farmDayOf } from "@/lib/kernel/farm-day";
 import type { TenantContext } from "@/lib/tenant";
 import { getTenantContext } from "@/modules/identity";
 import { ChoicesBanner } from "./choices-banner";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Nav.today");
 
 // What this page's client components read (src/i18n/client-messages.tsx): Today and the ChoicesBanner.
 // The money card and the threshold alert are server-rendered. No error codes: nothing here submits.

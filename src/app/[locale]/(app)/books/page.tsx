@@ -18,6 +18,9 @@ import { Tabs } from "@/components/tabs";
 import { ManualEntryForm, ManualEntrySheet, PeriodLockForm, ReverseEntryForm } from "./form";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Books.open");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Books", "Files", "Nav", "Offline", "Sync.refused", "Ui", "errors"];

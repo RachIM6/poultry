@@ -18,7 +18,8 @@ export const generateStaticParams = () => routing.locales.map((locale) => ({ loc
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("App");
   return {
-    title: t("name"),
+    // Each page names itself (src/i18n/page-title.ts): tabs, history and the route announcer tell pages apart.
+    title: { template: `%s · ${t("name")}`, default: t("name") },
     description: t("description"),
     manifest: `/${await locale()}/manifest.webmanifest`,
     appleWebApp: { capable: true, title: t("name") },

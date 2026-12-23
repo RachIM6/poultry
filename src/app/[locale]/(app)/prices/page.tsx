@@ -4,6 +4,9 @@ import { Page } from "@/components/page";
 import { PricesScreen } from "@/components/prices";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Prices.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Farms.saveFailed", "Farms.saved", "Nav", "Prices", "Sync.login", "Sync.signedOut", "Ui", "errors.INVALID_QUANTITY"];

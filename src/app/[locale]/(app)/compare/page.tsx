@@ -3,6 +3,9 @@ import { CompareScreen } from "@/components/compare";
 import { Page } from "@/components/page";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Compare.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Batches.type", "Compare", "Nav", "Sync.login", "Sync.signedOut", "Types"];

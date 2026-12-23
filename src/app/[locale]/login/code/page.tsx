@@ -9,6 +9,9 @@ import { ClientMessages } from "@/i18n/client-messages";
 import { redirect } from "@/i18n/navigation";
 import type { MessagePath } from "@/i18n/pick";
 import { smsEnabled } from "@/modules/identity";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Login.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["LocaleSwitcher", "Login", "errors"];

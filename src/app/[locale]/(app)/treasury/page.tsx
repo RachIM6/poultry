@@ -23,6 +23,9 @@ import { TreasuryForm, TreasuryNotice, TreasuryNotices } from "./pay-form";
 import { TreasuryTabs } from "./treasury-tabs";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Treasury.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Nav", "Offline", "Sync.refused", "Treasury.associateSaved", "Treasury.paid", "Ui", "errors"];

@@ -6,6 +6,9 @@ import { Link } from "@/i18n/navigation";
 import { link } from "@/components/ui";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
+import { pageTitle } from "@/i18n/page-title";
+
+export const generateMetadata = pageTitle("Origin.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["App", "LocaleSwitcher", "Origin", "Sale.types", "Sync.login", "Sync.signedOut"];

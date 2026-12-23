@@ -6,7 +6,7 @@ import { routing } from "@/i18n/routing";
 
 // What this page's client components read (src/i18n/client-messages.tsx), in the app's language.
 const MESSAGES: MessagePath[] = [
-  "Inspection.contents", "LocaleSwitcher.ar", "LocaleSwitcher.fr", "Nav", "Sync.login", "Sync.signedOut",
+  "Inspection.contents", "LocaleSwitcher.ar", "LocaleSwitcher.fr", "Nav", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut",
   ...(["title", "batchOf", "language", "notFound", "incomplete", "print", "cover", "supervision", "daily", "treatments", "vaccinations", "birdsOut", "disposals", "labReports", "visas", "annexes"] as const).map((k) => `Register.${k}` as const),
 ];
 // What the document reads, in each of its languages: it is printed in French or Arabic whatever the app's language.

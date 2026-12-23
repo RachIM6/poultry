@@ -7,7 +7,7 @@ import type { MessagePath } from "@/i18n/pick";
 import { ClimateTabs } from "./climate-tabs";
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Climate", "Farms.none", "Farms.saveFailed", "Farms.saved", "Nav", "Pay.source", "Pay.validFrom", "Receivables.cancel", "Sync.login", "Sync.signedOut", "Types", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Climate", "Farms.none", "Farms.saveFailed", "Farms.saved", "Nav", "Pay.source", "Pay.validFrom", "Receivables.cancel", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Types", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): houses, batches and targets come from IndexedDB (SPEC-m4 CL2).
 // Wide screens: the entry form beside the readings history (ClimateScreen).

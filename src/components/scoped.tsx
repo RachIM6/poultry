@@ -3,13 +3,15 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useTranslations } from "next-intl";
 import { useEffect, type ReactNode } from "react";
+import { FirstPull } from "@/components/first-pull";
 import { Link } from "@/i18n/navigation";
 import { currentScope, scopeKey, type Scope } from "@/offline/db";
 import { startSync } from "@/offline/sync";
 
 /**
  * Static offline shells (SPEC-m4 §7): who is signed in on this phone, remembered by the last online visit, like /batches.
- * Renders nothing while reading the phone's storage, a login link when nobody is, and syncs while open.
+ * Renders nothing while reading the phone's storage, a login link when nobody is, and syncs while open. Before the
+ * scope's first pull, says the data is coming (FirstPull).
  */
 export function Scoped({ children }: { children: (scope: Scope) => ReactNode }) {
   const t = useTranslations("Sync");
@@ -22,7 +24,11 @@ export function Scoped({ children }: { children: (scope: Scope) => ReactNode }) 
       </p>
     );
   }
-  return <Syncing key={scopeKey(scope)} scope={scope}>{children(scope)}</Syncing>;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Syncing scope={scope}>{children(scope)}</Syncing>
+    </FirstPull>
+  );
 }
 
 function Syncing({ scope, children }: { scope: Scope; children: ReactNode }) {

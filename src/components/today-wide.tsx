@@ -180,7 +180,7 @@ export function CockpitTasks({ rows, recording, remaining, tasksHref }: { rows: 
         <ul>
           {urgent.map((x) => (
             <li key={x.kind === "missing" ? `m-${x.batch.id}` : x.vaccine.id}>
-              <Link href={{ pathname: "/batches", hash: x.batch.id }} className={urgentRow}>
+              <Link href={{ pathname: "/batches", query: x.kind === "missing" ? { day: x.batch.missing[0].day } : {}, hash: x.batch.id }} className={urgentRow}>
                 <span className={`${badge} ${x.kind === "missing" || x.vaccine.status === "late" ? "bg-brick-soft text-brick-fg" : "bg-chick-soft"}`}>
                   <Svg d={ICON[x.kind]} />
                 </span>

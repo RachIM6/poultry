@@ -12,6 +12,7 @@ import { originNumber, type BuyerDto, type SaleDto } from "@/modules/sales/share
 import { cachedReference, currentScope, localDb, scopeKey, type Scope } from "@/offline/db";
 import { startSync } from "@/offline/sync";
 import { primary } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC V5 on the static /origin shell: the origin document of one sale (/origin#<sale id>), built from the phone's own
 // records so it prints offline, in the page's language (law 49-99 art. 10). Print CSS only, no PDF library (T23).
@@ -33,7 +34,11 @@ export function OriginDocumentScreen() {
       </p>
     );
   }
-  return <OriginDocument key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <OriginDocument {...scope} />
+    </FirstPull>
+  );
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

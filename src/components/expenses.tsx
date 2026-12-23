@@ -25,6 +25,7 @@ import { Sheet } from "@/components/sheet";
 import { cardRow, tightHead } from "@/components/layout-tight";
 import { card, danger, field, ghost, link, primary, secondary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC-finance FX4 on the static /expenses shell, offline: a quick expense (electricity, water, vet, insurance, catching
 // crew, bank fees) paid from a cash box, a bank account or on credit, and the organisation's cash boxes and bank accounts
@@ -61,7 +62,11 @@ export function ExpensesScreen() {
       </p>
     );
   }
-  return <Expenses key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Expenses {...scope} />
+    </FirstPull>
+  );
 }
 
 function Expenses(scope: Scope) {

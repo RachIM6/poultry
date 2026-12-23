@@ -45,6 +45,8 @@ describe("the farm's minimum downtime (PL5, CQ3)", () => {
     expect(checkDowntimeRule({ minDays: 19 })).toEqual({ ok: false, error: "DOWNTIME_BELOW_OFFICIAL" });
     expect(checkDowntimeRule({ minDays: 20 }).ok).toBe(true);
     expect(checkDowntimeRule({ minDays: 28 }).ok).toBe(true);
+    expect(checkDowntimeRule({ minDays: 365 }).ok).toBe(true);
+    expect(checkDowntimeRule({ minDays: 366 })).toEqual({ ok: false, error: "DOWNTIME_TOO_LONG" });
     expect(downtimeOn([rule("old", "f", "2026-01-01", 14)], "f", "2026-07-01").minDays).toBe(20); // entered before the floor
   });
 });

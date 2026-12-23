@@ -24,6 +24,8 @@ const months = (form: FormData) => {
   const v = text(form, "lifeMonths");
   return v === null ? null : Number(v); // not a whole number: INVALID_INPUT
 };
+/** Over FixedAssetInput's 1 200 months, said as such (0: LIFE_REQUIRED, from the domain). */
+const tooLong = (form: FormData) => (months(form) ?? 0) > 1200;
 
 async function run(write: (ctx: Parameters<typeof createFixedAsset>[0]) => Promise<{ ok: boolean; error?: string }>, done: string): Promise<AssetState> {
   const ctx = await getWriteContext(await headers());
@@ -37,6 +39,7 @@ async function run(write: (ctx: Parameters<typeof createFixedAsset>[0]) => Promi
 export async function createAssetAction(form: FormData): Promise<AssetState> {
   const [amount, vat, residual, accumulated] = ["amount", "vat", "residual", "accumulated"].map((k) => centimes(form, k));
   if ([amount, vat, residual, accumulated].includes(null)) return { messageKey: "errors.INVALID_INPUT" };
+  if (tooLong(form)) return { messageKey: "errors.LIFE_RANGE" };
   const opening = form.get("opening") === "on";
   const place = text(form, "place"); // "farm:<id>" or "house:<id>"
   return run(
@@ -65,6 +68,7 @@ export async function createAssetAction(form: FormData): Promise<AssetState> {
 export async function updateAssetAction(_: AssetState, form: FormData): Promise<AssetState> {
   const residual = centimes(form, "residual");
   if (residual === null) return { messageKey: "errors.INVALID_INPUT" };
+  if (tooLong(form)) return { messageKey: "errors.LIFE_RANGE" };
   return run((ctx) => updateFixedAsset(ctx, { assetId: form.get("assetId"), lifeMonths: months(form), residualCentimes: residual }), "Assets.updated");
 }
 

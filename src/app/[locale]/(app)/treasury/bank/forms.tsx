@@ -41,7 +41,7 @@ export function ImportForm({ treasuryId, today, maxBytes }: { treasuryId: string
   const number = (name: string, label: string, value: number) => (
     <label className="flex flex-col gap-1">
       <span className="font-semibold">{label}</span>
-      <input type="number" name={name} min={name === "skipLines" ? 0 : 1} max={100} defaultValue={value} required dir="ltr" className={field} />
+      <input name={name} inputMode="numeric" pattern="\d+" dir="ltr" defaultValue={value} required className={field} />
     </label>
   );
   const preview = state.preview;

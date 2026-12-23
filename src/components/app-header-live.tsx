@@ -102,17 +102,20 @@ function SyncChip({ userId, organizationId }: Scope) {
   }, [userId, organizationId]);
   if (!counts) return <span className={chipBox} />;
   const [pending, refused] = counts;
-  const [text, tone] =
+  // Offline with writes waiting, the longer text widens the box towards the bar's empty start side: nothing else moves.
+  const [text, tone, box = chipBox] =
     refused > 0
       ? [t("syncRefused", { count: refused, n: String(refused) }), "bg-alert text-white"]
       : !online
-        ? [t("syncOffline"), "bg-shell text-ink-2"]
+        ? pending > 0
+          ? [t("syncOfflinePending", { n: String(pending) }), "bg-shell text-ink-2", "h-11 min-w-40"]
+          : [t("syncOffline"), "bg-shell text-ink-2"]
         : pending > 0
           ? [t("syncPending", { n: String(pending) }), "bg-brick-soft text-brick-fg"]
           : [t("syncDone"), "bg-olive-soft text-olive"];
   return (
     // aria-live, not a role="status" child: a status region would drop out of the link's accessible name.
-    <Link href="/sync" aria-live="polite" title={text} className={`grid place-items-center ${chipBox}`}>
+    <Link href="/sync" aria-live="polite" title={text} className={`grid place-items-center ${box}`}>
       <span className={`flex h-8 max-w-full items-center gap-1.5 rounded-full px-3 text-sm font-medium ${tone}`}>
         <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-current" />
         <span className="sr-only">{t("syncLabel")} : </span>

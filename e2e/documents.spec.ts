@@ -40,7 +40,7 @@ test("a document is added offline, shows as due soon, then gets its PDF", async 
   await expect(edit).toHaveText("Modifier");
   await edit.click();
   const sheet = page.getByRole("dialog", { name: "Modifier « Assurance multirisque élevage »" });
-  await expect(sheet.getByLabel("Intitulé")).toBeFocused(); // the first field takes the focus
+  await expect(sheet.getByRole("heading", { name: "Modifier « Assurance multirisque élevage »" })).toBeFocused(); // a phone: no keyboard at once
   await expect(sheet.getByLabel("Intitulé")).toHaveValue("Assurance multirisque élevage");
   await sheet.getByLabel("Note (facultatif)").fill("Police n° 2026-118");
   await sheet.getByRole("button", { name: "Enregistrer le document" }).click();

@@ -5,7 +5,8 @@ import { useId, useState, type FormEvent } from "react";
 import { v7 as uuidv7 } from "uuid";
 import type { Write } from "@/components/daily-entry";
 import { useInline } from "@/components/focus";
-import { card, danger, field, secondary } from "@/components/ui";
+import { SaveStatus } from "@/components/save-status";
+import { card, danger, field, primary, secondary } from "@/components/ui";
 import { sectionTitle } from "@/components/layout";
 import { formatCount, formatPercent } from "@/lib/format";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
@@ -17,18 +18,21 @@ import type { BatchDto } from "@/modules/flock/shared";
 const today = () => farmDayOf(new Date());
 const STEP: Record<EggCategory, number> = { normal: 30, cracked: 1, dirty: 1, doubleYolk: 1, floor: 1, broken: 1 }; // a tray of normal eggs at a time
 
-export function EggCollections({ batch, collections, write }: { batch: BatchDto; collections: EggCollectionDto[]; write: Write }) {
+// `main`: the screen's only form (no day's entry above it), so its save is the yellow primary (one per region).
+export function EggCollections({ batch, collections, write, main = false }: { batch: BatchDto; collections: EggCollectionDto[]; write: Write; main?: boolean }) {
   const t = useTranslations();
   const [day, setDay] = useState<string>(today());
   const [counts, setCounts] = useState<EggCounts>(EMPTY_COUNTS);
   const [sample, setSample] = useState({ count: "", grams: "" });
   const edit = useInline<string>(); // the collection being corrected; the form is always there: its first count takes the focus
   const [error, setError] = useState<string>();
+  const [result, setResult] = useState<string>(); // a save empties the counts: said under the button
   const ids = { day: useId(), first: useId(), sampleCount: useId(), sampleGrams: useId() };
   const ofDay = collections.filter((c) => c.day === day).sort((a, b) => a.id.localeCompare(b.id)); // UUIDv7: in order
   const editing = ofDay.find((c) => c.id === edit.open) ?? null;
   const total = eggsIn(counts);
-  const set = (k: EggCategory, n: number) => setCounts((c) => ({ ...c, [k]: Math.max(0, Number.isFinite(n) ? Math.floor(n) : 0) }));
+  // A character that isn't a number is refused, the count kept: it used to zero it.
+  const set = (k: EggCategory, n: number) => setCounts((c) => (Number.isFinite(n) ? { ...c, [k]: Math.max(0, Math.floor(n)) } : c));
 
   const reset = () => {
     setCounts(EMPTY_COUNTS);
@@ -37,6 +41,7 @@ export function EggCollections({ batch, collections, write }: { batch: BatchDto;
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setResult(undefined);
     const s = sample.count || sample.grams ? { count: Number(sample.count), grams: Number(sample.grams) } : null;
     const on = (editing?.day ?? day) as FarmDay;
     const checked = checkCollection({ ...batch, placedOn: batch.placedOn as FarmDay }, on, counts, s, today()); // as the server
@@ -46,7 +51,9 @@ export function EggCollections({ batch, collections, write }: { batch: BatchDto;
     const mutation = editing
       ? { type: M.correctCollection, payload: { id: dto.id, counts, sample: s } }
       : { type: M.recordCollection, payload: dto };
-    if (await write(mutation, [{ entity: "eggCollection", id: dto.id, data: dto }])) reset();
+    const ok = await write(mutation, [{ entity: "eggCollection", id: dto.id, data: dto }]);
+    if (ok) reset();
+    setResult(ok ? "Farms.saved" : "Farms.saveFailed"); // a failed save keeps the counts, and says so
   };
 
   const number = editing ? ofDay.findIndex((c) => c.id === editing.id) + 1 : ofDay.length + 1;
@@ -55,7 +62,8 @@ export function EggCollections({ batch, collections, write }: { batch: BatchDto;
       <h2 id="eggs-title" className={sectionTitle}>{t("Eggs.title")}</h2>
       <div className="flex flex-col gap-1">
         <label htmlFor={ids.day}>{t("Eggs.day")}</label>
-        <input id={ids.day} type="date" value={day} max={today()} onChange={(e) => (setDay(e.target.value), reset())} className={field} />
+        <input id={ids.day} type="date" value={day} max={today()} onChange={(e) => (setDay(e.target.value), editing && reset())} className={field} />
+        {/* Another day keeps a new collection's counts (picked after counting); a correction belongs to its own day. */}
       </div>
       {ofDay.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label={t("Eggs.ofDay")}>
@@ -114,9 +122,10 @@ export function EggCollections({ batch, collections, write }: { batch: BatchDto;
           </p>
           {error && <p role="alert" className={danger}>{t(error)}</p>}
           <div className="flex gap-3">
-            <button type="submit" className={secondary}>{editing ? t("Eggs.saveCorrection") : t("Eggs.save")}</button>
+            <button type="submit" className={main ? primary : secondary}>{editing ? t("Eggs.saveCorrection") : t("Eggs.save")}</button>
             {editing && <button type="button" className={secondary} onClick={reset}>{t("Closing.cancel")}</button>}
           </div>
+          <SaveStatus message={result} />
         </form>
       )}
     </section>

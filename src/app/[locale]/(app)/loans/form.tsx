@@ -77,11 +77,11 @@ export function LoanForm({ today, banks }: { today: string; banks: { id: string;
           </label>
           <label className={row}>
             {t("Loans.installments")}
-            <input type="number" name="installments" min={1} max={600} step={1} required dir="ltr" className={wide} />
+            <input name="installments" inputMode="numeric" pattern="\d+" dir="ltr" required className={wide} />
           </label>
           <label className={row}>
             {t("Loans.deferral")}
-            <input type="number" name="deferral" min={0} max={120} step={1} defaultValue={0} dir="ltr" className={wide} />
+            <input name="deferral" inputMode="numeric" pattern="\d+" dir="ltr" defaultValue={0} className={wide} />
           </label>
           {!opening && (
             <label className={row}>
@@ -169,7 +169,7 @@ export function SubsidyForm({ today, banks, assets }: { today: string; banks: { 
         </fieldset>
         <div className={row}>
           <label htmlFor={`${id}-inalienable`}>{t("Subsidies.inalienableYears")}</label>
-          <input id={`${id}-inalienable`} type="number" name="inalienableYears" min={1} max={99} step={1} dir="ltr" aria-describedby={`${id}-inalienable-hint`} className={wide} />
+          <input id={`${id}-inalienable`} name="inalienableYears" inputMode="numeric" pattern="\d+" dir="ltr" aria-describedby={`${id}-inalienable-hint`} className={wide} />
           <span id={`${id}-inalienable-hint`} className="text-sm text-ink-2">{t("Subsidies.inalienableHint")}</span>
         </div>
         {state.messageKey && <p role={state.ok ? "status" : "alert"} className={state.ok ? undefined : danger}>{t(state.messageKey)}</p>}

@@ -68,7 +68,7 @@ test("« Payer » and « Apport ou retrait » open their forms in a sheet", asyn
   const pay = owed.getByRole("button", { name: /^Payer : Honoraires du vétérinaire/ });
   await pay.click();
   const sheet = page.getByRole("dialog", { name: /^Payer : Honoraires du vétérinaire/ });
-  await expect(sheet.getByLabel("Date du paiement")).toBeFocused();
+  await expect(sheet.getByRole("heading", { name: /^Payer : Honoraires du vétérinaire/ })).toBeFocused(); // a phone: no keyboard at once
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(pay).toBeFocused();

@@ -32,8 +32,11 @@ test("the owner registers an asset, reads its schedule by year and disposes of i
   await form.getByLabel("Date d’acquisition").fill("2026-09-18");
   await form.getByLabel("Date de mise en service").fill("2026-09-18");
   await form.getByLabel("Coût d’acquisition (montant de la facture, TVA comprise)").fill("47 350");
-  await form.getByLabel("Durée d’utilisation, en mois").fill("84");
+  await form.getByLabel("Durée d’utilisation, en mois").fill("1300"); // over 100 years: said, not « Vérifiez les champs »
   await form.getByLabel("Paiement").selectOption("cash");
+  await form.getByRole("button", { name: "Enregistrer l’immobilisation" }).click();
+  await expect(form.getByRole("alert")).toHaveText("La durée d’utilisation va de 1 à 1 200 mois.");
+  await form.getByLabel("Durée d’utilisation, en mois").fill("84");
   await form.getByLabel("Facture (facultatif)").setInputFiles({ name: "facture.png", mimeType: "image/png", buffer: PNG });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // the form fits the phone
   await form.getByRole("button", { name: "Enregistrer l’immobilisation" }).click();

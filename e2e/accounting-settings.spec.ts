@@ -136,7 +136,7 @@ test("the owner replaces an account in a sheet and goes back to the default", as
   await open.click();
   const sheet = page.getByRole("dialog", { name: "Remplacer : Eau" });
   const account = sheet.getByLabel("Nouveau compte");
-  await expect(account).toBeFocused();
+  await expect(sheet.getByRole("heading", { name: "Remplacer : Eau" })).toBeFocused(); // a phone: no keyboard at once
   await page.keyboard.press("Escape"); // closes, the focus back on the row's button
   await expect(sheet).toBeHidden();
   await expect(open).toBeFocused();

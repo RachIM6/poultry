@@ -125,7 +125,7 @@ export function AssetForm(props: { today: string; openingDay: string; groups: { 
             <>
               <label className={row}>
                 {t("Assets.life")}
-                <input type="number" name="lifeMonths" min={1} max={1200} step={1} required dir="ltr" className={wide} />
+                <input name="lifeMonths" inputMode="numeric" pattern="\d+" dir="ltr" required className={wide} />
               </label>
               <label className={row}>
                 {t("Assets.residual")}

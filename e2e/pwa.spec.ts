@@ -39,7 +39,38 @@ test("each locale links its own manifest, starting on that locale", async ({ pag
   expect(manifest).toMatchObject({ name: "DigiAtlas-VOLAILLE", short_name: "DigiAtlas", start_url: "/fr/dashboard", lang: "fr", dir: "ltr", display: "standalone" });
   // Chrome's install criteria: icons of 192 px and 512 px.
   expect(manifest.icons.map((i: { sizes: string }) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
-  for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBe(true);
+  expect(manifest.icons.map((i: { purpose?: string }) => i.purpose)).toEqual(expect.arrayContaining(["maskable", "monochrome"]));
+  // The long-press shortcuts open precached shells, in the manifest's language.
+  expect(manifest.shortcuts.map((s: { name: string; url: string }) => [s.name, s.url])).toEqual([
+    ["Bandes", "/fr/batches"],
+    ["Stock", "/fr/stock"],
+    ["Synchronisation", "/fr/sync"],
+  ]);
+  expect(manifest.screenshots.map((s: { form_factor: string }) => s.form_factor)).toEqual(["narrow", "wide"]);
+  const images = [...manifest.icons, ...manifest.shortcuts.flatMap((s: { icons: unknown[] }) => s.icons), ...manifest.screenshots];
+  for (const image of images) expect((await request.get(image.src)).ok()).toBe(true);
+  const ar = await (await request.get("/ar/manifest.webmanifest")).json();
+  expect(ar.shortcuts.map((s: { name: string; url: string }) => [s.name, s.url])).toEqual([
+    ["الدفعات", "/ar/batches"],
+    ["المخزون", "/ar/stock"],
+    ["المزامنة", "/ar/sync"],
+  ]);
+});
+
+// Browsers ask /favicon.ico on their own; the icons are cached a day instead of asked again on every load.
+test("the favicon answers, and the icons are cached", async ({ page, request }) => {
+  await page.goto("/fr/login");
+  const icons = await page.locator('link[rel="icon"]').evaluateAll((links) => links.map((l) => [l.getAttribute("href"), l.getAttribute("type")]));
+  expect(icons).toEqual([[expect.stringMatching(/^\/favicon\.ico\b/), "image/x-icon"], ["/icon.svg", "image/svg+xml"]]);
+  expect((await request.get("/icon.svg")).ok()).toBe(true);
+  const favicon = await request.get("/favicon.ico");
+  expect(favicon.status()).toBe(200);
+  expect(favicon.headers()["content-type"]).toBe("image/x-icon");
+  for (const path of ["/favicon.ico", "/icons/icon-192.png", "/screenshots/narrow.png"]) {
+    expect((await request.head(path)).headers()["cache-control"]).toBe("public, max-age=86400, stale-while-revalidate=604800");
+  }
+  // The worker script is never held: a new deploy must reach the phones.
+  expect((await request.head("/serwist/sw.js")).headers()["cache-control"]).not.toContain("max-age=86400");
 });
 
 // The installed app starts on /dashboard; offline (SPEC X1) the worker answers it with /today, which has a way in when

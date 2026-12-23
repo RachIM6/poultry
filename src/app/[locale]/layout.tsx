@@ -22,7 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
     description: t("description"),
     manifest: `/${await locale()}/manifest.webmanifest`,
     appleWebApp: { capable: true, title: t("name") },
-    icons: { apple: "/icons/apple-touch-icon.png" },
+    // Set here, icons replace the app/icon.svg file convention: list it too. Next adds app/favicon.ico first.
+    icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/icons/apple-touch-icon.png" },
   };
 }
 

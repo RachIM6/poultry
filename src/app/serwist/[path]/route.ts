@@ -13,6 +13,8 @@ const serwist = createSerwistRoute({
   useNativeEsbuild: true,
   // Serwist's defaults, plus the font files next/font preloads (the ".p." ones), so the first offline launch has fonts.
   globPatterns: [".next/static/**/*.{js,css,html,ico,apng,png,avif,jpg,jpeg,jfif,pjpeg,pjp,gif,svg,webp,json,webmanifest}", ".next/static/media/*.p.*.woff2", "public/**/*"],
+  // Serwist's default, plus the manifest's screenshots: only the install dialog shows them, not worth ~100 KB per phone.
+  globIgnores: ["**/node_modules/**/*", "public/screenshots/**"],
   // Not Next's legacy-browser polyfills (~39 KB gzip): pages load them with nomodule, so a browser that runs this module
   // worker never asks for them. Their file name is a content hash; the build manifest lists them.
   manifestTransforms: [

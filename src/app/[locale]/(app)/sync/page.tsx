@@ -8,7 +8,7 @@ import type { MessagePath } from "@/i18n/pick";
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = [
   "Bank.amount", "Batches.house", "Close.quantity", "Compare", "Count.eggs", "Day", "EggSale",
-  "Expenses.categories.water", "LocaleSwitcher", "Nav", "Origin", "Sale.birds", "Sale.buyer", "Sale.price", "Sale.pricing",
+  "Expenses.categories.water", "Install.title", "LocaleSwitcher", "Nav", "Origin", "Sale.birds", "Sale.buyer", "Sale.price", "Sale.pricing",
   "Stock.item", "Stock.supplier", "Sync", "VetVisit", "Weighing", "errors",
 ];
 

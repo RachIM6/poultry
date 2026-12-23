@@ -26,7 +26,9 @@ export default function Install() {
         <h1 className="text-[28px] font-semibold leading-tight lg:text-[38px]">{t("Install.title")}</h1>
         <p className="max-w-3xl text-lg">{t("Install.about")}</p>
         <InstallGuide />
-        <Link href="/login" className={`${link} self-start`}>{t("Login.backToSignIn")}</Link>
+        {/* Reached from the sign-in or, signed in, from « Plus »: home redirects to the dashboard with a session cookie, to
+            the sign-in without (next.config.ts), so the page stays static. */}
+        <Link href="/" className={`${link} self-start`}>{t("Install.back")}</Link>
       </main>
     </ClientMessages>
   );

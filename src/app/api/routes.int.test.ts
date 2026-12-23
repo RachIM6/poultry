@@ -8,6 +8,7 @@ import type { TenantContext } from "@/lib/tenant";
 import { MAX_ORG_STORAGE_BYTES } from "@/modules/documents";
 import { requestCode as sendCode, verifyCode as checkCode } from "@/modules/identity";
 import { tenant } from "@/test/tenant";
+import * as changePassword from "./auth/change-password/route";
 import * as logout from "./auth/logout/route";
 import * as requestCode from "./auth/request-code/route";
 import * as resetPassword from "./auth/reset-password/route";
@@ -47,6 +48,7 @@ type Row = {
 };
 
 const ROUTES: Record<string, Row> = {
+  "auth/change-password": { route: changePassword, session: true, body: MAX_JSON_BYTES },
   "auth/logout": { route: logout }, // no session is fine: already logged out. Its capped body: the push test below
   "auth/request-code": { route: requestCode, body: MAX_JSON_BYTES }, // SMS on here; off, a 404 (test below)
   "auth/reset-password": { route: resetPassword, body: MAX_JSON_BYTES },

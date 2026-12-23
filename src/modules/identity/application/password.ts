@@ -274,16 +274,17 @@ type ChangePasswordError = "UNAUTHENTICATED" | "TOO_MANY_REQUESTS" | "INVALID_CU
 /**
  * A signed-in user sets a new password, giving the current one. A wrong current password, or none set, is always
  * INVALID_CURRENT_PASSWORD. Every try counts per user and per IP (changePassword policy); a success resets the user's
- * count only. Sign-in is untouched, so the account never locks. On success every other session of the user ends and
- * this one stays, the reset codes die, and `forgetDevices` stops the pushes to every device (a lost or shared phone);
- * the page then re-registers this one.
+ * count only. Sign-in is untouched, so the account never locks. On success every session of the user ends, this one
+ * too: a leaked session cookie (the usual reason to change a password) stops working. This device gets a new session as
+ * sign-in opens one; the returned headers carry its Set-Cookie. The reset codes die, and `forgetDevices` stops the
+ * pushes to every device (a lost or shared phone); the page then re-registers this one.
  * The new password follows sign-up's rules; it is checked first, so a weak one spends no try.
  */
 export async function changePassword(
   headers: Headers,
   input: { current: unknown; next: unknown; confirm: unknown },
   forgetDevices: ForgetDevices,
-): Promise<Result<void, ChangePasswordError>> {
+): Promise<Result<Headers, ChangePasswordError>> {
   const session = await getSession(headers);
   if (!session) return fail("UNAUTHENTICATED");
   const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -320,6 +321,7 @@ export async function changePassword(
   const ended = await db.$transaction(async (tx) => {
     await tx.account.update({ where: { id: credential.id }, data: { password: hash } });
     const { count } = await tx.session.deleteMany({ where: { userId: session.userId, id: { not: session.sessionId } } });
+    await tx.session.deleteMany({ where: { id: session.sessionId } }); // its token too: a new session replaces it below
     await forgetDevices(tx, session.userId);
     await tx.passwordReset.deleteMany({ where: { userId: session.userId } }); // a code issued before can't undo the change
     const memberships = await tx.membership.findMany({ where: { userId: session.userId }, select: { organizationId: true } });
@@ -330,8 +332,10 @@ export async function changePassword(
     return count;
   });
   await reset("changePassword", { user: session.userId }); // not the IP: one IP can't clear its cap across users
-  await event("password_changed", `other_sessions_ended:${ended}`);
-  return ok(undefined);
+  await event("password_changed", `other_sessions_ended:${ended};session_rotated`);
+  const fresh = await openSession(user.email, password.value); // as sign-in: same cookie, same expiry
+  if (!fresh) throw new Error("Sign-in right after a password change failed.");
+  return ok(fresh.headers);
 }
 
 /** The operator's reset (`pnpm user:reset <phone|email>`): a code for anyone, owners included. Audited. */

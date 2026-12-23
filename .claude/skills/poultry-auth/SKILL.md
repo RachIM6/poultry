@@ -89,7 +89,7 @@ scripts/reset-password.ts   pnpm user:reset
 - Logout:
   - deletes the server row and clears the cookie;
   - **refuses while there are unsynced changes**, unless the user explicitly confirms losing them (`sync.pendingCount > 0`).
-- Required features: "log out all my devices" (user), "remove member → revoke sessions" (owner), and a used reset code revokes every session of that user. A password change (« Informations personnelles », the current password first) ends every other session and keeps this one.
+- Required features: "log out all my devices" (user), "remove member → revoke sessions" (owner), and a used reset code revokes every session of that user. A password change (« Informations personnelles », the current password first) ends every session, this one too, and opens a new session on this device (a new token, as sign-in does): a leaked cookie dies with the old password.
 
 ## 4. CSRF
 
@@ -126,7 +126,7 @@ Write an `AuthEvent` for:
 - sign-in ok (`login`, reason `password` / `sign_up` / `reset`) and failed (`sign_in_failed`, with the reason, server-side only);
 - `sign_up` (reason `owner`, `invite` or `account_exists`);
 - `reset_issued` (reason `owner` or `operator`), `reset_used`, `reset_failed`;
-- `password_changed` (signed in, with the current password; reason `other_sessions_ended:<n>`), `password_change_failed`;
+- `password_changed` (signed in, with the current password; reason `other_sessions_ended:<n>;session_rotated`), `password_change_failed`;
 - `invite_issued`, `invite_accepted`, `invite_failed`;
 - logout;
 - rate-limit block, captcha failure;

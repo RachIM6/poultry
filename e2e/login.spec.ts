@@ -197,12 +197,21 @@ test("« Informations personnelles »: a signed-in user changes their password, 
   await expect(section.getByRole("alert")).toHaveText("Mot de passe actuel incorrect.");
   expect(resubscribed).toEqual([]); // a refusal forgets no device
   await query(`INSERT INTO "PushSubscription" ("userId", endpoint, p256dh, auth) SELECT id, $2, 'k', 'a' FROM "User" WHERE "phoneNumber" = $1`, [e164, `https://fcm.googleapis.com/fcm/send/e2e-other-${phone}`]); // the other phone's
+  const sid = async () => (await page.context().cookies()).find((c) => c.name === "__Secure-sid")!;
+  const leaked = await sid(); // this phone's cookie before the change, as a thief would have copied it
   await fill(PASSWORD);
   await submit.click();
   await expect(section.getByRole("status")).toHaveText("Mot de passe changé. Vos autres appareils sont déconnectés et ne recevront plus de notifications.");
   expect(resubscribed).toHaveLength(1);
   const pushes = () => query<{ endpoint: string }>(`SELECT p.endpoint FROM "PushSubscription" p JOIN "User" u ON u.id = p."userId" WHERE u."phoneNumber" = $1`, [e164]);
-  expect(await pushes()).toEqual([{ endpoint: ENDPOINT }]); // this phone's pushes, back after the change forgot them
+  expect(await pushes()).toEqual([{ endpoint: ENDPOINT }]); // this phone's pushes, back after the change forgot them (with its new cookie)
+  expect((await sid()).value).not.toBe(leaked.value); // a new session here
+  const thief = await browser.newContext();
+  await thief.addCookies([leaked]);
+  const stolen = await thief.newPage();
+  await stolen.goto("/fr/dashboard");
+  await expect(stolen).toHaveURL(/\/fr\/login$/); // the copied cookie died with the old password
+  await thief.close();
 
   await other.goto("/fr/dashboard");
   await expect(other).toHaveURL(/\/fr\/login$/); // the other phone's session ended

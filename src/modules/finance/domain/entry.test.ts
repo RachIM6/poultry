@@ -31,6 +31,16 @@ describe("an entry (SPEC-finance FN4)", () => {
     expect(checkEntry([line("3421", 13_185_600n, 0n), line("712121", 0n, 13_185_600n)], withPca)).toEqual({ ok: true, value: undefined });
   });
 
+  // T128: 6134 has had sub-accounts since; an entry posted on it before can still be reversed, nothing new posts on it.
+  it("lets a reversal use the accounts of the entry it reverses, even subdivided since, and nothing else", () => {
+    const later = chartOf([acc("6", null), acc("61", "6"), acc("6134", "61"), acc("61348", "6134"), acc("5", null), acc("5161", "5")], "cgnc", []);
+    const reversal = [line("6134", 0n, 80_000n), line("5161", 80_000n, 0n)];
+    expect(checkEntry(reversal, later, new Set(["6134", "5161"]))).toEqual({ ok: true, value: undefined });
+    expect(checkEntry(reversal, later)).toEqual({ ok: false, error: "UNKNOWN_ACCOUNT" }); // a new entry on 6134
+    expect(checkEntry(reversal, later, new Set(["6136", "5161"]))).toEqual({ ok: false, error: "UNKNOWN_ACCOUNT" }); // not the reversed entry's account
+    expect(checkEntry([line("6", 0n, 80_000n), line("5161", 80_000n, 0n)], later, new Set(["6134", "5161"]))).toEqual({ ok: false, error: "UNKNOWN_ACCOUNT" });
+  });
+
   it("reverses with the sides swapped, same accounts and amounts", () => {
     expect(reversalOf([line("6121", 450_000n, 0n), line("4411", 0n, 450_000n)])).toEqual([line("6121", 0n, 450_000n), line("4411", 450_000n, 0n)]);
   });

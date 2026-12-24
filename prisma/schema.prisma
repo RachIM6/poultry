@@ -526,7 +526,7 @@ model StockItem {
   organizationId    String    @db.Uuid
   farmId            String    @db.Uuid
   productId         String? // reference-data catalogue, when the item is one of its products
-  kind              String // feed | vaccine | medicine | litter | gas | other
+  kind              String // feed | vaccine | medicine | litter | gas | other | packaging_lost | packaging_returnable
   name              String
   unit              String // kg (stored in grams) | dose | ml | unit
   lot               String?
@@ -1242,7 +1242,7 @@ model Expense {
   id             String    @id @db.Uuid
   organizationId String    @db.Uuid
   day            DateTime  @db.Date // farm day
-  category       String // electricity | water | vet_fees | insurance | catching | bank_fees
+  category       String // electricity | water | vet_fees | insurance | insurance_multirisk | insurance_operating | insurance_transport | catching | bank_fees
   amountCentimes BigInt
   vatCentimes    BigInt   @default(0) // SPEC-finance FN9: the bill's VAT, part of amountCentimes
   paidFrom       String // cash | bank | credit

@@ -19,6 +19,7 @@ import {
   balancesBetween,
   defaultTreasuryAccounts,
   entriesBetween,
+  entryAccounts,
   entryExists,
   lastSourceVersion,
   ledgerAccounts,
@@ -83,7 +84,9 @@ export async function postEntry(tx: Tx, ctx: TenantContext, row: EntryRow, books
   // antérieurs" accounts. A ledger's only: a cash_book entity has no year close.
   const yearEnd = row.ownDay && entity.accountingProfile.books === "ledger" ? ownYearEndBefore(row.ownDay, row.day, entity.fiscalYearStartMonth) : null;
   const e = yearEnd && (await yearClose(tx, ctx, entity.id, yearEnd)) ? { ...tagged, lines: priorYearLines(tagged.lines, chart) } : tagged;
-  const checked = checkEntry(e.lines, chart);
+  let checked = checkEntry(e.lines, chart);
+  // FN4: a reversal may use the accounts of the entry it reverses (of this entity), leaves when it was posted
+  if (!checked.ok && checked.error === "UNKNOWN_ACCOUNT" && e.reversesId) checked = checkEntry(e.lines, chart, await entryAccounts(tx, ctx, e.reversesId, e.legalEntityId));
   if (!checked.ok) return checked;
   if (await entryExists(tx, e.id)) return fail("ALREADY_EXISTS");
   await saveEntry(tx, ctx, e);

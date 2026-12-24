@@ -7,9 +7,9 @@ import type { ItemKind, Unit } from "@/modules/inventory/shared";
 // fiscal year's last day (S5), and a provision where the owner typed a lower current value (FQ20).
 
 /**
- * §5 "Bought stock by kind", with the PCA: the stock account follows the purchase's family (FN6, `CHARGE_BY_ITEM` in
- * posting.ts) and the variation is the matching 6124 leaf, never 6124 itself (FN4). With the PCA off, 612412 lands on
- * 61241 (FN2). Inventory has no packaging kind, so no 3123 leaf is used (FQ26).
+ * §5 "Bought stock by kind": the stock account follows the purchase's family (FN6, `CHARGE_BY_ITEM` in posting.ts) and
+ * the variation is the matching 6124 leaf, never 6124 itself (FN4). With the PCA off, 612412 lands on 61241 (FN2), and
+ * vaccines and medicines, bought on 6121, stay on 3121 (FQ29). Packaging by its use, on 31231 or 31232 (FQ26).
  */
 export const STOCK_ACCOUNTS: Record<ItemKind, { stock: string; variation: string }> = {
   feed: { stock: "3121", variation: "612412" }, // Matières premières / … Agricoles – Animaux
@@ -18,12 +18,9 @@ export const STOCK_ACCOUNTS: Record<ItemKind, { stock: string; variation: string
   litter: { stock: "31221", variation: "61242" }, // Matières consommables
   other: { stock: "31221", variation: "61242" },
   gas: { stock: "31223", variation: "61242" }, // Combustibles
+  packaging_lost: { stock: "31231", variation: "61243" }, // Emballages perdus / Variation des stocks d’emballage
+  packaging_returnable: { stock: "31232", variation: "61243" }, // Emballages récupérables non identifiables
 };
-/**
- * The accounts of a kind in the entity's chart. Without the PCA a vaccine or a medicine is bought on 6122 (612123's
- * fallback, FN2), so its stock follows that family: 31221 / 61242, as litter.
- */
-export const stockAccountsOf = (kind: ItemKind, pca: boolean) => (!pca && (kind === "vaccine" || kind === "medicine") ? STOCK_ACCOUNTS.litter : STOCK_ACCOUNTS[kind]);
 
 export const PROVISION_CHARGE = "61961"; // D.E.P. pour dépréciation des stocks (6196 is subdivided, FN4; CGNC scan p. 297, PCA p. 103)
 export const STOCK_PROVISION = "3912"; // Provisions pour dépréciation des matières et fournitures
@@ -78,15 +75,15 @@ export function eggsAtClose(stock: readonly { farmId: string; eggs: number }[], 
 }
 
 /**
- * FC5: D each stock account / C each 6124 leaf, at cost; `pca`: the entity's chart has the overlay. The eggs: D 3152 /
- * C 71321 (T113; 3151 with the PCA off, FQ25). Null when nothing is valued.
+ * FC5: D each stock account / C each 6124 leaf, at cost, in PCA accounts (the close run maps them to the entity's
+ * chart, FN2). The eggs: D 3152 / C 71321 (T113; 3151 with the PCA off, FQ25). Null when nothing is valued.
  */
-export function yearEndStock(lines: readonly StockAtClose[], pca: boolean, eggs: readonly EggsAtClose[] = []): Posting | null {
+export function yearEndStock(lines: readonly StockAtClose[], eggs: readonly EggsAtClose[] = []): Posting | null {
   const debits = new Map<string, bigint>();
   const credits = new Map<string, bigint>();
   for (const l of lines) {
     if (!l.cost) continue;
-    const { stock, variation } = stockAccountsOf(l.kind, pca);
+    const { stock, variation } = STOCK_ACCOUNTS[l.kind];
     sum(debits, stock, l.cost);
     sum(credits, variation, l.cost);
   }

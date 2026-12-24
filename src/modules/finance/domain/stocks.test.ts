@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openingReversalOf } from "@/modules/finance/domain/close";
 import { batchInProgressValue, batchesAtClose, eggsAtClose, stockAtCloseValue, stocksAtClose, suggestedValue, yearEndBatches, yearEndProvision, yearEndStock } from "@/modules/finance/domain/stocks";
 
-const item = (id: string, kind: "feed" | "vaccine" | "litter" | "gas" | "other", onHand: number) => ({ id, farmId: "f1", kind, name: id, unit: "kg" as const, lot: null, onHand });
+const item = (id: string, kind: "feed" | "vaccine" | "litter" | "gas" | "other" | "packaging_lost" | "packaging_returnable", onHand: number) => ({ id, farmId: "f1", kind, name: id, unit: "kg" as const, lot: null, onHand });
 
 describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
   it("§7 stockAtCloseValue: 98 400 vs 97 300 → 97 300, provision 1 100,00; at cost without a lower current value", () => {
@@ -31,7 +31,7 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
       new Map(),
       new Map([["feed", 9_730_000n]]),
     );
-    expect(yearEndStock(lines, true)).toEqual({
+    expect(yearEndStock(lines)).toEqual({
       journal: "OD",
       label: "Stocks de fin d’exercice",
       lines: [
@@ -45,11 +45,25 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
     const provision = yearEndProvision(lines);
     expect(provision?.lines).toEqual([{ account: "61961", debit: 110_000n, credit: 0n }, { account: "3912", debit: 0n, credit: 110_000n }]);
     expect(openingReversalOf(provision!.lines)).toEqual([{ account: "7196", debit: 0n, credit: 110_000n }, { account: "3912", debit: 110_000n, credit: 0n }]);
-    expect(openingReversalOf(yearEndStock(lines, true)!.lines.slice(0, 1))).toEqual([{ account: "3121", debit: 0n, credit: 9_890_000n }]);
-    // Without the PCA the vaccine was bought on 6122: stocked with the consumables (inChart then maps 612412 → 61241).
-    expect(yearEndStock(lines, false)?.lines.map((l) => [l.account, l.debit + l.credit])).toEqual([["3121", 9_840_000n], ["31221", 71_000n], ["31223", 30_000n], ["612412", 9_840_000n], ["61242", 101_000n]]);
-    expect(yearEndStock([], true)).toBeNull();
+    expect(openingReversalOf(yearEndStock(lines)!.lines.slice(0, 1))).toEqual([{ account: "3121", debit: 0n, credit: 9_890_000n }]);
+    // PCA accounts in either chart: the close run maps them (FQ29: with the PCA off the vaccine stays on 3121, accounts.test.ts)
+    expect(yearEndStock([])).toBeNull();
     expect(yearEndProvision(stocksAtClose([item("feed", "feed", 1)], new Map([["feed", 5n]]), new Map(), new Map()))).toBeNull();
+  });
+  // FQ26 (the accountant's opinion of 2026-12-16): packaging in stock by its use, against 61243, reversed at the opening.
+  it("posts packaging left at the close on 31231 (lost) or 31232 (recoverable non identifiable) / C 61243", () => {
+    const lines = stocksAtClose([item("trays", "packaging_lost", 1000), item("crates", "packaging_returnable", 100)], new Map([["trays", 60_000n], ["crates", 250_000n]]), new Map([["trays", 400]]), new Map());
+    const posting = yearEndStock(lines);
+    expect(posting?.lines).toEqual([
+      { account: "31231", debit: 24_000n, credit: 0n }, // 400 trays counted × 60,00 ÷ 1 000
+      { account: "31232", debit: 250_000n, credit: 0n },
+      { account: "61243", debit: 0n, credit: 274_000n },
+    ]);
+    expect(openingReversalOf(posting!.lines)).toEqual([
+      { account: "31231", debit: 0n, credit: 24_000n },
+      { account: "31232", debit: 0n, credit: 250_000n },
+      { account: "61243", debit: 274_000n, credit: 0n },
+    ]);
   });
 });
 
@@ -113,12 +127,12 @@ describe("eggs at the close (SPEC-finance FC5, FQ18, T113)", () => {
   it("values the counted eggs, else the book ones, × the owner's value per egg; requires a value, not for eggs counted 0", () => {
     const eggs = eggsAtClose(stock, new Map([["f1", 11_800], ["f3", 0]]), new Map([["f1", 95n]]));
     expect(eggs.map((e) => [e.farmId, e.quantity, e.value, e.missing])).toEqual([["f1", 11_800, 1_121_000n, false], ["f2", 3_000, 0n, true], ["f3", 0, 0n, false]]);
-    expect(yearEndStock([], true, eggs)?.lines).toEqual([{ account: "3152", debit: 1_121_000n, credit: 0n }, { account: "71321", debit: 0n, credit: 1_121_000n }]);
-    expect(openingReversalOf(yearEndStock([], true, eggs)!.lines)).toEqual([{ account: "3152", debit: 0n, credit: 1_121_000n }, { account: "71321", debit: 1_121_000n, credit: 0n }]);
+    expect(yearEndStock([], eggs)?.lines).toEqual([{ account: "3152", debit: 1_121_000n, credit: 0n }, { account: "71321", debit: 0n, credit: 1_121_000n }]);
+    expect(openingReversalOf(yearEndStock([], eggs)!.lines)).toEqual([{ account: "3152", debit: 0n, credit: 1_121_000n }, { account: "71321", debit: 1_121_000n, credit: 0n }]);
   });
   it("posts the eggs with the PCA off too, and needs their value then (FQ25: 3152 lands on 3151, accounts.test.ts)", () => {
     const eggs = eggsAtClose(stock, new Map(), new Map([["f1", 95n]]));
     expect(eggs.map((e) => [e.posted, e.value, e.missing])).toEqual([[true, 1_140_000n, false], [true, 0n, true], [true, 0n, true]]);
-    expect(yearEndStock([], false, eggs)?.lines).toEqual([{ account: "3152", debit: 1_140_000n, credit: 0n }, { account: "71321", debit: 0n, credit: 1_140_000n }]);
+    expect(yearEndStock([], eggs)?.lines).toEqual([{ account: "3152", debit: 1_140_000n, credit: 0n }, { account: "71321", debit: 0n, credit: 1_140_000n }]);
   });
 });

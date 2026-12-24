@@ -1,9 +1,7 @@
 import { fail, ok, type Result } from "@/lib/kernel/result";
+import type { ItemKind } from "@/modules/inventory/domain/kinds";
 
 // SPEC S1–S3. Pure: the phone shows stock and balances with these, the server enforces them with the same code.
-
-export const ITEM_KINDS = ["feed", "vaccine", "medicine", "litter", "gas", "other"] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** The unit a person enters and reads. Quantities are stored as integers of the base unit: grams for kg (SPEC §5). */
 export const UNITS = ["kg", "dose", "ml", "unit"] as const;

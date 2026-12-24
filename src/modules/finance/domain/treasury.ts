@@ -6,12 +6,19 @@ import type { Posting } from "@/modules/finance/domain/posting";
 export const TREASURY_KINDS = ["bank", "cash"] as const; // sub-accounts of 5141 and 5161, as a tag on the lines (FN3)
 export type TreasuryKind = (typeof TREASURY_KINDS)[number];
 
-/** FN6 quick expenses, with the PCA account each one is charged to (the entity's chart maps it, FN2). */
+/**
+ * FN6 quick expenses, with the PCA account each one is charged to (the entity's chart maps it, FN2). FQ24 (the
+ * accountant's opinion of 2026-12-16): the vet's fee on 613651 (61365 Honoraires with the PCA off); insurance on the 6134
+ * sub-account of its kind of contract, and on 61348 when the kind isn't given (6134 has sub-accounts, FN4).
+ */
 export const EXPENSE_ACCOUNTS = {
   electricity: "612512", // Consommation d'électricité
   water: "612511", // Consommation d'eau
-  vet_fees: "6136", // Rémunérations d'intermédiaires et honoraires
-  insurance: "6134", // Primes d'assurances
+  vet_fees: "613651", // Honoraires des vétérinaires
+  insurance: "61348", // Autres assurances: another kind of contract, or one not given
+  insurance_multirisk: "61341", // Assurances multirisques (vol, incendie, responsabilité civile...)
+  insurance_operating: "61343", // Assurances – risques d'exploitation
+  insurance_transport: "61345", // Assurances – matériel de transport
   catching: "612612", // Travaux et façons, productions animales: catching crew or transport of the birds
   bank_fees: "61473", // Frais et commissions sur services bancaires (FC9, T119; 6147 is subdivided, FN4: CGNC scan p. 293)
 } as const;

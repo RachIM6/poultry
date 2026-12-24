@@ -70,7 +70,7 @@ describe("a batch's cost at the close: exceptional mortality, recoverable VAT, b
         m("flock.recordWeighing", { id: uuidv7(), batchId: ids.broiler, day: "2025-12-28", sample: { totalGrams: 105_000, count: 50 } }),
         expense("2025-12-31", "electricity", "132000", "22000", { serviceMonth: "2025-12" }),
       ),
-    ).toEqual(Array(15).fill("applied"));
+    ).toEqual(Array(16).fill("applied"));
     expect(await saveYearEndCount(owner, { year: 2025, counts: { [ids.broiler]: "6 600" } })).toEqual({ ok: true, value: 1 });
   }, 60_000);
 

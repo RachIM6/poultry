@@ -24,7 +24,7 @@ export type { IncomeStatement } from "./domain/statements";
 export { officialStatements, type OfficialStatements } from "./application/statements";
 export { chartView } from "./application/chart";
 export { postingOverrides, setPostingOverride, type PostingOverrides } from "./application/overrides";
-export { exportBooks, exportFec } from "./application/export";
+export { exportBooks, exportFec, exportYearFec } from "./application/export";
 export { batchOf } from "./domain/export";
 export { thresholdTracker, type ThresholdTracker } from "./application/threshold";
 export { saveYearEndCount, yearEndCount, type CountSheet } from "./application/count";

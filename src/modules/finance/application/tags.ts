@@ -19,8 +19,10 @@ const expenseOf = (source: string) => (source.startsWith("expense:") ? source.sp
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function entryTags(ctx: TenantContext, month: string): Promise<EntryTags> {
-  const { from, to } = monthPeriod(month);
+export const entryTags = (ctx: TenantContext, month: string): Promise<EntryTags> => entryTagsBetween(ctx, monthPeriod(month));
+
+/** The same tags over any period, from its first day to its last (FQ10: the fiscal year's FEC). */
+export async function entryTagsBetween(ctx: TenantContext, { from, to }: { from: string; to: string }): Promise<EntryTags> {
   const entries = await db.journalEntry.findMany({
     where: { organizationId: ctx.organizationId, day: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) }, sourceId: { not: null } },
     select: { id: true, sourceModule: true, sourceId: true },

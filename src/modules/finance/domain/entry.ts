@@ -13,13 +13,14 @@ export type EntryError = "TOO_FEW_LINES" | "ONE_SIDE_PER_LINE" | "UNKNOWN_ACCOUN
 /**
  * SPEC-finance FN4: at least two lines, each with one side only, on posting accounts of the entity's chart (an
  * account with sub-accounts, like the class "6", isn't one), and Σdebit = Σcredit. The database re-checks the
- * balance at commit.
+ * balance at commit. `reversed`: for a reversal, the accounts of the entry it reverses, allowed even if they have had
+ * sub-accounts since (6134 and 6136 since T128): a reversal mirrors what was posted.
  */
-export function checkEntry(lines: readonly Line[], chart: ChartOfAccounts): Result<void, EntryError> {
+export function checkEntry(lines: readonly Line[], chart: ChartOfAccounts, reversed: ReadonlySet<string> = new Set()): Result<void, EntryError> {
   if (lines.length < 2) return fail("TOO_FEW_LINES");
   if (lines.some((l) => l.debit < 0n || l.credit < 0n || (l.debit > 0n) === (l.credit > 0n))) return fail("ONE_SIDE_PER_LINE");
   const leaves = new Set(leafAccounts(chart).map((a) => a.number));
-  if (lines.some((l) => !leaves.has(l.account))) return fail("UNKNOWN_ACCOUNT");
+  if (lines.some((l) => !leaves.has(l.account) && !reversed.has(l.account))) return fail("UNKNOWN_ACCOUNT");
   const total = lines.reduce((s, l) => s + l.debit - l.credit, 0n);
   return total === 0n ? ok(undefined) : fail("UNBALANCED");
 }

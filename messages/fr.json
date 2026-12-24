@@ -1084,7 +1084,6 @@
     "STOCK_ALREADY_USED": "Une partie de ce stock a déjà été utilisée : l’achat ne peut plus être annulé. Corrigez plutôt le stock par un ajustement.",
     "EXPENSE_PAID": "Un paiement a déjà été enregistré pour cette dépense : elle ne peut plus être corrigée ni annulée.",
     "EXPENSE_IN_CLOSED_BATCH": "Cette dépense compte dans le résultat d’une bande clôturée : elle ne peut plus changer.",
-    "EXPENSE_ACCOUNT_SUBDIVIDED": "Cette dépense a été passée sur un compte qui a depuis des sous-comptes : elle ne peut plus être corrigée ni annulée ici. Votre comptable la corrige par une écriture manuelle.",
     "INVALID_CREDENTIALS": "Téléphone, e-mail ou mot de passe incorrect.",
     "INVALID_IDENTIFIER": "Saisissez un mobile marocain (06… ou 07…) ou un e-mail.",
     "IDENTIFIER_REQUIRED": "Saisissez un numéro de téléphone, un e-mail ou les deux.",

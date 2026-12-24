@@ -174,8 +174,7 @@ export async function recordExpense(tx: Tx, ctx: TenantContext, cmd: z.output<ty
 /**
  * SPEC-finance §9 "Cancelled records": may this expense be corrected or cancelled? Under the expense's lock (a payment
  * waits). Not once a payment was posted for it (credit expenses), nor once a closed batch counts it (FN14: its result
- * never moves again), nor with its entry, or its new day, in a locked month (FN5), nor when its entry is on an account
- * subdivided since (FN4: 6134, 6136 before T128), which its reversal can't use. Returns its entity and standing entry.
+ * never moves again), nor with its entry, or its new day, in a locked month (FN5). Returns its entity and standing entry.
  */
 async function changeable(tx: Tx, ctx: TenantContext, row: ExpenseRow, newDay: string | null, newBatchId: string | null) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${row.id}, 8))`; // payCreditExpense's lock
@@ -189,10 +188,6 @@ async function changeable(tx: Tx, ctx: TenantContext, row: ExpenseRow, newDay: s
   const locked = await lockedMonths(tx, ctx, entity.id);
   const days = [row.day.toISOString().slice(0, 10), standing?.day, newDay].filter((d): d is string => d != null);
   if (days.some((d) => locked.has(monthOf(d as FarmDay)))) return fail("PERIOD_LOCKED");
-  if (standing) {
-    const leaves = new Set(leafAccounts(chartOf(await ledgerAccounts(tx), entity.accountingProfile.base, entity.accountingProfile.overlays)).map((a) => a.number));
-    if (standing.lines.some((l) => !leaves.has(l.account))) return fail("EXPENSE_ACCOUNT_SUBDIVIDED"); // the accountant corrects it (FCX3)
-  }
   return ok({ entity, standing });
 }
 

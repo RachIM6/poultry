@@ -3,10 +3,11 @@ import { v7 as uuidv7 } from "uuid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { registry } from "@/app/api/sync/registry";
 import { db } from "@/lib/db";
+import type { FarmDay } from "@/lib/kernel/farm-day";
 import { push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { listLegalEntities } from "@/modules/farm-registry";
-import { changeAccountingChoices, postPending } from "@/modules/finance";
+import { changeAccountingChoices, postEntry, postPending, reverseEntry } from "@/modules/finance";
 import { AccountsFile, FINANCE_MUTATIONS as F } from "@/modules/finance/schema";
 import { twoTenants } from "@/test/tenant";
 
@@ -86,23 +87,67 @@ describe("vet fees, insurance, packaging and vaccines on their accounts (T128)",
     }
   });
 
-  it("refuses to correct or cancel an expense posted on 6136 before T128, which its reversal can't use (FN4)", async () => {
-    // An expense posted before T128, when 6136 was a leaf: its entry is written directly (no rule posts there any more).
-    const old = expense(a.box, "vet_fees", "80000");
-    const entity = (await listLegalEntities(withPca))[0].id;
-    await db.expense.create({ data: { id: old.id, organizationId: withPca.organizationId, day: new Date(`${old.day}T00:00:00Z`), category: "vet_fees", amountCentimes: 80_000n, paidFrom: "cash", treasuryId: a.box, recordedBy: withPca.userId } });
+  // Before T128, 6134 and 6136 were leaves; they have sub-accounts now (FN4). Such an entry is written directly here (no
+  // rule posts there any more); its reversal mirrors it on its own accounts, the new version goes on the new leaf.
+  const posted = async (ctx: TenantContext, box: string, sourceId: string, account: string, amount: bigint, journal: "CA" | "OD") => {
+    const entity = (await listLegalEntities(ctx))[0].id;
     await db.$transaction(async (tx) => {
-      const id = uuidv7();
-      await tx.journalEntry.create({ data: { id, organizationId: withPca.organizationId, legalEntityId: entity, journal: "CA", day: new Date(`${old.day}T00:00:00Z`), label: "Dépense", sourceModule: "finance", sourceId: old.id, sourceVersion: 1, createdBy: withPca.userId } });
+      const id = journal === "OD" ? sourceId : uuidv7();
+      await tx.journalEntry.create({ data: { id, organizationId: ctx.organizationId, legalEntityId: entity, journal, day: new Date("2026-03-03T00:00:00Z"), label: "Avant T128", sourceModule: "finance", sourceId, sourceVersion: 1, createdBy: ctx.userId } });
       await tx.journalLine.createMany({
         data: [
-          { organizationId: withPca.organizationId, entryId: id, account: "6136", debitCentimes: 80_000n, creditCentimes: 0n },
-          { organizationId: withPca.organizationId, entryId: id, account: "5161", debitCentimes: 0n, creditCentimes: 80_000n, treasuryId: a.box },
+          { organizationId: ctx.organizationId, entryId: id, account, debitCentimes: amount, creditCentimes: 0n },
+          { organizationId: ctx.organizationId, entryId: id, account: "5161", debitCentimes: 0n, creditCentimes: amount, treasuryId: box },
         ],
       });
     });
-    // A business refusal the phone shows and drops, never a failure that would hold its outbox (and what follows) forever.
-    expect(await statuses(withPca, m(F.correctExpense, { ...old, amountCentimes: "90000" }), m(F.cancelExpense, { expenseId: old.id }))).toEqual(["EXPENSE_ACCOUNT_SUBDIVIDED", "EXPENSE_ACCOUNT_SUBDIVIDED"]);
-    expect(await linesOf("finance", old.id)).toEqual([["6136", 80_000n, 0n], ["5161", 0n, 80_000n]]);
+  };
+  const oldExpense = async (ctx: TenantContext, box: string) => {
+    const e = expense(box, "vet_fees", "80000");
+    await db.expense.create({ data: { id: e.id, organizationId: ctx.organizationId, day: new Date(`${e.day}T00:00:00Z`), category: "vet_fees", amountCentimes: 80_000n, paidFrom: "cash", treasuryId: box, recordedBy: ctx.userId } });
+    await posted(ctx, box, e.id, "6136", 80_000n, "CA");
+    return e;
+  };
+  // The source's entries and their reversals (which carry no source), in the order posted (UUIDv7), each line by account.
+  const allLinesOf = async (sourceId: string) => {
+    const own = await db.journalEntry.findMany({ where: { sourceModule: "finance", sourceId }, select: { id: true } });
+    const entries = await db.journalEntry.findMany({ where: { OR: [{ id: { in: own.map((e) => e.id) } }, { reversesId: { in: own.map((e) => e.id) } }] }, include: { lines: true }, orderBy: { id: "asc" } });
+    return entries.map((e) => e.lines.map((l) => [l.account, l.debitCentimes, l.creditCentimes]).sort(([x], [y]) => String(x).localeCompare(String(y))));
+  };
+
+  it("corrects an expense posted on 6136 before T128: reversed on 6136, the new version on 613651 (61365 with the PCA off)", async () => {
+    for (const [ctx, box, account] of [[withPca, a.box, "613651"], [noPca, b.box, "61365"]] as const) {
+      const old = await oldExpense(ctx, box);
+      expect(await statuses(ctx, m(F.correctExpense, { ...old, amountCentimes: "90000" })), account).toEqual(["applied"]);
+      expect(await allLinesOf(old.id), account).toEqual([
+        [["5161", 0n, 80_000n], ["6136", 80_000n, 0n]],
+        [["5161", 80_000n, 0n], ["6136", 0n, 80_000n]], // the reversal, on the account it was posted on
+        [["5161", 0n, 90_000n], [account, 90_000n, 0n]],
+      ]);
+    }
+  });
+
+  it("cancels an expense posted on 6136 before T128, and a manual entry on 6134: each reversed on its own accounts", async () => {
+    const old = await oldExpense(withPca, a.box);
+    expect(await statuses(withPca, m(F.cancelExpense, { expenseId: old.id }))).toEqual(["applied"]);
+    expect(await allLinesOf(old.id)).toEqual([
+      [["5161", 0n, 80_000n], ["6136", 80_000n, 0n]],
+      [["5161", 80_000n, 0n], ["6136", 0n, 80_000n]],
+    ]);
+
+    const manual = uuidv7();
+    await posted(withPca, a.box, manual, "6134", 120_000n, "OD");
+    await db.manualEntry.create({ data: { id: manual, organizationId: withPca.organizationId, createdBy: withPca.userId } });
+    expect(await reverseEntry(withPca, manual)).toMatchObject({ ok: true });
+    expect(await allLinesOf(manual)).toEqual([
+      [["5161", 0n, 120_000n], ["6134", 120_000n, 0n]],
+      [["5161", 120_000n, 0n], ["6134", 0n, 120_000n]],
+    ]);
+  });
+
+  it("still posts nothing new on 6134: a manual entry there is refused (FN4)", async () => {
+    const entity = (await listLegalEntities(withPca))[0].id;
+    const r = await db.$transaction((tx) => postEntry(tx, withPca, { id: uuidv7(), legalEntityId: entity, journal: "OD", day: "2026-03-04" as FarmDay, label: "Assurance", reversesId: null, lines: [{ account: "6134", debit: 1n, credit: 0n }, { account: "5161", debit: 0n, credit: 1n, treasuryId: a.box }] }));
+    expect(r).toEqual({ ok: false, error: "UNKNOWN_ACCOUNT" });
   });
 });

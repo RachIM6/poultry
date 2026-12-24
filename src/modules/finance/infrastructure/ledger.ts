@@ -45,6 +45,12 @@ export async function entryExists(tx: Tx, id: string) {
   return (await tx.journalEntry.count({ where: { id } })) > 0;
 }
 
+/** FN4: the accounts an entry of this organisation and legal entity has lines on (none if it isn't one): what its reversal may use. */
+export async function entryAccounts(tx: Tx, ctx: TenantContext, entryId: string, legalEntityId: string) {
+  const lines = await tx.journalLine.findMany({ where: { entryId, organizationId: ctx.organizationId, entry: { legalEntityId } }, select: { account: true } });
+  return new Set(lines.map((l) => l.account));
+}
+
 export async function saveEntry(tx: Tx, ctx: TenantContext, e: EntryRow) {
   await tx.journalEntry.create({
     data: {

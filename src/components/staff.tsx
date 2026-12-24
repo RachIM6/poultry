@@ -543,7 +543,10 @@ function Pay({ scope, farms, employees, attendance, advances, rules, months, pay
                   <td className={num}>{l.paidDays}</td>
                   <td className={num}>{cell(l.grossCentimes)}</td>
                   <td className={num}>{cell(l.employeeContributionCentimes)}</td>
-                  <td className={num}>{cell(l.advancesCentimes)}</td>
+                  <td className={num}>
+                    {cell(l.advancesCentimes)}
+                    {BigInt(l.advancesOwedCentimes ?? 0) > 0n && <span className="block text-xs font-medium text-brick-fg">{t("Pay.advancesOwed", { amount: money(l.advancesOwedCentimes!) })}</span>}
+                  </td>
                   <td className={`${num} font-semibold`}>{cell(l.netCentimes)}</td>
                 </tr>
               ))}

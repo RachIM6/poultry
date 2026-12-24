@@ -203,6 +203,15 @@ describe("pay (SPEC-m4 WF10, WF12; accounts to confirm with the accountant)", ()
     ]);
   });
 
+  it("FQ14: the accountant's example, 955,00 recovered off 3431 and 45,00 to the CNSS, nothing owed on 4432; it balances", () => {
+    // payFor: 1 000,00 gross, 45,00 employee contribution, 1 000,00 advanced → 955,00 recovered, net 0, 45,00 still owed
+    expect(postingOf({ type: "pay", id: "p", day, gross: 100_000n, advances: 95_500n, employeeContribution: 4_500n, employerContribution: null, net: 0n })?.lines).toEqual([
+      { account: "61711", debit: 100_000n, credit: 0n },
+      { account: "3431", debit: 0n, credit: 95_500n },
+      { account: "4441", debit: 0n, credit: 4_500n },
+    ]);
+  });
+
   it("adds the CNSS contributions once the rates are entered: employee's off the net, employer's on 61741", () => {
     expect(postingOf({ type: "pay", id: "p", day, gross: 400_000n, advances: 0n, employeeContribution: 18_000n, employerContribution: 85_000n, net: 382_000n })?.lines).toEqual([
       { account: "61711", debit: 400_000n, credit: 0n },

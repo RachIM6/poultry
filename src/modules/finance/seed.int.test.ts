@@ -27,7 +27,7 @@ describe("pnpm db:seed over posted entries (T100)", () => {
     const entries: [EntryRow["journal"], Line[]][] = [
       ["AC", [line("612122", 450_000n, 0n), line("4411", 0n, 450_000n)]], // feed on credit
       ["VT", [line("3421", 1_318_560n, 0n), line("712121", 0n, 1_318_560n)]], // birds sold on credit
-      ["CA", [line("6136", 80_000n, 0n), line("5161", 0n, 80_000n)]], // vet fees paid in cash
+      ["CA", [line("613651", 80_000n, 0n), line("5161", 0n, 80_000n)]], // vet fees paid in cash (T128: 6136 is subdivided)
     ];
     for (const [i, [journal, l]] of entries.entries()) {
       const posted = await db.$transaction((tx) => postEntry(tx, a, { id: ids[i], legalEntityId: entity, journal, day: d("2025-03-10"), label: journal, reversesId: null, lines: l }));

@@ -8,7 +8,11 @@ describe("quick expenses and transfers (SPEC-finance FN6)", () => {
       label: "Dépense",
       lines: [{ account: "612512", debit: 120_000n, credit: 0n }, { account: "5161", debit: 0n, credit: 120_000n, treasuryId: "box" }],
     });
-    expect(expensePosting({ category: "vet_fees", amount: 5n, paidFrom: "bank", treasuryId: null })).toMatchObject({ journal: "BQ", lines: [{ account: "6136" }, { account: "5141" }] });
+    // FQ24 (T128): the vet's fee on 613651 (61365 with the PCA off), insurance on the 6134 leaf of its contract, 61348 without one
+    expect(expensePosting({ category: "vet_fees", amount: 5n, paidFrom: "bank", treasuryId: null })).toMatchObject({ journal: "BQ", lines: [{ account: "613651" }, { account: "5141" }] });
+    for (const [category, account] of [["insurance", "61348"], ["insurance_multirisk", "61341"], ["insurance_operating", "61343"], ["insurance_transport", "61345"]] as const) {
+      expect(expensePosting({ category, amount: 5n, paidFrom: "bank", treasuryId: null }).lines[0].account, category).toBe(account);
+    }
     expect(expensePosting({ category: "bank_fees", amount: 4_500n, paidFrom: "bank", treasuryId: "bp" })).toEqual({
       journal: "BQ",
       label: "Dépense",

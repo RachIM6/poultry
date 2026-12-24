@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ITEM_KINDS, UNITS } from "@/modules/inventory/domain/stock";
+import { ITEM_KINDS } from "@/modules/inventory/domain/kinds";
+import { UNITS } from "@/modules/inventory/domain/stock";
 import { SUPPLIER_PAYMENT_METHODS } from "@/modules/inventory/shared";
 
 // SPEC S1–S3, written offline: the phone and the sync push validate with these same schemas (ADR-003). Screens that

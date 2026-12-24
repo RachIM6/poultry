@@ -9,7 +9,7 @@ import { ASSET_ACCOUNTS, ASSET_DEBTS, ASSET_VAT_RECOVERABLE, DEPRECIATION_CHARGE
 import { ACCRUED_INTEREST, LOAN_INTEREST, LOANS } from "@/modules/finance/domain/loans";
 import { SUBSIDIES_RECEIVED, SUBSIDIES_RELEASED, SUBSIDY_RELEASE } from "@/modules/finance/domain/subsidies";
 import * as hens from "@/modules/finance/domain/hens";
-import { EGGS_STOCK, EGGS_VARIATION, IN_PROGRESS, IN_PROGRESS_PROVISION, IN_PROGRESS_VARIATION, PROVISION_CHARGE, PROVISION_REVERSAL, STOCK_ACCOUNTS, STOCK_PROVISION, stockAccountsOf } from "@/modules/finance/domain/stocks";
+import { EGGS_STOCK, EGGS_VARIATION, IN_PROGRESS, IN_PROGRESS_PROVISION, IN_PROGRESS_VARIATION, PROVISION_CHARGE, PROVISION_REVERSAL, STOCK_ACCOUNTS, STOCK_PROVISION } from "@/modules/finance/domain/stocks";
 
 const seed = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
 const everything = chartOf(seed.accounts, "cgnc", ["pca"]);
@@ -19,13 +19,15 @@ const cgncOnly = chartOf(seed.accounts, "cgnc", []);
 // Every account of SPEC-finance FN6's default posting rules, until T30 turns them into PostingRule rows.
 // [rule account, account posted with PCA off (FN2's "CGNC parent" column)]
 const RULE_ACCOUNTS: [string, string][] = [
-  ["612121", "6121"], ["612122", "6121"], ["612123", "6122"],
+  ["612121", "6121"], ["612122", "6121"], ["612123", "6121"], // FQ29: vet products with the feed, 6121
+  ["61231", "61231"], ["61232", "61232"], // FQ26: packaging by its use
   ["61221", "6122"], ["61223", "6122"], ["612511", "6125"], ["612512", "6125"], ["612612", "6126"],
   ["712121", "7121"], ["712128", "7121"], ["71213", "7121"],
   ["4411", "4411"], ["4415", "4415"], ["4463", "4463"],
   ["3421", "3421"], ["3424", "3424"], ["3425", "3425"], ["3431", "3431"],
   ["51111", "51111"], ["51112", "51112"], ["51132", "51132"], ["5115", "5115"], ["5141", "5141"], ["5161", "5161"],
-  ["6134", "6134"], ["6136", "6136"], ["61473", "61473"], ["34552", "34552"],
+  ["613651", "61365"], ["61341", "61341"], ["61343", "61343"], ["61345", "61345"], ["61348", "61348"], // FQ24 (T128)
+  ["61473", "61473"], ["34552", "34552"],
   ["61711", "61711"], ["61713", "61713"], ["61741", "61741"], ["4432", "4432"], ["4441", "4441"],
 ];
 
@@ -55,10 +57,10 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
     expect(() => rollUp("612122", cgncOnly)).toThrow();
   });
 
-  // The official PCA nests 612123 under 61212 → 6121; without the PCA, FN2 posts vet products to 6122 (consumables).
+  // The official PCA nests 612123 under 61212 → 6121; without the PCA, FN2 posts vet products to 6121 as well (FQ29).
   it("keeps the official tree for roll-ups and FN2's fallback for posting", () => {
     expect(rollUp("612123", withPca)).toEqual(["612123", "61212", "6121", "612", "61", "6"]);
-    expect(postingAccount("612123", everything, cgncOnly)).toBe("6122");
+    expect(postingAccount("612123", everything, cgncOnly)).toBe("6121");
   });
 
   it("has a fallback in the base chart for every overlay account", () => {
@@ -92,6 +94,9 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["2835", ["28351", "28352", "28355", "28356", "28358"]], // p. 272
       ["3455", ["34551", "34552"]], // p. 279
       ["5111", ["51111", "51112"]], ["5113", ["51131", "51132"]], // p. 286
+      ["6123", ["61231", "61232", "61233"]], // T128 (FQ26): OCR lines 1615–1620
+      ["6134", ["61341", "61343", "61345", "61348"]], // p. 291; T128 (FQ24)
+      ["6136", ["61361", "61365", "61367"]], // T128 (FQ24): OCR lines 1735–1743
       ["6147", ["61471", "61472", "61473"]], // p. 293
       ["6171", ["61711", "61712", "61713", "61714", "61715"]], ["6174", ["61741", "61742", "61743", "61744", "61745"]], // p. 294
       ["6191", ["61911", "61912"]], // p. 295
@@ -102,8 +107,8 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["7197", ["71971", "71972", "71973", "71975", "71976", "71978"]], ["7198", ["71981", "71984"]], // p. 307
     ];
     for (const [parent, subs] of printed) expect(children(parent), parent).toEqual(subs);
-    // Left out on purpose, like FQ24's: entity-defined groups (A / B, branches) or a split the rule has no data for.
-    for (const leaf of ["3121", "5161", "6134"]) expect(children(leaf), leaf).toEqual([]);
+    // FQ24 (the accountant's opinion of 2026-12-16): kept without sub-account, as CGNC t. I, p. 126 allows.
+    for (const leaf of ["3121", "5161", "3421", "3424", "4411"]) expect(children(leaf), leaf).toEqual([]);
   });
   it("gives every operation of the chart screen an account in both charts (F-Chart)", () => {
     for (const row of operationAccounts(seed.accounts)) expect([row.op, row.pca?.number, row.cgnc?.number].every(Boolean), row.op).toBe(true);
@@ -151,8 +156,8 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
   });
 
   // FN4 refuses a line on an account with sub-accounts, so a rule's account must stay a leaf in the chart it posts to.
-  // T100 left out the PCA sub-accounts of 3421, 3424, 4411 and 6136 for this reason (SPEC-finance §9), and the FN4
-  // sweep the CGNC ones of 3121, 5161 and 6134; every other rule account the CGNC subdivides posts to a leaf.
+  // FQ24 keeps 3421, 3424, 4411, 3121 and 5161 without sub-account; 6134 and 6136 post to their leaves since T128;
+  // every other rule account the CGNC subdivides posts to a leaf.
   it("keeps every account a posting rule uses a posting account, in both charts", () => {
     const parents = (chart: typeof withPca) => new Set([...chart.values()].map((a) => a.parent));
     // T102 (FC1): every asset and depreciation account of the categories, and the acquisition and disposal accounts.
@@ -165,7 +170,8 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
     const unexported = [...RULE_ACCOUNTS.map(([account]) => account), "4463", "5115", "1191", "1199"];
     const rules = [...POSTED_ACCOUNTS.map((o) => o.account), ...Object.values(EXPENSE_ACCOUNTS), ...assets, LOANS, LOAN_INTEREST, ACCRUED_INTEREST, SUBSIDIES_RECEIVED, SUBSIDIES_RELEASED, SUBSIDY_RELEASE, ...stocks, ...unexported]; // T105, T106 (FC2): the loans' and subsidies'
     expect(rules).toEqual(expect.arrayContaining([
-      "3421", "3424", "4411", "6136", "6134", "3121", "5161", // FQ24 and its kind: left leaves on purpose
+      "3421", "3424", "4411", "3121", "5161", // FQ24: kept without sub-account
+      "613651", "61341", "61343", "61345", "61348", "61231", "61232", "31231", "31232", "61243", // T128: FQ24, FQ26
       "23111", "233111", "23321", "2358", "28321", "28323", "28331", "28332", "2834", "28351", "28358", "4481", "34551", "61932", "61934", "6513", "7513",
       "1481", "63111", "4493", "1486", "1311", "1319", "7577", "31221", "31223", "612412", "61242", "61961", "3912", "7196", "31322", "71311", "3913",
       "61473", "34552", "51111", "51112", "51132", "61711", "61713", "61741",
@@ -222,14 +228,15 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
   });
 
   // T108 (FC5, FQ1): the stock account follows the purchase's family in each chart (FN6: 6121 → 3121 / 61241x,
-  // 6122 → 3122x / 61242), and with the PCA off each line lands on a CGNC posting account.
+  // 6122 → 3122x / 61242, 6123 → 3123x / 61243), and with the PCA off each line lands on a CGNC posting account.
+  // T128: vaccines and medicines are 6121 → 3121 / 61241 with the PCA off too (FQ29); packaging by its use (FQ26).
   it("posts bought stock by kind to the purchase's family, on a 6124 leaf, and on CGNC leaves with the PCA off", () => {
-    const charge = (kind: string) => POSTED_ACCOUNTS.find((o) => o.op === (kind === "vaccine" || kind === "medicine" ? "vetProducts" : kind))?.account ?? "61221"; // other: as litter
+    const op: Record<string, string> = { vaccine: "vetProducts", medicine: "vetProducts", other: "litter", packaging_lost: "packagingLost", packaging_returnable: "packagingReturnable" };
+    const charge = (kind: string) => POSTED_ACCOUNTS.find((o) => o.op === (op[kind] ?? kind))!.account; // other: as litter
     const rows = (pca: boolean) => {
       const chart = pca ? withPca : cgncOnly;
-      return Object.keys(STOCK_ACCOUNTS).map((kind) => {
-        const { stock, variation } = stockAccountsOf(kind as keyof typeof STOCK_ACCOUNTS, pca);
-        const family = rollUp(postingAccount(charge(kind), everything, chart)!, chart).find((n) => n === "6121" || n === "6122");
+      return Object.entries(STOCK_ACCOUNTS).map(([kind, { stock, variation }]) => {
+        const family = rollUp(postingAccount(charge(kind), everything, chart)!, chart).find((n) => ["6121", "6122", "6123"].includes(n));
         return [kind, family, postingAccount(stock, everything, chart), postingAccount(variation, everything, chart)];
       });
     };
@@ -240,14 +247,56 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["litter", "6122", "31221", "61242"],
       ["other", "6122", "31221", "61242"],
       ["gas", "6122", "31223", "61242"],
+      ["packaging_lost", "6123", "31231", "61243"],
+      ["packaging_returnable", "6123", "31232", "61243"],
     ]);
     expect(rows(false)).toEqual([
       ["feed", "6121", "3121", "61241"],
-      ["vaccine", "6122", "31221", "61242"],
-      ["medicine", "6122", "31221", "61242"],
+      ["vaccine", "6121", "3121", "61241"],
+      ["medicine", "6121", "3121", "61241"],
       ["litter", "6122", "31221", "61242"],
       ["other", "6122", "31221", "61242"],
       ["gas", "6122", "31223", "61242"],
+      ["packaging_lost", "6123", "31231", "61243"],
+      ["packaging_returnable", "6123", "31232", "61243"],
     ]);
+  });
+
+  // T128, the accountant's opinion of 2026-12-16: each rule's account with the PCA on and off, a leaf of that chart, with
+  // the label the CGNC or the PCA prints (CGNC OCR lines 1067–1072, 1615–1630, 1710–1743; PCA pp. 66, 117).
+  it.each([
+    // [rule, the rule's account, with the PCA, its label, without it, its label]
+    ["vet fee (FQ24)", EXPENSE_ACCOUNTS.vet_fees, "613651", "Honoraires des vétérinaires", "61365", "Honoraires"],
+    ["insurance, kind not given (FQ24)", EXPENSE_ACCOUNTS.insurance, "61348", "Autres assurances", "61348", "Autres assurances"],
+    ["insurance, multirisk (FQ24)", EXPENSE_ACCOUNTS.insurance_multirisk, "61341", "Assurances multirisques (vol, incendie, responsabilité civile...)", "61341", "Assurances multirisques (vol, incendie, responsabilité civile...)"],
+    ["insurance, operating risks (FQ24)", EXPENSE_ACCOUNTS.insurance_operating, "61343", "Assurances – risques d’exploitation", "61343", "Assurances – risques d’exploitation"],
+    ["insurance, transport equipment (FQ24)", EXPENSE_ACCOUNTS.insurance_transport, "61345", "Assurances – matériel de transport", "61345", "Assurances – matériel de transport"],
+    ["packaging lost, purchase (FQ26)", POSTED_ACCOUNTS.find((o) => o.op === "packagingLost")!.account, "61231", "Achats d’emballages perdus", "61231", "Achats d’emballages perdus"],
+    ["packaging recoverable, purchase (FQ26)", POSTED_ACCOUNTS.find((o) => o.op === "packagingReturnable")!.account, "61232", "Achats d’emballages récupérables non identifiables", "61232", "Achats d’emballages récupérables non identifiables"],
+    ["packaging lost, stock (FQ26)", STOCK_ACCOUNTS.packaging_lost.stock, "31231", "Emballages perdus", "31231", "Emballages perdus"],
+    ["packaging recoverable, stock (FQ26)", STOCK_ACCOUNTS.packaging_returnable.stock, "31232", "Emballages récupérables non identifiables", "31232", "Emballages récupérables non identifiables"],
+    ["packaging, variation (FQ26)", STOCK_ACCOUNTS.packaging_lost.variation, "61243", "Variation des stocks d’emballage", "61243", "Variation des stocks d’emballage"],
+    ["vaccine, purchase (FQ29)", POSTED_ACCOUNTS.find((o) => o.op === "vetProducts")!.account, "612123", "Produits vétérinaires et autres produits de défense des animaux", "6121", "Achats de matières premières"],
+    ["vaccine, stock (FQ29)", STOCK_ACCOUNTS.vaccine.stock, "3121", "Matières premières", "3121", "Matières premières"],
+    ["vaccine, variation (FQ29)", STOCK_ACCOUNTS.vaccine.variation, "612412", "Variation des stocks de matières premières Agricoles – Animaux", "61241", "Variation des stocks de Matières Premières"],
+  ])("T128: %s posts on %s, then %s (%s) with the PCA, %s (%s) without", (_, rule, pca, pcaLabel, cgnc, cgncLabel) => {
+    const leaf = (chart: typeof withPca, n: string) => chart.has(n) && ![...chart.values()].some((a) => a.parent === n);
+    expect(postingAccount(rule, everything, withPca)).toBe(pca);
+    expect(withPca.get(pca)?.label).toBe(pcaLabel);
+    expect(leaf(withPca, pca)).toBe(true);
+    expect(postingAccount(rule, everything, cgncOnly)).toBe(cgnc);
+    expect(cgncOnly.get(cgnc)?.label).toBe(cgncLabel);
+    expect(leaf(cgncOnly, cgnc)).toBe(true);
+  });
+
+  // T128, FQ24: the platform asks no entity whether it takes part in an aggregation project (law 04-12), so no rule posts
+  // on an Agrégés / Agrégateur sub-account (712128 included: seeded, used by no rule), and those of 3421, 3424 and 4411
+  // are not seeded. 31233 and 61233 (FQ26: « usage mixte », not defined) are seeded, used by no rule.
+  it("posts nothing on an Agrégés / Agrégateur sub-account, nor on 31233 or 61233", () => {
+    const rules = new Set([...POSTED_ACCOUNTS.map((o) => o.account), ...Object.values(EXPENSE_ACCOUNTS), ...Object.values(STOCK_ACCOUNTS).flatMap((a) => [a.stock, a.variation])]);
+    const aggregation = seed.accounts.filter((a) => /agr[ée]g/i.test(a.label)).map((a) => a.number);
+    expect(aggregation).toContain("712128");
+    for (const n of [...aggregation, "31233", "61233"]) expect(rules.has(n), n).toBe(false);
+    for (const n of ["34217", "34218", "44117", "44118"]) expect(withPca.has(n), n).toBe(false);
   });
 });

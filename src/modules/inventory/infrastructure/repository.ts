@@ -1,6 +1,7 @@
 import type { Tx } from "@/lib/db";
 import type { TenantContext } from "@/lib/tenant";
-import type { ItemKind, Unit } from "@/modules/inventory/domain/stock";
+import type { ItemKind } from "@/modules/inventory/domain/kinds";
+import type { Unit } from "@/modules/inventory/domain/stock";
 import { issuedOf } from "@/modules/inventory/domain/issued";
 import { supplierBalances } from "@/modules/inventory/domain/suppliers";
 import type { MovementDto, PurchaseDto, StockItemDto, SupplierDto, SupplierPaymentDto } from "@/modules/inventory/schema";

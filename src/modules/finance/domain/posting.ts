@@ -31,11 +31,14 @@ export type Posting = { journal: Journal; label: string; lines: Line[] };
 // ⚠️ ADR-010 is proposed: the accountant reviews these (checkpoint M2-finance).
 const CHARGE_BY_ITEM: Record<string, string> = {
   feed: "612122", // Aliments de bétail
-  vaccine: "612123", // Produits vétérinaires et autres produits de défense des animaux
+  vaccine: "612123", // Produits vétérinaires et autres produits de défense des animaux; 6121 with the PCA off (FQ29)
   medicine: "612123",
   litter: "61221", // Achats de matières et fournitures
   gas: "61223", // Combustibles
   other: "61221", // FN6 has no rule for "other": matières et fournitures until the accountant says otherwise
+  // FQ26 (the accountant's opinion of 2026-12-16): packaging by what becomes of it (CGNC sub-accounts of 6123)
+  packaging_lost: "61231", // Achats d’emballages perdus: sold with the product
+  packaging_returnable: "61232", // Achats d’emballages récupérables non identifiables: taken back from the buyer
 };
 const CHICKS = "612121"; // Achats d'animaux
 const SUPPLIERS = "4411";
@@ -84,6 +87,8 @@ export const POSTED_ACCOUNTS: readonly { op: string; account: string }[] = [
   { op: "vetProducts", account: CHARGE_BY_ITEM.vaccine },
   { op: "litter", account: CHARGE_BY_ITEM.litter },
   { op: "gas", account: CHARGE_BY_ITEM.gas },
+  { op: "packagingLost", account: CHARGE_BY_ITEM.packaging_lost },
+  { op: "packagingReturnable", account: CHARGE_BY_ITEM.packaging_returnable },
   { op: "birdsSold", account: BIRDS_SOLD },
   { op: "eggsSold", account: EGGS_SOLD },
   { op: "buyers", account: BUYERS },

@@ -58,7 +58,7 @@ import { SaveStatus } from "@/components/save-status";
 // by item) and the suppliers (« Payer » in a sheet, §2.9) are query tabs (`?tab=`, `?page=`). The phone keeps its cards.
 
 const card = "flex flex-col gap-1 rounded-2xl border border-line bg-card p-3";
-const DEFAULT_UNIT: Record<ItemKind, Unit> = { feed: "kg", vaccine: "dose", medicine: "ml", litter: "kg", gas: "unit", other: "unit" };
+const DEFAULT_UNIT: Record<ItemKind, Unit> = { feed: "kg", vaccine: "dose", medicine: "ml", litter: "kg", gas: "unit", other: "unit", packaging_lost: "unit", packaging_returnable: "unit" };
 const TABS = ["items", "purchases", "suppliers"] as const;
 
 export function StockScreen() {
@@ -573,6 +573,8 @@ function ItemForm({ farmId, products, write, onCancel }: { farmId: string; produ
       <Select label={t("kind")} value={kind} onChange={(v) => setKind(v as ItemKind)} autoFocus>
         {ITEM_KINDS.map((k) => <option key={k} value={k}>{t(`kinds.${k}`)}</option>)}
       </Select>
+      {/* SPEC-finance FQ26: packaging identifiable one by one is a fixed asset (2333), not stock */}
+      {kind.startsWith("packaging") && <p className="text-sm text-muted">{t("packagingHint")}</p>}
       {catalogue.length > 0 && (
         <Select label={t("product")} name="productId">
           <option value="">{t("none")}</option>

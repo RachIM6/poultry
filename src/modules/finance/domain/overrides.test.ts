@@ -19,7 +19,7 @@ const at = (iso: string) => new Date(iso);
 
 describe("posting overrides (SPEC-finance FN8)", () => {
   it("offers FN6's charge and revenue rules only, never a balance-sheet account", () => {
-    expect(OVERRIDABLE.map((o) => o.account)).toEqual(expect.arrayContaining(["612122", "712121", "61711", "612512", "6136"]));
+    expect(OVERRIDABLE.map((o) => o.account)).toEqual(expect.arrayContaining(["612122", "712121", "61711", "612512", "613651", "61341"]));
     expect(OVERRIDABLE.every((o) => /^[67]/.test(o.account))).toBe(true);
     expect(checkOverride("4411", "4411", pca)).toEqual({ ok: false, error: "NOT_OVERRIDABLE" });
     expect(checkOverride("5161", null, pca)).toEqual({ ok: false, error: "NOT_OVERRIDABLE" });

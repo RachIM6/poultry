@@ -139,11 +139,11 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
     expect(await saveYearEndCount(other, { year: 2026, counts: { [ids.vaccine]: "900" } })).toEqual({ ok: true, value: 1 });
     expect(await runClose(other, { year: 2026 }, clock)).toEqual({ ok: true, value: 1 }); // no provision
     expect(await linesOf(`close:stock:${otherEntity}:2026`)).toEqual([
-      ["2026-12-31", "3121", 500_000n, 0n], // feed
-      ["2026-12-31", "31221", 180_000n, 0n], // 900 of 1 000 doses × 2 000,00 net of VAT; bought on 6122 without the PCA
+      // feed 5 000,00 and, FQ29 (T128), the vaccine with it: 900 of 1 000 doses × 2 000,00 net of VAT, bought on 6121
+      ["2026-12-31", "3121", 680_000n, 0n],
       ["2026-12-31", "31223", 150_000n, 0n], // gas
-      ["2026-12-31", "61241", 0n, 500_000n], // 612412's CGNC fallback, a leaf
-      ["2026-12-31", "61242", 0n, 330_000n],
+      ["2026-12-31", "61241", 0n, 680_000n], // 612412's CGNC fallback, a leaf
+      ["2026-12-31", "61242", 0n, 150_000n],
     ]);
     expect(await db.journalEntry.count({ where: { sourceId: `close:provision:${otherEntity}:2026` } })).toBe(0);
     expect(await linesOf(`close:stock:${entity}:2026`)).toHaveLength(2); // each organisation its own stock

@@ -118,7 +118,7 @@ export function yearEndProvision(lines: readonly StockAtClose[], batches: readon
 // that day (FQ19: direct costs, depreciation and indirect production costs, PCA pp. 42–43), split by head, against a
 // current value from the last weighing and the last sale price (FQ20).
 
-export const IN_PROGRESS = "31322"; // Animaux (3132 Encours de Production); 3132 with the PCA off
+export const IN_PROGRESS = "31322"; // Animaux (3132 Encours de Production); 31311 with the PCA off (FQ25)
 export const IN_PROGRESS_VARIATION = "71311"; // Variation des stocks de biens produits en cours (7131 is subdivided, FN4; CGNC scan p. 305)
 export const IN_PROGRESS_PROVISION = "3913"; // Provisions pour dépréciation des produits en cours
 

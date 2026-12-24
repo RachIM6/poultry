@@ -151,9 +151,13 @@ export function cullPosting(c: FlockCull): Posting | null {
 
 /**
  * A "hens" close entry posted before T125 carries its year's culls (D 28371, 6187 or 6513): that year's culls stay in it
- * until the close run posts the year again, so they never post twice.
+ * until the close run posts the year again, so they never post twice. `inChart`: where a rule's account lands in the
+ * entity's chart, as the entry was posted there (FN2; PCA off: 2838, 6513, FQ25).
  */
-export const cullsInClose = (lines: readonly Line[]) => lines.some((l) => l.debit > 0n && (l.account === HENS_DEPRECIATION || l.account === HENS_CULL_NBV || l.account === HENS_LOST_NBV));
+export const cullsInClose = (lines: readonly Line[], inChart: (account: string) => string | null) => {
+  const exits = [HENS_DEPRECIATION, HENS_CULL_NBV, HENS_LOST_NBV].map(inChart);
+  return lines.some((l) => l.debit > 0n && exits.includes(l.account));
+};
 
 /**
  * The close run's "hens" entry, classic method: D 23962 / C 71431 for the pullets still rearing (the cost of the year,

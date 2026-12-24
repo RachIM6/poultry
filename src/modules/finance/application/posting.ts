@@ -212,7 +212,7 @@ export async function postPending(pusher: TenantContext): Promise<number> {
         for (const change of changes) {
           if ("voided" in change) {
             const standing = await standingEntryFor(tx, ctx, source.module, change.voided);
-            if (standing) await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day: openDay(standing.day as FarmDay), label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
+            if (standing) await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day: openDay(standing.day), ownDay: standing.day, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
             continue;
           }
           const { version, event } = change;
@@ -226,11 +226,11 @@ export async function postPending(pusher: TenantContext): Promise<number> {
           const standing = await standingEntryFor(tx, ctx, source.module, event.id);
           if (standing && posting && samePosting(standing, { day, lines: posting.lines })) continue;
           if (standing) {
-            await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
+            await post({ id: uuidv7(), legalEntityId: entity.id, journal: standing.journal, day, ownDay: standing.day, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
           }
           if (posting) {
             const key = { module: source.module, id: event.id, version: Number(version) };
-            await post({ id: uuidv7(), legalEntityId: entity.id, journal: posting.journal, day, label: posting.label, reversesId: null, lines: posting.lines, source: key });
+            await post({ id: uuidv7(), legalEntityId: entity.id, journal: posting.journal, day, ownDay: event.day, label: posting.label, reversesId: null, lines: posting.lines, source: key });
           }
         }
         await moveCursor(tx, ctx, source.name, readTo);

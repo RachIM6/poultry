@@ -9,7 +9,7 @@ import { catchUpBooks } from "@/modules/finance/application/posting";
 import { trialBalance } from "@/modules/finance/domain/books";
 import { countDay, countYearOf } from "@/modules/finance/domain/count";
 import { fiscalYearOf, type Line } from "@/modules/finance/domain/entry";
-import { eticTables, officialBilan, officialCpc, SIMPLIFIED_LIMIT_CENTIMES } from "@/modules/finance/domain/official-statements";
+import { aboveSimplifiedLimit, eticTables, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
 import { yearClose } from "@/modules/finance/infrastructure/ledger";
 
 // SPEC-finance FC8 (T116): the official statements of a fiscal year, in the simplified model, from the posted lines.
@@ -81,7 +81,7 @@ export async function officialStatements(ctx: TenantContext, year: number | null
     to,
     pca,
     closedOn: closed && farmDayOf(closed.closedAt),
-    aboveLimit: revenue > SIMPLIFIED_LIMIT_CENTIMES,
+    aboveLimit: aboveSimplifiedLimit(revenue),
     ...statements,
     previous: before.count > 0 ? statementsOf([...before.opening, ...before.movements], pca) : null,
     etic: eticTables(trialBalance(current.opening).rows, trialBalance(current.movements).rows, pca),

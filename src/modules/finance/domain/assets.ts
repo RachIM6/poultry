@@ -247,3 +247,13 @@ export function disposalPostings(
   }
   return out;
 }
+
+/**
+ * FC1, FQ27 (the accountant's opinion of 2026-12-16): a `cash_book` entity's disposal. Its price posts as a ledger
+ * entity's (a recette in its cash book). The rest is a decided default, to review (SPEC-finance §9): such an entity
+ * never posts depreciation (no close run, FCX4), so the asset leaves at its cost, D 6513 / C the asset account, with no
+ * charge; an asset in the opening balance was never on its books (FN3), so nothing leaves.
+ */
+export function cashBookDisposalPostings(a: Registered & DepreciableAsset & { disposedOn: FarmDay }, price: bigint, receivedIn: "cash" | "bank", treasuryId: string | null) {
+  return disposalPostings({ ...a, lifeMonths: null }, price, receivedIn, treasuryId, 1).filter((p) => p.version !== 2 || a.opening === null);
+}

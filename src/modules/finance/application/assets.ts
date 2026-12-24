@@ -13,6 +13,7 @@ import {
   assetCost,
   assetPaymentPosting,
   ASSET_ACCOUNTS,
+  cashBookDisposalPostings,
   ASSET_DEBTS,
   assetDebtAccount,
   checkAsset,
@@ -28,9 +29,9 @@ import {
   type ScheduleYear,
 } from "@/modules/finance/domain/assets";
 import { chartOf } from "@/modules/finance/domain/chart";
-import { fiscalYearOf } from "@/modules/finance/domain/entry";
+import { firstOpenMonth, fiscalYearOf, monthOf } from "@/modules/finance/domain/entry";
 import { inChart, type Posting } from "@/modules/finance/domain/posting";
-import { ledgerAccounts, sourceAlreadyPosted } from "@/modules/finance/infrastructure/ledger";
+import { ledgerAccounts, lockedMonths, sourceAlreadyPosted, unpostedAssets } from "@/modules/finance/infrastructure/ledger";
 import { FixedAssetDisposal, FixedAssetInput, FixedAssetPayment, FixedAssetUpdate } from "@/modules/finance/schema";
 import type { FixedAsset } from "@/generated/prisma/client";
 
@@ -38,7 +39,6 @@ export type AssetWriteError =
   | AssetError
   | PostError
   | "DAY_IN_FUTURE"
-  | "CASH_BOOK_NO_PAYMENT"
   | "ALREADY_DISPOSED"
   | "DISPOSAL_BEFORE_IN_SERVICE"
   | "PAID_MORE_THAN_OWED"
@@ -91,11 +91,10 @@ async function entityOf(ctx: TenantContext): Promise<Result<LegalEntityDto, "NOT
 
 /**
  * Posts a rule's entry in the entity's chart (PCA off → FN2's CGNC accounts), dated by its author: a locked month
- * refuses it. FCX4: a `cash_book` entity keeps the register and the schedules only, so it posts nothing (FQ27: where
- * its cash or bank payment for an asset goes in the cash book).
+ * refuses it. A `cash_book` entity posts too (FQ27, the accountant's opinion of 2026-12-16): the engine is double-entry
+ * for every legal form, and its cash book shows the lines on 51xx, the money paid or received (FN16).
  */
 async function post(tx: Tx, ctx: TenantContext, entity: LegalEntityDto, source: string, version: number, day: FarmDay, rule: Posting): Promise<Result<void, PostError>> {
-  if (entity.accountingProfile.books !== "ledger") return ok(undefined);
   const all = await ledgerAccounts(tx);
   const posting = inChart(rule, chartOf(all, "cgnc", ["pca"]), chartOf(all, entity.accountingProfile.base, entity.accountingProfile.overlays));
   if (!posting) throw new Error(`${source}: an account has no home in this chart`); // a rule bug: accounts.test.ts
@@ -119,7 +118,7 @@ const lockAsset = async (tx: Tx, ctx: TenantContext, id: string) => {
  * SPEC-finance FC1: the owner registers an asset. Acquired: posts D the asset account (+ 34551) / C 5161, 5141, or on
  * credit 4481, or 1486 when its last payment day is more than 12 months away (FQ23), on its day, source
  * `asset:<id>:acq`. In the opening balance: posts nothing, the opening entry carries it (FCX3). The id comes from the
- * form: the same form twice registers and posts once. A `cash_book` entity: the register only.
+ * form: the same form twice registers and posts once. A `cash_book` entity the same (FQ27).
  */
 export async function createFixedAsset(ctx: TenantContext, input: unknown, clock: Clock = systemClock): Promise<Result<void, AssetWriteError>> {
   if (!can(ctx, "finance.manage")) return fail("FORBIDDEN");
@@ -219,7 +218,6 @@ export async function payFixedAsset(ctx: TenantContext, input: unknown, clock: C
   if (inFuture(p.day, clock)) return fail("DAY_IN_FUTURE");
   const entity = await entityOf(ctx);
   if (!entity.ok) return entity;
-  if (entity.value.accountingProfile.books !== "ledger") return fail("CASH_BOOK_NO_PAYMENT"); // no 4481 to pay off
   return atomically(async (tx): Promise<Result<void, AssetWriteError>> => {
     const row = await lockAsset(tx, ctx, p.assetId); // two payments at once: one after the other
     if (!row) return fail("NOT_FOUND");
@@ -265,7 +263,8 @@ async function owedOn(tx: Tx, ctx: TenantContext, ids: string[]): Promise<Map<st
 /**
  * FC1: sold or scrapped. On its day (OD): the depreciation of the fiscal year up to the disposal month, the asset
  * leaving at its cost, and the price on 7513, source `asset:<id>:disposal`. The close run (T103) leaves that year's
- * months out: `ScheduleYear.toDisposal`. A locked month refuses it (T101), nothing posted.
+ * months out: `ScheduleYear.toDisposal`. A `cash_book` entity, which posts no depreciation: `cashBookDisposalPostings`
+ * (FQ27). A locked month refuses it (T101), nothing posted.
  */
 export async function disposeFixedAsset(ctx: TenantContext, input: unknown, clock: Clock = systemClock): Promise<Result<void, AssetWriteError>> {
   if (!can(ctx, "finance.manage")) return fail("FORBIDDEN");
@@ -284,8 +283,7 @@ export async function disposeFixedAsset(ctx: TenantContext, input: unknown, cloc
     const treasuryId = price > 0n ? d.treasuryId : null;
     const fits = await treasuryFits(tx, ctx, treasuryId, d.receivedIn);
     if (!fits.ok) return fits;
-    const asset = { ...facts(row), disposedOn: day, category: row.category as AssetCategory, label: row.label, amount: row.amountCentimes };
-    for (const { version, posting } of disposalPostings(asset, price, d.receivedIn, treasuryId, entity.value.fiscalYearStartMonth)) {
+    for (const { version, posting } of disposalOf(row, entity.value, day, price, d.receivedIn, treasuryId)) {
       const posted = await post(tx, ctx, entity.value, disposalSource(row.id), version, day, posting);
       if (!posted.ok) return posted;
     }
@@ -293,6 +291,56 @@ export async function disposeFixedAsset(ctx: TenantContext, input: unknown, cloc
     await audit(tx, ctx, { entity: "FixedAsset", entityId: row.id, action: "dispose", after: { day, priceCentimes: d.priceCentimes, receivedIn: d.receivedIn, treasuryId } });
     return ok(undefined);
   });
+}
+
+const disposalOf = (row: FixedAsset, entity: LegalEntityDto, day: FarmDay, price: bigint, receivedIn: "cash" | "bank", treasuryId: string | null) => {
+  const asset = { ...facts(row), disposedOn: day, category: row.category as AssetCategory, label: row.label, amount: row.amountCentimes };
+  return entity.accountingProfile.books === "ledger"
+    ? disposalPostings(asset, price, receivedIn, treasuryId, entity.fiscalYearStartMonth)
+    : cashBookDisposalPostings(asset, price, receivedIn, treasuryId);
+};
+
+/**
+ * FQ27 (2026-12-16), FN7: what an asset registered before it posted nothing (a `cash_book` entity's) gets now, its
+ * acquisition and its disposal, each on its own day, or the 1st of the first open month when that month is locked
+ * (FN5). The cash box or bank account and how the price came in are read from the asset's audit, written with it. The
+ * posting run (`postPending`) calls it while `unpostedAssets` finds one; the source keys make a second run a no-op.
+ */
+export async function postUnpostedAssets(ctx: TenantContext, entity: LegalEntityDto): Promise<number> {
+  let posted = 0;
+  for (const { id } of await unpostedAssets(db, ctx)) {
+    posted += await db.$transaction(async (tx) => {
+      const row = await lockAsset(tx, ctx, id); // two runs at once: one after the other
+      if (!row || row.legalEntityId !== entity.id) return 0;
+      const locked = await lockedMonths(tx, ctx, entity.id);
+      const openDay = (day: FarmDay) => (locked.has(monthOf(day)) ? (`${firstOpenMonth(monthOf(day), locked)}-01` as FarmDay) : day);
+      const audited = async (action: string) =>
+        ((await tx.auditEvent.findFirst({ where: { organizationId: ctx.organizationId, entity: "FixedAsset", entityId: id, action }, orderBy: { serverReceivedAt: "desc" } }))?.after ?? {}) as {
+          treasuryId?: string | null;
+          receivedIn?: "cash" | "bank";
+        };
+      const steps: { source: string; version: number; day: FarmDay; posting: Posting }[] = [];
+      const paidWith = row.paidWith as AssetPaidWith | null;
+      if (paidWith && !(await sourceAlreadyPosted(tx, ctx, { module: "finance", id: acquisitionSource(id), version: 1 }))) {
+        const treasuryId = paidWith === "credit" ? null : ((await audited("create")).treasuryId ?? null);
+        const posting = acquisitionPosting({ category: row.category as AssetCategory, label: row.label, cost: row.costCentimes, amount: row.amountCentimes, paidWith, treasuryId }, debtOf(row));
+        steps.push({ source: acquisitionSource(id), version: 1, day: dayOf(row.acquiredOn), posting });
+      }
+      if (row.disposedOn && !(await tx.journalEntry.count({ where: { organizationId: ctx.organizationId, sourceModule: "finance", sourceId: disposalSource(id) } }))) {
+        const disposal = await audited("dispose");
+        const price = row.disposalPriceCentimes ?? 0n;
+        for (const { version, posting } of disposalOf(row, entity, dayOf(row.disposedOn), price, disposal.receivedIn ?? "cash", price > 0n ? (disposal.treasuryId ?? null) : null)) {
+          steps.push({ source: disposalSource(id), version, day: dayOf(row.disposedOn), posting });
+        }
+      }
+      for (const s of steps) {
+        const r = await post(tx, ctx, entity, s.source, s.version, openDay(s.day), s.posting);
+        if (!r.ok) throw new Error(`${s.source}: ${r.error}`); // a rule or seed bug: retried at the next run
+      }
+      return steps.length;
+    });
+  }
+  return posted;
 }
 
 /** FC1, FCX4: the close run's depreciation kind for the fiscal year starting on `yearFrom` (T103), in the rule's accounts. */

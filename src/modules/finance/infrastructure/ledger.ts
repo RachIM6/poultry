@@ -4,7 +4,7 @@ import type { TenantContext } from "@/lib/tenant";
 import type { Line } from "@/modules/finance/domain/entry";
 import type { TreasuryKind } from "@/modules/finance/domain/treasury";
 import type { AccountRow } from "@/modules/finance/schema";
-import type { Journal } from "@/generated/prisma/client";
+import { Prisma, type Journal } from "@/generated/prisma/client";
 
 export type EntryRow = {
   id: string;
@@ -108,22 +108,35 @@ export async function moveCursor(tx: Tx, ctx: TenantContext, source: string, ver
   await tx.postingCursor.update({ where: { organizationId_source: { organizationId: ctx.organizationId, source } }, data: { version } });
 }
 
+// FQ27 (2026-12-16): an asset of organisation `a` whose acquisition or disposal posted nothing, though it posts now: a
+// `cash_book` entity's, registered before. An asset in the opening balance scrapped for nothing posts nothing.
+const unpostedAsset = Prisma.sql`
+  (a."paidWith" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "JournalEntry" e WHERE e."sourceModule" = 'finance' AND e."sourceId" = 'asset:' || a.id || ':acq'))
+  OR (a."disposedOn" IS NOT NULL AND (a."paidWith" IS NOT NULL OR a."disposalPriceCentimes" > 0)
+    AND NOT EXISTS (SELECT 1 FROM "JournalEntry" e WHERE e."sourceModule" = 'finance' AND e."sourceId" = 'asset:' || a.id || ':disposal'))`;
+
+/** FQ27: the organisation's assets `postUnpostedAssets` posts, in id order (UUIDv7: registration order). */
+export const unpostedAssets = (tx: Tx, ctx: TenantContext) =>
+  tx.$queryRaw<{ id: string }[]>`SELECT a.id FROM "FixedAsset" a WHERE a."organizationId" = ${ctx.organizationId}::uuid AND (${unpostedAsset}) ORDER BY a.id`;
+
 /**
- * FN7, §9 "Postings catch up": organisations with a change recorded past a source's cursor, up to `limit`, in random
- * order so a few that keep failing don't hold the others back; `organizationId`: that one only. A tombstone counts: a
- * cancelled sale or purchase reverses its entry (§9 "Cancelled records"), and every source's reader moves past one.
+ * FN7, §9 "Postings catch up": organisations with a change recorded past a source's cursor, or an asset not posted yet
+ * (FQ27), up to `limit`, in random order so a few that keep failing don't hold the others back; `organizationId`: that
+ * one only. A tombstone counts: a cancelled sale or purchase reverses its entry (§9 "Cancelled records"), and every
+ * source's reader moves past one.
  */
 export async function pendingOrganizations(tx: Tx, sources: { name: string; entity: string }[], limit: number, organizationId: string | null = null): Promise<string[]> {
   const rows = await tx.$queryRaw<{ organizationId: string }[]>`
     SELECT v."organizationId" FROM "SyncVersion" v
     WHERE (${organizationId}::uuid IS NULL OR v."organizationId" = ${organizationId}::uuid)
-      AND EXISTS (
+      AND (EXISTS (
         SELECT 1 FROM unnest(${sources.map((s) => s.name)}::text[], ${sources.map((s) => s.entity)}::text[]) AS s(source, entity)
         WHERE EXISTS (
           -- the cursor as a subquery, not a join: the index then seeks past it (organizationId, entity, version)
           SELECT 1 FROM "Change" c
           WHERE c."organizationId" = v."organizationId" AND c.entity = s.entity
             AND c.version > COALESCE((SELECT p.version FROM "PostingCursor" p WHERE p."organizationId" = v."organizationId" AND p.source = s.source), 0)))
+        OR EXISTS (SELECT 1 FROM "FixedAsset" a WHERE a."organizationId" = v."organizationId" AND (${unpostedAsset})))
     ORDER BY random() LIMIT ${limit}`;
   return rows.map((r) => r.organizationId);
 }

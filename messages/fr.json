@@ -1036,7 +1036,6 @@
     "OPENING_LIFE_OVER": "La durée est déjà écoulée à l’ouverture alors qu’il reste à amortir : vérifiez la durée ou le cumul.",
     "ALREADY_DISPOSED": "Cette immobilisation est déjà cédée.",
     "DISPOSAL_BEFORE_IN_SERVICE": "La cession ne peut pas précéder la mise en service, ni les soldes d’ouverture.",
-    "CASH_BOOK_NO_PAYMENT": "Pas de paiement de dette dans le livre des recettes et dépenses : sans le compte 4481, la dette sur immobilisation n’y est pas suivie.",
     "CASH_BOOK_NO_CLOSE": "Pas de clôture dans le livre des recettes et dépenses : il n’a pas de bilan.",
     "COUNT_FROZEN": "Les écritures de clôture de cet exercice sont comptabilisées : le comptage ne peut plus changer.",
     "YEAR_NOT_ENDED": "L’exercice n’est pas terminé : il se clôture après son dernier jour.",
@@ -2115,7 +2114,7 @@
     },
     "disposeSave": "Enregistrer la cession",
     "disposedSaved": "Cession enregistrée.",
-    "cashBook": "Livre des recettes et dépenses : le registre et les plans d’amortissement seulement. Rien n’est comptabilisé, et la sortie de caisse ou de banque de l’achat n’apparaît pas dans le livre (question posée à l’expert-comptable)."
+    "cashBook": "Livre des recettes et dépenses : le paiement d’une immobilisation y figure en dépense, le jour où il est fait (achetée à crédit, à chaque paiement), et le prix de cession en recette. Les plans d’amortissement sont indicatifs : aucune dotation n’est comptabilisée, faute de clôture."
   },
   "Loans": {
     "scheduleShow": "Échéancier",

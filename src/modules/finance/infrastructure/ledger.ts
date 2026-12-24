@@ -139,6 +139,12 @@ export async function standingEntryFor(tx: Tx, ctx: TenantContext, module: strin
   return { id: e.id, journal: e.journal, day: dayOf(e.day), lines: e.lines.map((l) => ({ account: l.account, debit: l.debitCentimes, credit: l.creditCentimes, treasuryId: l.treasuryId })) };
 }
 
+/** The source ids of a module that start with `prefix` and have an entry (T125: the culls, one source per flock and day). */
+export async function sourceIdsStartingWith(tx: Tx, ctx: TenantContext, module: string, prefix: string): Promise<string[]> {
+  const rows = await tx.journalEntry.findMany({ where: { organizationId: ctx.organizationId, sourceModule: module, sourceId: { startsWith: prefix } }, distinct: ["sourceId"], select: { sourceId: true } });
+  return rows.flatMap((r) => (r.sourceId ? [r.sourceId] : []));
+}
+
 /** FN8: when a source record's first entry was posted, null if never. */
 export async function firstPostedAt(tx: Tx, ctx: TenantContext, module: string, sourceId: string): Promise<Date | null> {
   const e = await tx.journalEntry.findFirst({ where: { organizationId: ctx.organizationId, sourceModule: module, sourceId }, orderBy: { sourceVersion: "asc" }, select: { createdAt: true } });

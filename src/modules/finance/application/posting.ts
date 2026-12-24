@@ -11,7 +11,7 @@ import { instrumentStepsChangedSince, paymentsChangedSince, salesChangedSince } 
 import { advancesChangedSince, payMonthsChangedSince, payPaymentsChangedSince } from "@/modules/workforce";
 import { monthPeriod } from "@/modules/finance/domain/batch";
 import { freezeClosedBatches } from "@/modules/finance/application/batch-results";
-import { layEvents } from "@/modules/finance/application/hens";
+import { layEvents, postCulls } from "@/modules/finance/application/hens";
 import { deliveryPayments } from "@/modules/finance/application/placements";
 import { alertThresholdOnce } from "@/modules/finance/application/threshold";
 import { openBooks, postEntry } from "@/modules/finance/application/ledger";
@@ -240,6 +240,7 @@ export async function postPending(pusher: TenantContext): Promise<number> {
     }
   }
   await freezeClosedBatches(ctx); // FN14: a batch that closed in this push gets its allocation frozen
+  if (hensMethodOf(entity.accountingProfile, entity.hensMethod) === "classic") posted += await db.$transaction((tx) => postCulls(tx, ctx, entity.id), SYNC_TX); // FC6: culls on their day (T125)
   if (posted > 0) await alertThresholdOnce(ctx); // FN17: the 90 % notification, once a fiscal year
   return posted;
 }

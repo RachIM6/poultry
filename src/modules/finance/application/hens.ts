@@ -1,25 +1,41 @@
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
-import { db, type Tx } from "@/lib/db";
+import { db, SYNC_TX, type Tx } from "@/lib/db";
 import { addFarmDays, type FarmDay } from "@/lib/kernel/farm-day";
 import { parseCentimes } from "@/lib/kernel/money";
 import { fail, ok, type Result } from "@/lib/kernel/result";
 import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { houseAreas, legalEntityIn, listLegalEntities, type LegalEntityDto } from "@/modules/farm-registry";
-import { batchesForFinance, type PlacementChange } from "@/modules/flock";
+import { batchesForFinance, type BatchMoneyFacts, type PlacementChange } from "@/modules/flock";
 import { placedAssets } from "@/modules/finance/application/assets";
 import { batchResultsIn } from "@/modules/finance/application/batch-results";
 import { closePosted } from "@/modules/finance/application/count";
 import { assetCost } from "@/modules/finance/domain/assets";
-import { closeSource } from "@/modules/finance/domain/close";
+import { postVersion } from "@/modules/finance/application/ledger";
+import { closeAction, closeSource, type CloseAction } from "@/modules/finance/domain/close";
 import { countDay, countYearOf } from "@/modules/finance/domain/count";
-import { fiscalYearOf } from "@/modules/finance/domain/entry";
-import { HENS_ADULTS, classicYearEnd, productionCosts, flockYear, hensMethodOf, simplifiedProvision, simplifiedValue, simplifiedYearEnd, type HensMethod } from "@/modules/finance/domain/hens";
+import { firstOpenMonth, fiscalYearOf, monthOf } from "@/modules/finance/domain/entry";
+import {
+  CULL_PREFIX,
+  HENS_ADULTS,
+  classicYearEnd,
+  cullPosting,
+  cullsInClose,
+  cullSource,
+  productionCosts,
+  flockYear,
+  hensMethodOf,
+  simplifiedProvision,
+  simplifiedValue,
+  simplifiedYearEnd,
+  type HensMethod,
+  type LayingFlock,
+} from "@/modules/finance/domain/hens";
 import type { FarmEvent, Posting } from "@/modules/finance/domain/posting";
 import { depreciationToDay, PRODUCTION_EXPENSE_CATEGORIES } from "@/modules/finance/domain/production-cost";
-import { standingEntryFor } from "@/modules/finance/infrastructure/ledger";
+import { lockedMonths, sourceIdsStartingWith, standingEntryFor, yearClose } from "@/modules/finance/infrastructure/ledger";
 
 // SPEC-finance FC6 (T114, T115): laying hens and their pullets at the close, and at the transfer to lay. Reads flock
 // through its index; writes only HensSchedule (the simplified current values go through saveYearEndValues), also typed
@@ -134,17 +150,109 @@ export async function hensAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntit
   const flocks = [];
   // The laying flocks on 23711 this year: their value there is what the purchase or the transfer posted (the books).
   for (const b of batches.filter((x) => x.species === "layer" && (x.closedOn === null || x.closedOn >= year.from))) {
-    const posted = [await standingEntryFor(tx, ctx, "flock", b.id), await standingEntryFor(tx, ctx, "flock", `lay:${b.id}`)];
-    const entry = posted.flatMap((e) => e?.lines ?? []).reduce((s, l) => s + (l.account === HENS_ADULTS ? l.debit : 0n), 0n);
+    const entry = await adultsValue(tx, ctx, b.id);
     if (entry === 0n) continue; // not on 23711: bought before T115 or free
     const schedule = scheduleOf.get(b.id);
-    const fy = schedule && flockYear({ entry, entryDay: b.placedOn as FarmDay, lifeMonths: schedule.lifeMonths, cullValue: schedule.cullValueCentimes, started: b.started, out: b.out, sold: b.soldOut, closedOn: b.closedOn }, year.from, year.to);
+    const fy = schedule && flockYear(layingFlock(b, entry, schedule), year.from, year.to);
     if (fy) flocks.push(fy);
     lines.push({ ...lineOf(b), ...none, entry, charge: fy ? fy.charge : 0n, lifeMonths: schedule?.lifeMonths ?? null, cullValue: schedule?.cullValueCentimes ?? null, missing: !schedule });
   }
   const capitalised = lines.reduce((s, l) => s + (l.species === "pullet" ? l.entry : 0n), 0n);
   return { method, lines, posting: classicYearEnd(capitalised, flocks) };
 }
+
+/** A layer batch's value on 23711 (classic): what its purchase or its transfer to lay posted (the books); 0 when not there. */
+async function adultsValue(tx: Tx, ctx: TenantContext, batchId: string) {
+  const posted = [await standingEntryFor(tx, ctx, "flock", batchId), await standingEntryFor(tx, ctx, "flock", `lay:${batchId}`)];
+  return posted.flatMap((e) => e?.lines ?? []).reduce((s, l) => s + (l.account === HENS_ADULTS ? l.debit : 0n), 0n);
+}
+
+const layingFlock = (b: BatchMoneyFacts, entry: bigint, s: { lifeMonths: number; cullValueCentimes: bigint }): LayingFlock => ({
+  entry,
+  entryDay: b.placedOn as FarmDay,
+  lifeMonths: s.lifeMonths,
+  cullValue: s.cullValueCentimes,
+  started: b.started,
+  out: b.out,
+  sold: b.soldOut,
+  closedOn: b.closedOn,
+});
+
+/** A cull's entry to post: `to`, its fiscal year's last day; `day`, its day or the first open month after it (FN5). */
+type CullEntry = { source: string; to: FarmDay; day: FarmDay; posting: Posting | null; action: CloseAction };
+const pending = (a: CloseAction) => a === "post" || a === "repost" || a === "reverse";
+
+/**
+ * FC6 classic (T125; FQ8, the accountant's opinion of 2026-12-16): each laying flock's exit entry on its cull day
+ * (`cullPosting`), source `cull:<batch>:<cull day>` (FN7 versions), dated that day or the first open month after it
+ * (FN5). The lines decide whether it changed, not the day: an entry already moved to an open month stays there. Only
+ * the fiscal years not closed (FCX6) whose "hens" close entry doesn't carry its culls (`cullsInClose`, a run before
+ * T125): a closed year is never posted again, and the close run posting the other year again hands its culls over. A
+ * cull no longer there (a sale cancelled or moved, the batch reopened) is reversed. A flock without its schedule posts
+ * nothing yet: typing it does (`saveHensSchedules`). Any other method: nothing.
+ */
+async function cullPlan(tx: Tx, ctx: TenantContext, entity: LegalEntityDto): Promise<CullEntry[]> {
+  if (hensMethodOf(entity.accountingProfile, entity.hensMethod) !== "classic") return [];
+  const [schedules, posted] = await Promise.all([
+    tx.hensSchedule.findMany({ where: { organizationId: ctx.organizationId, legalEntityId: entity.id } }),
+    sourceIdsStartingWith(tx, ctx, "finance", CULL_PREFIX),
+  ]);
+  if (schedules.length === 0 && posted.length === 0) return []; // most pushes: no laying flock on the books
+  // ponytail: every batch's facts and every cull of the open years, recomputed on each posting run once a schedule is
+  // typed; narrow to the layer batches changed since the last run if pushes slow down.
+  const [batches, locked] = await Promise.all([batchesForFinance(tx, ctx), lockedMonths(tx, ctx, entity.id)]);
+  const start = entity.fiscalYearStartMonth;
+  const open = new Map<string, boolean>();
+  const yearOf = async (day: FarmDay) => {
+    const { from, to } = fiscalYearOf(day, start);
+    if (!open.has(to)) {
+      const close = await standingEntryFor(tx, ctx, "finance", closeSource("hens", entity.id, Number(to.slice(0, 4))));
+      open.set(to, !(await yearClose(tx, ctx, entity.id, to)) && !(close && cullsInClose(close.lines)));
+    }
+    return open.get(to) ? { from, to } : null;
+  };
+  const wanted = new Map<string, Posting | null>();
+  const scheduleOf = new Map(schedules.map((s) => [s.batchId, s]));
+  for (const b of batches) {
+    const schedule = b.species === "layer" ? scheduleOf.get(b.id) : undefined;
+    if (!schedule) continue;
+    const entry = await adultsValue(tx, ctx, b.id);
+    if (entry === 0n) continue; // not on 23711
+    const done = new Set<string>();
+    for (const day of [...b.soldOut.map((s) => s.day), ...(b.closedOn ? [b.closedOn] : [])]) {
+      const year = await yearOf(day as FarmDay);
+      if (!year || done.has(year.to)) continue;
+      done.add(year.to);
+      for (const c of flockYear(layingFlock(b, entry, schedule), year.from, year.to).culls) wanted.set(cullSource(b.id, c.day), cullPosting(c));
+    }
+  }
+  const plan: CullEntry[] = [];
+  for (const source of new Set([...wanted.keys(), ...posted])) {
+    const day = source.slice(-10) as FarmDay;
+    if (!wanted.has(source) && !(await yearOf(day))) continue; // a closed year, or one whose close entry carries its culls
+    const posting = wanted.get(source) ?? null;
+    const standing = await standingEntryFor(tx, ctx, "finance", source);
+    const moved = locked.has(monthOf(day)) ? (`${firstOpenMonth(monthOf(day), locked)}-01` as FarmDay) : day;
+    plan.push({ source, to: fiscalYearOf(day, start).to, day: moved, posting, action: closeAction(standing, posting && { day: standing?.day ?? moved, lines: posting.lines }) });
+  }
+  return plan;
+}
+
+/**
+ * FC6 classic (T125): posts the culls' exit entries that changed (`cullPlan`), in the caller's transaction, the legal
+ * entity row-locked as the close run. Called by the posting run (FN7), a schedule typed and the close run. Returns the
+ * entries posted.
+ */
+export async function postCulls(tx: Tx, ctx: TenantContext, legalEntityId: string): Promise<number> {
+  const entity = await legalEntityIn(tx, ctx, legalEntityId);
+  if (!entity) return 0;
+  let posted = 0;
+  for (const c of await cullPlan(tx, ctx, entity)) if (pending(c.action)) posted += await postVersion(tx, ctx, entity.id, c.source, c.day, c.posting);
+  return posted;
+}
+
+/** FCX6: a cull of the fiscal year ending on `to` still to post: the year close waits for the close run, which posts it. */
+export const cullsPending = async (tx: Tx, ctx: TenantContext, entity: LegalEntityDto, to: FarmDay) => (await cullPlan(tx, ctx, entity)).some((c) => c.to === to && pending(c.action));
 
 /** The close run's "hens" kind (FCX4, FC6). */
 export const closeHens = async (tx: Tx, ctx: TenantContext, entity: LegalEntityDto, year: FiscalYear): Promise<Posting | null> => (await hensAtClose(tx, ctx, entity, year)).posting;
@@ -211,8 +319,9 @@ export async function saveHensSchedules(ctx: TenantContext, input: unknown): Pro
       await putSchedule(tx, ctx, entity.id, id, schedule);
       changed++;
     }
+    if (changed > 0) await postCulls(tx, ctx, entity.id); // T125: culls recorded before the schedule post now
     return ok(changed);
-  });
+  }, SYNC_TX); // with the culls' postings: Prisma's 5 s default is too short on a busy host, as the close run's
 }
 
 /** What was typed, checked: a laying period of 1 to MAX_LIFE whole months, a cull value within the entry value; else null. */

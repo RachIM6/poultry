@@ -40,6 +40,9 @@ const DEFAULTS: Record<LegalForm, Omit<AccountingProfile, "coOwnerShares">> = {
 /** FN1: the books the owner may pick. Companies and GIEs keep full double-entry books (law 9-88). */
 export const booksAllowed = (form: LegalForm): Books[] => (DEFAULTS[form].books === "ledger" ? ["ledger"] : ["cash_book", "ledger"]);
 
+/** SPEC-finance FC6, FQ25 (the accountant's opinion of 2026-12-16): the simplified method serves the PCA alone (7151 / 7152). */
+export const hensMethodsAllowed = (profile: Pick<AccountingProfile, "overlays">): HensMethod[] => (profile.overlays.includes("pca") ? ["classic", "simplified"] : ["classic"]);
+
 export const accountingProfileOf = (form: LegalForm, choices: AccountingChoices = { books: null, pcaOverlay: null }): AccountingProfile => {
   const d = DEFAULTS[form];
   const pca = choices.pcaOverlay ?? d.overlays.includes("pca");

@@ -4,7 +4,7 @@ import { fail, ok, type Result } from "@/lib/kernel/result";
 import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { listLegalEntities } from "@/modules/farm-registry";
-import { consumptionsBetween, type Consumption } from "@/modules/sales";
+import { consumptionsBetween, toValue, type Consumption } from "@/modules/sales";
 import { catchUpBooks } from "@/modules/finance/application/posting";
 import { unpostedDeliveryPayments } from "@/modules/finance/application/placements";
 import { cashBookOf, trialBalance } from "@/modules/finance/domain/books";
@@ -16,7 +16,6 @@ import { ledgerAccounts, lockedMonths, yearClose } from "@/modules/finance/infra
 import { entryTags } from "@/modules/finance/application/tags";
 import type { EntryTags } from "@/modules/finance/domain/export";
 import { cashBookAccount } from "@/modules/finance/domain/contribution";
-import { unpostedConsumption } from "@/modules/finance/domain/posting";
 import type { TreasuryKind } from "@/modules/finance/domain/treasury";
 
 // piece, receipt, reversed: a manual entry's (FCX3), from its ManualEntry row; reversed: cancelled already (FN5)
@@ -30,7 +29,7 @@ export type Books = {
   labels: Record<string, string>; // account number → its label in the chart
   cashBook: ReturnType<typeof cashBookOf>;
   tags: EntryTags; // FN16, FN18: each entry's party, farm, house and batch, from the record it posts
-  unposted: (Consumption & { reason: NonNullable<ReturnType<typeof unpostedConsumption>> })[]; // FC7: the month's home consumptions that post nothing, and why
+  unposted: Consumption[]; // FC7, FQ31: the month's home consumptions « à valoriser », which post nothing until their price is typed
   unpostedDeliveries: Awaited<ReturnType<typeof unpostedDeliveryPayments>>; // §9 "Chicks paid on delivery": the month's that didn't post
   // `ledger` entities only:
   journals?: { journal: string; entries: Entry[] }[];
@@ -80,11 +79,7 @@ export async function readBooks(ctx: TenantContext, month: string): Promise<Resu
   const labels = Object.fromEntries(accounts.map((a) => [a.number, a.label]));
   const inMonth = await entriesBetween(ctx, entity.id, period.from, period.to);
   const chart = chartOf(accounts, entity.accountingProfile.base, entity.accountingProfile.overlays);
-  const everything = chartOf(accounts, "cgnc", ["pca"]);
-  const unposted = (await consumptionsBetween(db, ctx, period.from, period.to)).flatMap((c) => {
-    const reason = unpostedConsumption({ type: "consumption", id: c.id, day: c.day as FarmDay, amount: c.amountCentimes, takenBy: c.takenBy, individual: entity.form === "individual" }, everything, chart);
-    return reason ? [{ ...c, reason }] : [];
-  });
+  const unposted = (await consumptionsBetween(db, ctx, period.from, period.to)).filter(toValue);
   const locked = [...(await lockedMonths(db, ctx, entity.id))].sort();
   const ledger = entity.accountingProfile.books === "ledger";
   const books: Books = {

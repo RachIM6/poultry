@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountingProfileOf, booksAllowed, LEGAL_FORMS, parseOnboarding, RegisterKeeper } from "./schema";
+import { accountingProfileOf, booksAllowed, hensMethodsAllowed, LEGAL_FORMS, parseOnboarding, RegisterKeeper } from "./schema";
 
 describe("accountingProfileOf (SPEC F1, SPEC-finance FN1, ADR-010 §2)", () => {
   it.each([
@@ -23,6 +23,11 @@ describe("accountingProfileOf (SPEC F1, SPEC-finance FN1, ADR-010 §2)", () => {
     expect(booksAllowed("company")).toEqual(["ledger"]);
     expect(booksAllowed("gie")).toEqual(["ledger"]);
     for (const form of ["individual", "indivision", "cooperative", "association"] as const) expect(booksAllowed(form)).toEqual(["cash_book", "ledger"]);
+  });
+
+  it("offers the hens' simplified method only with the PCA (SPEC-finance FC6, FQ25)", () => {
+    expect(hensMethodsAllowed({ overlays: ["pca"] })).toEqual(["classic", "simplified"]);
+    expect(hensMethodsAllowed({ overlays: [] })).toEqual(["classic"]);
   });
 
   it("covers the 6 forms of the spec", () => {

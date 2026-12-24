@@ -154,7 +154,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
     </ValuesForm>
   );
 
-  // FC5, FQ18 (T113): the eggs counted (else in the books) × the owner's value per egg; with the PCA off, nothing posts (FQ25).
+  // FC5, FQ18 (T113): the eggs counted (else in the books) × the owner's value per egg; on 3151 with the PCA off (FQ25, T126).
   // The suggestion (FQ18) says what it is based on, or why there is none.
   const suggestion = (s: EggCostView) =>
     s.perEgg === null ? (
@@ -212,7 +212,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
     </ValuesForm>
   );
 
-  // FC6 (T114, T115): with the PCA off nothing is valued (FQ25).
+  // FC6 (T114, T115): with the PCA off, the classic method only (FQ25, T126); `method` null: not valued (no ledger).
   type Hen = CloseHensView["lines"][number];
   const flock = (h: Hen) => `${h.houseName} · ${t(`Types.${h.species}`)}`;
   const required = (h: Hen) => h.missing && <span className="block text-sm whitespace-normal text-alert-fg">{t("Close.valueRequired")}</span>;

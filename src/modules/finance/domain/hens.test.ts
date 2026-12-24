@@ -154,10 +154,18 @@ describe("laying hens, classic method (FC6, T115)", () => {
   });
 
   it("tells a close entry posted before T125, which carries its culls, from one that doesn't", () => {
-    expect(cullsInClose([{ account: "28371", debit: 26_036n, credit: 0n }, { account: "6187", debit: 36_964n, credit: 0n }, { account: "23711", debit: 0n, credit: 63_000n }])).toBe(true);
-    expect(cullsInClose([{ account: "6513", debit: 1n, credit: 0n }, { account: "23711", debit: 0n, credit: 1n }])).toBe(true);
-    expect(cullsInClose([{ account: "61937", debit: 43_393n, credit: 0n }, { account: "28371", debit: 0n, credit: 43_393n }])).toBe(false);
-    expect(cullsInClose([{ account: "23962", debit: 5_000n, credit: 0n }, { account: "71431", debit: 0n, credit: 5_000n }])).toBe(false);
+    const pca = (a: string) => a;
+    expect(cullsInClose([{ account: "28371", debit: 26_036n, credit: 0n }, { account: "6187", debit: 36_964n, credit: 0n }, { account: "23711", debit: 0n, credit: 63_000n }], pca)).toBe(true);
+    expect(cullsInClose([{ account: "6513", debit: 1n, credit: 0n }, { account: "23711", debit: 0n, credit: 1n }], pca)).toBe(true);
+    expect(cullsInClose([{ account: "61937", debit: 43_393n, credit: 0n }, { account: "28371", debit: 0n, credit: 43_393n }], pca)).toBe(false);
+    expect(cullsInClose([{ account: "23962", debit: 5_000n, credit: 0n }, { account: "71431", debit: 0n, credit: 5_000n }], pca)).toBe(false);
+  });
+
+  it("reads a close entry in the entity's chart: with the PCA off, the exit lines are on 2838 and 6513 (FQ25, T126)", () => {
+    const cgnc = (a: string) => ({ "28371": "2838", "6187": "6513", "61937": "61938", "23711": "2380", "23962": "2398", "71431": "7143" })[a] ?? a;
+    expect(cullsInClose([{ account: "2838", debit: 26_036n, credit: 0n }, { account: "6513", debit: 36_964n, credit: 0n }, { account: "2380", debit: 0n, credit: 63_000n }], cgnc)).toBe(true);
+    expect(cullsInClose([{ account: "61938", debit: 43_393n, credit: 0n }, { account: "2838", debit: 0n, credit: 43_393n }], cgnc)).toBe(false);
+    expect(cullsInClose([{ account: "2398", debit: 5_000n, credit: 0n }, { account: "7143", debit: 0n, credit: 5_000n }], cgnc)).toBe(false);
   });
 
   it("capitalises at the transfer to lay what no close did, then clears 23962 into 23711 (FQ7c)", () => {
@@ -256,9 +264,9 @@ describe("laying hens, simplified method (FC6, T114)", () => {
 });
 
 describe("laying hens' books (FC6)", () => {
-  it("values the hens only in a ledger with the PCA (FQ25: nothing with the PCA off, no balance sheet in a cash book)", () => {
+  it("values the hens in a ledger, by the classic method only with the PCA off (FQ25); a cash book has no balance sheet", () => {
     expect(hensMethodOf({ books: "ledger", overlays: ["pca"] }, "simplified")).toBe("simplified");
-    expect(hensMethodOf({ books: "ledger", overlays: [] }, "classic")).toBeNull();
+    expect(hensMethodOf({ books: "ledger", overlays: [] }, "simplified")).toBe("classic"); // FQ25: the PCA off, classic only
     expect(hensMethodOf({ books: "cash_book", overlays: ["pca"] }, "classic")).toBeNull();
   });
 });

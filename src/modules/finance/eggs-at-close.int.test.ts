@@ -168,12 +168,15 @@ describe("eggs at the close (SPEC-finance FC5, FQ18, T113)", () => {
     expect(await closeFiscalYear(owner, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
   });
 
-  it("with the PCA off, lists the eggs but posts nothing for them and needs no value (FQ25: 3152 lands on 315, which has sub-accounts)", async () => {
-    expect(await closePreview(other, 2025, clock)).toMatchObject({ ok: true, value: { eggs: [{ farm: "Ferme Rif", quantity: 600, posted: false, missing: false, value: 0n }] } });
-    expect(await saveYearEndValues(other, { year: 2025, values: { [ids.otherFarm]: "0,90" } })).toEqual({ ok: false, error: "INVALID_INPUT" });
+  // T126: FQ25, the accountant's opinion of 2026-12-16: with the PCA off, 3152 lands on 3151 Produits finis (groupe A).
+  it("with the PCA off, values the eggs as with it and posts them on 3151 (FQ25)", async () => {
+    expect(await closePreview(other, 2025, clock)).toMatchObject({ ok: true, value: { eggs: [{ farm: "Ferme Rif", quantity: 600, posted: true, missing: true, value: 0n }] } });
+    expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: false, error: "EGG_VALUE_MISSING" });
     expect(await saveYearEndValues(other, { year: 2025, values: { [ids.farm]: "0,90" } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // not its farm
-    expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
-    expect(await db.journalLine.count({ where: { entry: { legalEntityId: otherEntity }, account: { in: ["3152", "315", "71321"] } } })).toBe(0);
+    expect(await saveYearEndValues(other, { year: 2025, values: { [ids.otherFarm]: "0,90" } })).toEqual({ ok: true, value: 1 });
+    expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: true, value: 1 });
+    expect(await linesOf(`close:stock:${otherEntity}:2025`)).toEqual([["2025-12-31", "3151", 54_000n, 0n], ["2025-12-31", "71321", 0n, 54_000n]]); // 600 × 0,90
+    expect(await db.journalLine.count({ where: { entry: { legalEntityId: otherEntity }, account: { in: ["3152", "315"] } } })).toBe(0);
   });
 
   it("keeps a cash_book entity without a close: its eggs are counted, nothing is valued or posted (FCX4)", async () => {

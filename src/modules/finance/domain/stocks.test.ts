@@ -111,14 +111,14 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
 describe("eggs at the close (SPEC-finance FC5, FQ18, T113)", () => {
   const stock = [{ farmId: "f1", eggs: 12_000 }, { farmId: "f2", eggs: 3_000 }, { farmId: "f3", eggs: 500 }];
   it("values the counted eggs, else the book ones, × the owner's value per egg; requires a value, not for eggs counted 0", () => {
-    const eggs = eggsAtClose(stock, new Map([["f1", 11_800], ["f3", 0]]), new Map([["f1", 95n]]), true);
+    const eggs = eggsAtClose(stock, new Map([["f1", 11_800], ["f3", 0]]), new Map([["f1", 95n]]));
     expect(eggs.map((e) => [e.farmId, e.quantity, e.value, e.missing])).toEqual([["f1", 11_800, 1_121_000n, false], ["f2", 3_000, 0n, true], ["f3", 0, 0n, false]]);
     expect(yearEndStock([], true, eggs)?.lines).toEqual([{ account: "3152", debit: 1_121_000n, credit: 0n }, { account: "71321", debit: 0n, credit: 1_121_000n }]);
     expect(openingReversalOf(yearEndStock([], true, eggs)!.lines)).toEqual([{ account: "3152", debit: 0n, credit: 1_121_000n }, { account: "71321", debit: 1_121_000n, credit: 0n }]);
   });
-  it("posts nothing for the eggs with the PCA off, and needs no value then (FQ25)", () => {
-    const eggs = eggsAtClose(stock, new Map(), new Map([["f1", 95n]]), false);
-    expect(eggs.map((e) => [e.posted, e.value, e.missing])).toEqual([[false, 0n, false], [false, 0n, false], [false, 0n, false]]);
-    expect(yearEndStock([], false, eggs)).toBeNull();
+  it("posts the eggs with the PCA off too, and needs their value then (FQ25: 3152 lands on 3151, accounts.test.ts)", () => {
+    const eggs = eggsAtClose(stock, new Map(), new Map([["f1", 95n]]));
+    expect(eggs.map((e) => [e.posted, e.value, e.missing])).toEqual([[true, 1_140_000n, false], [true, 0n, true], [true, 0n, true]]);
+    expect(yearEndStock([], false, eggs)?.lines).toEqual([{ account: "3152", debit: 1_140_000n, credit: 0n }, { account: "71321", debit: 0n, credit: 1_140_000n }]);
   });
 });

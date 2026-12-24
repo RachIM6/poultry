@@ -29,11 +29,11 @@ export const CULL_PREFIX = "cull:";
 export const cullSource = (batchId: string, day: FarmDay) => `${CULL_PREFIX}${batchId}:${day}`;
 
 /**
- * The method the books follow, or null when the hens are not valued: a `cash_book` entity has no balance sheet, and with
- * the PCA off every hens account lands on a CGNC account with sub-accounts (FQ25), so they are listed "non valorisés".
+ * The method the books follow, or null when the hens are not valued: a `cash_book` entity has no balance sheet. With the
+ * PCA off, the classic method only (FQ25, the accountant's opinion of 2026-12-16): 7151 / 7152 serve the PCA alone.
  */
 export const hensMethodOf = (profile: { books: string; overlays: readonly string[] }, method: HensMethod): HensMethod | null =>
-  profile.books === "ledger" && profile.overlays.includes("pca") ? method : null;
+  profile.books !== "ledger" ? null : profile.overlays.includes("pca") ? method : "classic";
 
 const line = (account: string, debit: bigint, credit: bigint): Line => ({ account, debit, credit });
 /** D `debit` / C `credit` for a positive amount, the other way round for a negative one; nothing for zero. */
@@ -151,9 +151,13 @@ export function cullPosting(c: FlockCull): Posting | null {
 
 /**
  * A "hens" close entry posted before T125 carries its year's culls (D 28371, 6187 or 6513): that year's culls stay in it
- * until the close run posts the year again, so they never post twice.
+ * until the close run posts the year again, so they never post twice. `inChart`: where a rule's account lands in the
+ * entity's chart, as the entry was posted there (FN2; PCA off: 2838, 6513, FQ25).
  */
-export const cullsInClose = (lines: readonly Line[]) => lines.some((l) => l.debit > 0n && (l.account === HENS_DEPRECIATION || l.account === HENS_CULL_NBV || l.account === HENS_LOST_NBV));
+export const cullsInClose = (lines: readonly Line[], inChart: (account: string) => string | null) => {
+  const exits = [HENS_DEPRECIATION, HENS_CULL_NBV, HENS_LOST_NBV].map(inChart);
+  return lines.some((l) => l.debit > 0n && exits.includes(l.account));
+};
 
 /**
  * The close run's "hens" entry, classic method: D 23962 / C 71431 for the pullets still rearing (the cost of the year,

@@ -61,7 +61,7 @@ test("an offline home consumption is refused during a withdrawal, then recorded 
   await expect.poll(server).toEqual([{ buyer: null, takenBy: "employee", amount: "14500", method: "none", birds: 5 }]);
 
   // FQ11: what the individual exploitant takes is a withdrawal in kind, D 1117 Capital personnel / C 7140, and nothing
-  // is left unposted on the books
+  // is left « à valoriser » on the books
   const exploitant = uuidv7();
   await pushAs(page, [{ type: "sales.recordConsumption", payload: { id: exploitant, batchId: ids.batch, day: farmDaysAgo(4), takenBy: "exploitant", kind: "live", birds: 2, farmWeightGrams: 4_000, pricePerKgCentimes: null } }]);
   const lines = async () =>
@@ -71,7 +71,7 @@ test("an offline home consumption is refused during a withdrawal, then recorded 
     );
   await expect.poll(lines).toEqual([{ account: "1117", debit: "5800", credit: "0" }, { account: "7140", debit: "0", credit: "5800" }]); // 4 kg × 14,50
   await page.goto(`/fr/books?month=${farmDaysAgo(4).slice(0, 7)}`);
-  await expect(page.getByRole("region", { name: "Consommations non comptabilisées" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Consommations à valoriser" })).toHaveCount(0);
 });
 
 // T112, I5: a worker records a consumption with no price field and no value, sees none of the farm's sales to buyers,

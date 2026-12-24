@@ -27,6 +27,7 @@ import {
   lastPrices,
   repriceSale,
   saleAmount,
+  toValue,
   typedPrice,
   weighingGap,
   type BuyerDto,
@@ -112,7 +113,8 @@ export function Sales({
               return (
                 <li key={s.id} className={`${card} ${row}`}>
                   <span className="font-semibold">{labelOf(s)}</span>
-                  <span className={cell}>{s.amountCentimes && <span>{t("Sale.value", { amount: formatMoney(BigInt(s.amountCentimes)) })}</span>}</span>
+                  {/* FQ31: no price yet, « à valoriser » until an owner or a manager corrects it; workers see no money (I5) */}
+                  <span className={cell}>{seller && toValue(s) ? <span>{t("Sale.toValue")}</span> : s.amountCentimes && <span>{t("Sale.value", { amount: formatMoney(BigInt(s.amountCentimes)) })}</span>}</span>
                   <span className={end}>{actions}</span>
                 </li>
               );

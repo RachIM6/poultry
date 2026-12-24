@@ -16,6 +16,7 @@ import { assetCost } from "@/modules/finance/domain/assets";
 import { postVersion } from "@/modules/finance/application/ledger";
 import { closeAction, closeSource, type CloseAction } from "@/modules/finance/domain/close";
 import { countDay, countYearOf } from "@/modules/finance/domain/count";
+import { chartOf, postingAccount } from "@/modules/finance/domain/chart";
 import { firstOpenMonth, fiscalYearOf, monthOf } from "@/modules/finance/domain/entry";
 import {
   CULL_PREFIX,
@@ -33,9 +34,9 @@ import {
   type HensMethod,
   type LayingFlock,
 } from "@/modules/finance/domain/hens";
-import type { FarmEvent, Posting } from "@/modules/finance/domain/posting";
+import { inChart, type FarmEvent, type Posting } from "@/modules/finance/domain/posting";
 import { depreciationToDay, PRODUCTION_EXPENSE_CATEGORIES } from "@/modules/finance/domain/production-cost";
-import { lockedMonths, sourceIdsStartingWith, standingEntryFor, yearClose } from "@/modules/finance/infrastructure/ledger";
+import { ledgerAccounts, lockedMonths, sourceIdsStartingWith, standingEntryFor, yearClose } from "@/modules/finance/infrastructure/ledger";
 
 // SPEC-finance FC6 (T114, T115): laying hens and their pullets at the close, and at the transfer to lay. Reads flock
 // through its index; writes only HensSchedule (the simplified current values go through saveYearEndValues), also typed
@@ -67,7 +68,7 @@ export type HensAtClose = {
   provision: bigint;
   missing: boolean;
 };
-/** `method` null: not valued, listed "non valorisés (FQ25)" (PCA off) or nothing to post (cash book). */
+/** `method` null: not valued, nothing to post (a cash book; with the PCA off, the classic method since FQ25, T126). */
 export type HensClose = { method: HensMethod | null; lines: HensAtClose[]; posting: Posting | null };
 
 /**
@@ -149,8 +150,9 @@ export async function hensAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntit
   const lines: HensAtClose[] = pullets.map((b) => ({ ...lineOf(b), ...none, entry: (costs.get(b.id) ?? 0n) - (b.placedOn <= lastYearEnd ? (before.get(b.id) ?? 0n) : 0n) }));
   const flocks = [];
   // The laying flocks on 23711 this year: their value there is what the purchase or the transfer posted (the books).
+  const adults = (await entityChart(tx, entity)).account(HENS_ADULTS);
   for (const b of batches.filter((x) => x.species === "layer" && (x.closedOn === null || x.closedOn >= year.from))) {
-    const entry = await adultsValue(tx, ctx, b.id);
+    const entry = await adultsValue(tx, ctx, b.id, adults);
     if (entry === 0n) continue; // not on 23711: bought before T115 or free
     const schedule = scheduleOf.get(b.id);
     const fy = schedule && flockYear(layingFlock(b, entry, schedule), year.from, year.to);
@@ -161,10 +163,24 @@ export async function hensAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntit
   return { method, lines, posting: classicYearEnd(capitalised, flocks) };
 }
 
-/** A layer batch's value on 23711 (classic): what its purchase or its transfer to lay posted (the books); 0 when not there. */
-async function adultsValue(tx: Tx, ctx: TenantContext, batchId: string) {
+/**
+ * A layer batch's value on 23711 (classic): what its purchase or its transfer to lay posted (the books); 0 when not there.
+ * `adults`: 23711 in the entity's chart, where those entries were posted (2380 with the PCA off, FQ25).
+ */
+async function adultsValue(tx: Tx, ctx: TenantContext, batchId: string, adults: string | null) {
   const posted = [await standingEntryFor(tx, ctx, "flock", batchId), await standingEntryFor(tx, ctx, "flock", `lay:${batchId}`)];
-  return posted.flatMap((e) => e?.lines ?? []).reduce((s, l) => s + (l.account === HENS_ADULTS ? l.debit : 0n), 0n);
+  return posted.flatMap((e) => e?.lines ?? []).reduce((s, l) => s + (l.account === adults ? l.debit : 0n), 0n);
+}
+
+/**
+ * FN2: a rule's account, or posting, in the entity's chart (PCA off → the CGNC accounts of FQ25, T126), as the posting
+ * run and the close run post them: to read the lines posted, and to post the culls there.
+ */
+async function entityChart(tx: Tx, entity: LegalEntityDto) {
+  const all = await ledgerAccounts(tx);
+  const everything = chartOf(all, "cgnc", ["pca"]);
+  const chart = chartOf(all, entity.accountingProfile.base, entity.accountingProfile.overlays);
+  return { account: (number: string) => postingAccount(number, everything, chart), posting: (p: Posting) => inChart(p, everything, chart) };
 }
 
 const layingFlock = (b: BatchMoneyFacts, entry: bigint, s: { lifeMonths: number; cullValueCentimes: bigint }): LayingFlock => ({
@@ -200,14 +216,14 @@ async function cullPlan(tx: Tx, ctx: TenantContext, entity: LegalEntityDto): Pro
   if (schedules.length === 0 && posted.length === 0) return []; // most pushes: no laying flock on the books
   // ponytail: every batch's facts and every cull of the open years, recomputed on each posting run once a schedule is
   // typed; narrow to the layer batches changed since the last run if pushes slow down.
-  const [batches, locked] = await Promise.all([batchesForFinance(tx, ctx), lockedMonths(tx, ctx, entity.id)]);
+  const [batches, locked, chart] = await Promise.all([batchesForFinance(tx, ctx), lockedMonths(tx, ctx, entity.id), entityChart(tx, entity)]);
   const start = entity.fiscalYearStartMonth;
   const open = new Map<string, boolean>();
   const yearOf = async (day: FarmDay) => {
     const { from, to } = fiscalYearOf(day, start);
     if (!open.has(to)) {
       const close = await standingEntryFor(tx, ctx, "finance", closeSource("hens", entity.id, Number(to.slice(0, 4))));
-      open.set(to, !(await yearClose(tx, ctx, entity.id, to)) && !(close && cullsInClose(close.lines)));
+      open.set(to, !(await yearClose(tx, ctx, entity.id, to)) && !(close && cullsInClose(close.lines, chart.account)));
     }
     return open.get(to) ? { from, to } : null;
   };
@@ -216,14 +232,19 @@ async function cullPlan(tx: Tx, ctx: TenantContext, entity: LegalEntityDto): Pro
   for (const b of batches) {
     const schedule = b.species === "layer" ? scheduleOf.get(b.id) : undefined;
     if (!schedule) continue;
-    const entry = await adultsValue(tx, ctx, b.id);
+    const entry = await adultsValue(tx, ctx, b.id, chart.account(HENS_ADULTS));
     if (entry === 0n) continue; // not on 23711
     const done = new Set<string>();
     for (const day of [...b.soldOut.map((s) => s.day), ...(b.closedOn ? [b.closedOn] : [])]) {
       const year = await yearOf(day as FarmDay);
       if (!year || done.has(year.to)) continue;
       done.add(year.to);
-      for (const c of flockYear(layingFlock(b, entry, schedule), year.from, year.to).culls) wanted.set(cullSource(b.id, c.day), cullPosting(c));
+      for (const c of flockYear(layingFlock(b, entry, schedule), year.from, year.to).culls) {
+        const rule = cullPosting(c);
+        const posting = rule && chart.posting(rule); // in the entity's chart, as the close run's (FN2)
+        if (rule && !posting) throw new Error(`${cullSource(b.id, c.day)}: an account has no home in this chart`); // a rule bug: accounts.test.ts
+        wanted.set(cullSource(b.id, c.day), posting);
+      }
     }
   }
   const plan: CullEntry[] = [];

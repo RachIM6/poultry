@@ -1,5 +1,5 @@
 import type { FarmDay } from "@/lib/kernel/farm-day";
-import { leafAccounts, postingAccount, type ChartOfAccounts } from "@/modules/finance/domain/chart";
+import { postingAccount, type ChartOfAccounts } from "@/modules/finance/domain/chart";
 import type { Line } from "@/modules/finance/domain/entry";
 import { ASSET_DEBTS, ASSET_VAT_RECOVERABLE } from "@/modules/finance/domain/assets";
 import { ASSOCIATES, EXPLOITANT, ownerAccountOf } from "@/modules/finance/domain/contribution";
@@ -53,7 +53,7 @@ const SALARIES = "61711"; // Appointements et salaires
 const SOCIAL_CHARGES = "61741"; // Cotisations de sécurité sociale: the employer's CNSS contribution
 const WAGES_DUE = "4432"; // Rémunérations dues au personnel
 const CNSS = "4441"; // Caisse Nationale de la Sécurité Sociale
-// SPEC-finance FC7: home consumption, credited to 7140 Production Autoconsommée (714 with the PCA off, FQ25), debited to
+// SPEC-finance FC7: home consumption, credited to 7140 Production Autoconsommée (7183 with the PCA off, FQ21, FQ25), debited to
 // the associate's current account or, FQ21's default, the employee's pay as a benefit in kind (61713 Indemnités et
 // avantages divers: pay "en numéraire ou en nature", PCA p. 121); the exploitant's, FQ11 (§9): a withdrawal in kind on
 // 1117 Capital personnel for an individual, 4463 for any other legal form, as its contributions (contribution.ts).
@@ -191,18 +191,6 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
 export function inChart(p: Posting, everything: ChartOfAccounts, chart: ChartOfAccounts): Posting | null {
   const lines = p.lines.map((l) => ({ ...l, account: postingAccount(l.account, everything, chart) ?? "" }));
   return lines.every((l) => l.account) ? { ...p, lines } : null;
-}
-
-/**
- * FC7: why a home consumption posts nothing, or null when it posts. "noValue": the farm never sold the product, so it
- * is worth 0 (FQ21); "FQ25": without the PCA, 7140 lands on 714, which has sub-accounts, so no line can go there and no
- * account is invented (FN4).
- */
-export function unpostedConsumption(e: Extract<FarmEvent, { type: "consumption" }>, everything: ChartOfAccounts, chart: ChartOfAccounts): "noValue" | "FQ25" | null {
-  const rule = postingOf(e);
-  if (!rule) return "noValue";
-  const leaves = new Set(leafAccounts(chart).map((a) => a.number));
-  return inChart(rule, everything, chart)?.lines.every((l) => leaves.has(l.account)) ? null : "FQ25";
 }
 
 /** Same day and same lines, in any order: a newer version of the source that changes nothing for the books. */

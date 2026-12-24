@@ -152,7 +152,7 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
     expect(await closeFiscalYear(owner, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
   });
 
-  it("refuses the run while a batch with no weighing or no sale has no value; the owner's value lets it post, on 3132 with the PCA off", async () => {
+  it("refuses the run while a batch with no weighing or no sale has no value; the owner's value lets it post, on 31311 with the PCA off (FQ25)", async () => {
     const preview = await closePreview(other, 2025, clock);
     expect(preview.ok && preview.value.batches.map((b) => [b.species, b.cost, b.suggested, b.current, b.missing])).toEqual([["turkey", 2_500_000n, null, null, true]]);
     expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: false, error: "BATCH_VALUE_MISSING" });
@@ -170,7 +170,7 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
     expect(await db.auditEvent.count({ where: { entity: "YearEndValue", organizationId: other.organizationId, action: "create" } })).toBe(1);
 
     expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: true, value: 2 });
-    expect(await linesOf(`close:batch:${otherEntity}:2025`)).toEqual([["2025-12-31", "3132", 2_500_000n, 0n], ["2025-12-31", "71311", 0n, 2_500_000n]]); // 31322's CGNC fallback
+    expect(await linesOf(`close:batch:${otherEntity}:2025`)).toEqual([["2025-12-31", "31311", 2_500_000n, 0n], ["2025-12-31", "71311", 0n, 2_500_000n]]); // 31322 → 31311 Biens produits en cours (FQ25)
     expect(await linesOf(`close:provision:${otherEntity}:2025`)).toEqual([["2025-12-31", "61961", 100_000n, 0n], ["2025-12-31", "3913", 0n, 100_000n]]);
     expect(await linesOf(`close:batch:${entity}:2025`)).toHaveLength(2); // each organisation its own batches
   });

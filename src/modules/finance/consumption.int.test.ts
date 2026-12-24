@@ -17,7 +17,7 @@ const statuses = async (ctx: TenantContext, ...ms: ReturnType<typeof m>[]) =>
 const linesOf = async (sourceId: string) =>
   (await db.journalLine.findMany({ where: { entry: { sourceId } }, include: { entry: true }, orderBy: { debitCentimes: "desc" } })).map((l) => [l.entry.journal, l.account, l.debitCentimes, l.creditCentimes]);
 
-describe("home consumption in the books (SPEC-finance FC7, FQ11, FQ21, FQ25)", () => {
+describe("home consumption in the books (SPEC-finance FC7, FQ11, FQ21, FQ25, FQ31)", () => {
   let owner: TenantContext, other: TenantContext;
   const ids = { farm: uuidv7(), house: uuidv7(), batch: uuidv7(), buyer: uuidv7(), sale: uuidv7(), otherFarm: uuidv7(), otherHouse: uuidv7(), otherBatch: uuidv7() };
   const taken = { associate: uuidv7(), employee: uuidv7(), exploitant: uuidv7(), unvalued: uuidv7(), cgnc: uuidv7() };
@@ -60,7 +60,7 @@ describe("home consumption in the books (SPEC-finance FC7, FQ11, FQ21, FQ25)", (
       ),
     ).toEqual(Array(4).fill("applied"));
     await postPending(owner);
-    await postPending(other); // FQ25 leaves the entry out instead of blocking the pipeline
+    await postPending(other);
   });
 
   it("posts an associate's D 4463 / C 7140, an employee's D 61713 / C 7140 and the individual exploitant's D 1117 / C 7140 (FQ11) in OD; a sale as before", async () => {
@@ -70,20 +70,35 @@ describe("home consumption in the books (SPEC-finance FC7, FQ11, FQ21, FQ25)", (
     expect((await linesOf(ids.sale)).sort()).toEqual([["VT", "3421", 0n, 1_500_000n], ["VT", "3421", 1_500_000n, 0n], ["VT", "5161", 1_500_000n, 0n], ["VT", "712121", 0n, 1_500_000n]].sort());
   });
 
-  it("posts nothing without a value or with the PCA off (FQ25), and lists them on /books", async () => {
-    for (const id of [taken.unvalued, taken.cgnc]) expect(await linesOf(id)).toEqual([]);
+  // T126: FQ21, FQ25 (the accountant's opinion of 2026-12-16): 7140 lands on 7183 Production autoconsommée.
+  it("posts it on 7183 with the PCA off: an associate's D 4463 / C 7183", async () => {
+    expect(await linesOf(taken.cgnc)).toEqual([["OD", "4463", 30_000n, 0n], ["OD", "7183", 0n, 30_000n]]);
+    const cgnc = await readBooks(other, today.slice(0, 7));
+    expect(cgnc.ok && cgnc.value.unposted).toEqual([]);
+  });
+
+  // T126: FQ31: a product never sold and no price typed is « à valoriser », never 0 in the books.
+  it("leaves a product never sold « à valoriser »: posts nothing, listed on /books, until a manager types its price", async () => {
+    expect(await linesOf(taken.unvalued)).toEqual([]);
     const month = today.slice(0, 7);
     const books = await readBooks(owner, month);
-    expect(books.ok && books.value.unposted.map((u) => [u.id, u.takenBy, u.reason, u.birds, u.amountCentimes])).toEqual([[taken.unvalued, "associate", "noValue", 2, 0n]]);
-    const cgnc = await readBooks(other, month);
-    expect(cgnc.ok && cgnc.value.unposted.map((u) => [u.id, u.reason])).toEqual([[taken.cgnc, "FQ25"]]);
-    expect(await postPending(other)).toBe(0); // and it stays out
+    expect(books.ok && books.value.unposted.map((u) => [u.id, u.takenBy, u.birds, u.amountCentimes])).toEqual([[taken.unvalued, "associate", 2, 0n]]);
+    expect(await postPending(owner)).toBe(0); // and it stays out
+
+    // The owner or the manager types the market price (sales.correctSale, offline like the record): 2 hens × 40,00.
+    const correct = m("sales.correctSale", { saleId: taken.unvalued, pricePerKgCentimes: null, linePrices: ["4000"], vatCentimes: "0" });
+    expect(await statuses({ ...owner, role: "worker" }, correct)).not.toEqual(["applied"]); // workers never price (I5)
+    expect(await statuses({ ...owner, role: "manager" }, { ...correct, id: uuidv7() })).toEqual(["applied"]);
+    await postPending(owner);
+    expect(await linesOf(taken.unvalued)).toEqual([["OD", "4463", 8_000n, 0n], ["OD", "7140", 0n, 8_000n]]);
+    const after = await readBooks(owner, month);
+    expect(after.ok && after.value.unposted).toEqual([]);
   });
 
   it("counts with the batch's sales and kg sold (FN13)", async () => {
     const rows = await batchResults(owner);
     const row = rows.ok ? rows.value.find((r) => r.id === ids.batch) : undefined;
-    // 15 000,00 sold + 300,00 + 280,00 + 300,00 + 0 taken home; 1 000 kg + 3 × 20 kg
-    expect(row).toMatchObject({ salesCentimes: 1_588_000n, soldGrams: 1_060_000 });
+    // 15 000,00 sold + 300,00 + 280,00 + 300,00 + 80,00 taken home (the last priced above); 1 000 kg + 3 × 20 kg
+    expect(row).toMatchObject({ salesCentimes: 1_596_000n, soldGrams: 1_060_000 });
   });
 });

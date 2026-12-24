@@ -11,7 +11,7 @@ import { changeAccountingChoices, closePreview, postPending, runClose, saveHensS
 import { AccountsFile } from "@/modules/finance/schema";
 import { tenant } from "@/test/tenant";
 
-// SPEC-finance FC6 (T114, T115): laying hens and pullets, classic and simplified. Fiscal years 2025 and 2026, run in 2027.
+// SPEC-finance FC6 (T114, T115, T125): laying hens and pullets, classic and simplified. Fiscal years 2025 and 2026, run in 2027.
 const clock = fixedClock("2027-06-15T10:00:00Z");
 const m = <P,>(type: string, payload: P) => ({ id: uuidv7(), type, payload, createdAt: "2025-11-05T08:00:00+01:00" });
 const statuses = async (ctx: TenantContext, ...ms: { id: string; type: string; payload: unknown; createdAt: string }[]) =>
@@ -130,18 +130,37 @@ describe("laying hens and pullets (SPEC-finance FC6, T114, T115)", () => {
     expect(await db.auditEvent.count({ where: { organizationId: classic.organizationId, entity: "HensSchedule", action: "create" } })).toBe(2);
   });
 
-  it("classic: posts the year's charge and the cull's removal, D 61937 / C 28371 and D 28371 + D 6187 / C 23711 (FQ8)", async () => {
-    // Transferred flock: 10 000,00 − 4 000,00 over 14 months from March. March–August on the whole flock: 6 000 × 6 ÷ 14 →
-    // 2 571,43; a quarter sold on 15 September (gross 2 500,00, accumulated 642,86, net book value 1 857,14); September–
-    // December on the rest: (7 500 − 3 000 − 1 928,57) × 4 ÷ 8 → 1 285,72. Bought flock: (30 000 − 6 000) × 9 ÷ 12 = 18 000,00.
-    expect(await runClose(classic, { year: 2026 }, clock)).toEqual({ ok: true, value: 1 });
-    expect(await standing("finance", `close:hens:${classicEntity}:2026`)).toEqual([
+  it("classic: the schedule typed, posts the cull sold before it on its day, with the charge up to it (FQ8, T125)", async () => {
+    // March–August on the whole flock: 6 000 × 6 ÷ 14 → 2 571,43; a quarter leaves on 15 September: gross 2 500,00,
+    // accumulated 642,86, net book value 1 857,14
+    expect(await standing("finance", `cull:${ids.hens}:2026-09-15`)).toEqual([
       ["23711", 0n, 250_000n],
-      ["28371", 0n, 2_185_715n],
+      ["28371", 0n, 257_143n],
       ["28371", 64_286n, 0n],
       ["6187", 185_714n, 0n],
-      ["61937", 2_185_715n, 0n],
+      ["61937", 257_143n, 0n],
     ]);
+    const entry = await db.journalEntry.findFirstOrThrow({ where: { sourceModule: "finance", sourceId: `cull:${ids.hens}:2026-09-15` } });
+    expect(entry.day.toISOString().slice(0, 10)).toBe("2026-09-15");
+    await postPending(classic);
+    expect(await db.journalEntry.count({ where: { sourceModule: "finance", sourceId: { startsWith: "cull:" } } })).toBe(1); // once
+  });
+
+  it("classic: posts the charge left after the culls, D 61937 / C 28371; the year's charge is unchanged (FQ8, T125)", async () => {
+    // Transferred flock: 10 000,00 − 4 000,00 over 14 months from March. March–August, 2 571,43, went with the cull on
+    // 15 September; September–December on the rest: (7 500 − 3 000 − 1 928,57) × 4 ÷ 8 → 1 285,72. Bought flock:
+    // (30 000 − 6 000) × 9 ÷ 12 = 18 000,00. The close: 1 285,72 + 18 000,00 = 19 285,72. Before T125 it posted the
+    // whole 21 857,15 and the cull's removal; with the cull's 2 571,43 the year's 61937 is 21 857,15 either way.
+    expect(await runClose(classic, { year: 2026 }, clock)).toEqual({ ok: true, value: 1 });
+    expect(await standing("finance", `close:hens:${classicEntity}:2026`)).toEqual([
+      ["28371", 0n, 1_928_572n],
+      ["61937", 1_928_572n, 0n],
+    ]);
+    const charge = await db.journalLine.aggregate({
+      where: { organizationId: classic.organizationId, account: "61937", entry: { day: { gte: new Date("2026-01-01T00:00:00Z"), lte: new Date("2026-12-31T00:00:00Z") } } },
+      _sum: { debitCentimes: true, creditCentimes: true },
+    });
+    expect((charge._sum.debitCentimes ?? 0n) - (charge._sum.creditCentimes ?? 0n)).toBe(2_185_715n);
     expect(await runClose(classic, { year: 2026 }, clock)).toEqual({ ok: true, value: 0 }); // FN7: same figures
     expect(await saveHensSchedules(classic, { year: 2026, values: { [ids.hens]: { life: "16", cull: "4 000" } } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
   });

@@ -150,12 +150,12 @@ async function Alerts({ ctx, entity }: { ctx: TenantContext; entity: LegalEntity
     // FN1: the owner makes the accounting choices before the first entry locks them for the year.
     entity && accountingChoicesOpen(ctx, entity),
   ]);
-  const nearThreshold = tracker?.ok && tracker.value?.usage.alert ? tracker.value.usage.percent : null;
+  const near = tracker?.ok && tracker.value?.usage.alert ? tracker.value : null;
   return (
     <>
-      {nearThreshold !== null && (
+      {near && (
         <Link href="/threshold" role="alert" className="rounded-2xl bg-alert-soft p-4 font-semibold text-alert-fg">
-          {t("Threshold.alert", { percent: String(nearThreshold) })}
+          {t(near.status.over ? "Threshold.over" : near.usage.over ? "Threshold.overPlanned" : "Threshold.alert", { percent: String(near.usage.percent) })}
         </Link>
       )}
       {choicesOpen && <ChoicesBanner />}

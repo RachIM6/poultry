@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { redirect } from "@/i18n/navigation";
 import { formatDay, formatMoney } from "@/lib/format";
 import type { FarmDay } from "@/lib/kernel/farm-day";
-import { thresholdTracker } from "@/modules/finance";
+import { COOPERATIVE_RULE, thresholdTracker } from "@/modules/finance";
 import { getTenantContext } from "@/modules/identity";
 import { sectionTitle, splitAside, splitNarrow } from "@/components/layout";
 import { Page } from "@/components/page";
@@ -15,7 +15,8 @@ import { pageTitle } from "@/i18n/page-title";
 
 export const generateMetadata = pageTitle("Results.section");
 
-// SPEC-finance FN17: this fiscal year's agricultural sales against the exemption threshold. Online, owner and manager.
+// SPEC-finance FN17: this fiscal year's agricultural sales against the exemption threshold, and its status from the
+// realised ones (FQ5's three-year rule). Online, owner, manager and accountant. A cooperative gets its own rule's text.
 // The section's title and tabs are static; the tracker streams in under them, its threshold as its first heading.
 export default function ThresholdPage() {
   const t = useTranslations("Results");
@@ -32,8 +33,9 @@ async function Tracker() {
   const [ctx, lang, t] = await Promise.all([getTenantContext(await headers()), locale(), getTranslations()]);
   if (!ctx.ok) return redirect({ href: ctx.error === "NO_MEMBERSHIP" ? "/onboarding" : "/login", locale: lang });
   const tracker = await thresholdTracker(ctx.value);
+  if (!tracker.ok && tracker.error === "COOPERATIVE") return <p className="text-sm text-ink-2">{lang === "ar" ? COOPERATIVE_RULE.ruleAr : COOPERATIVE_RULE.ruleFr}</p>;
   if (!tracker.ok || !tracker.value) return <p>{t(tracker.ok ? "Threshold.none" : "Threshold.forbidden")}</p>;
-  const { threshold, fiscalYear, bookedCentimes, plannedCentimes, usage, history } = tracker.value;
+  const { threshold, fiscalYear, bookedCentimes, plannedCentimes, plannedInFull, usage, status, history } = tracker.value;
   const day = (d: string) => formatDay(d as FarmDay, lang);
   const width = `${Math.min(100, Number(usage.percent))}%`;
   return (
@@ -42,11 +44,16 @@ async function Tracker() {
         <h2 className={sectionTitle}>{t("Threshold.title", { amount: formatMoney(threshold.centimes) })}</h2>
         <p className="text-sm text-ink-2">{lang === "ar" ? threshold.ruleAr : threshold.ruleFr}</p>
       </div>
+      {/* FQ32: « dépassement » only on realised sales; with the planned ones, « dépassement prévu » */}
       {usage.alert && (
         <p role="alert" className="rounded-2xl bg-alert-soft p-3 font-semibold text-alert-fg">
-          {t(usage.over ? "Threshold.over" : "Threshold.alert", { percent: String(usage.percent) })}
+          {t(status.over ? "Threshold.over" : usage.over ? "Threshold.overPlanned" : "Threshold.alert", { percent: String(usage.percent) })}
         </p>
       )}
+      <div className="flex flex-col gap-1">
+        <p className="font-semibold">{status.exempt ? t("Threshold.exempt") : t(status.over ? "Threshold.taxableOver" : "Threshold.taxableWaiting", { day: day(status.exemptFrom) })}</p>
+        {status.assumed && <p className="text-sm text-ink-2">{t("Threshold.assumed")}</p>}
+      </div>
       {/* Wide screens: this year, and the last three beside it. */}
       <div className={splitNarrow}>
         <section className="flex flex-col gap-2" aria-labelledby="threshold-year">
@@ -63,6 +70,7 @@ async function Tracker() {
             <dt className="font-semibold">{t("Threshold.total")}</dt>
             <dd className="text-end font-semibold tabular-nums"><bdi dir="ltr">{formatMoney(usage.totalCentimes)} · {String(usage.percent)} %</bdi></dd>
           </dl>
+          {plannedInFull && <p className="text-sm text-ink-2">{t("Threshold.plannedInFull")}</p>}
         </section>
         <section className={`flex flex-col gap-2 ${splitAside}`}>
           <h2 className={sectionTitle}>{t("Threshold.history")}</h2>
@@ -71,7 +79,7 @@ async function Tracker() {
               <li key={h.from} className="flex justify-between gap-4">
                 <span>{day(h.from)} – {day(h.to)}</span>
                 <span className={`tabular-nums ${h.over ? "font-semibold text-alert" : ""}`}>
-                  <bdi dir="ltr">{formatMoney(h.bookedCentimes)}</bdi>{h.over ? ` · ${t("Threshold.overShort")}` : ""}
+                  <bdi dir="ltr">{formatMoney(h.bookedCentimes)}</bdi>{h.over ? ` · ${t("Threshold.overShort")}` : ""}{h.complete ? "" : ` · ${t("Threshold.partial")}`}
                 </span>
               </li>
             ))}

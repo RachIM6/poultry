@@ -1,4 +1,5 @@
 import { divHalfUp } from "@/lib/kernel/money";
+import { fail, ok, type Result } from "@/lib/kernel/result";
 import type { Line } from "@/modules/finance/domain/entry";
 import { carried, exceptionalCost, splitOf, type ExceptionalDay, type Split, type Weighing } from "@/modules/finance/domain/in-progress";
 import type { Posting } from "@/modules/finance/domain/posting";
@@ -134,18 +135,59 @@ export function batchInProgressValue(engaged: bigint, onHand: number, sold: numb
   return { cost, provision: stockAtCloseValue(cost, current).provision };
 }
 
-type Sale = { kind: "live" | "perHead"; pricePerKgCentimes: bigint; amountCentimes: bigint; birds: number };
+type Sale = { kind: "live" | "perHead"; pricePerKgCentimes: bigint; amountCentimes: bigint; birds: number; day?: string };
+
+// SPEC-finance FC4, FQ20 (T130; the accountant's opinion of 2026-12-16, PCA p. 51): the current value of a meat batch at
+// the close follows the PCA's order of price sources, is net of the point-of-sale costs and carries its justification.
+
+/** PCA p. 51's order: a published (active) market's price first; else the last sale price, the context unchanged; else similar assets or a sector reference. */
+export const PRICE_SOURCES = ["market", "lastSale", "similar"] as const;
+export type PriceSource = (typeof PRICE_SOURCES)[number];
+export type DatedWeighing = Weighing & { day: string };
 
 /**
- * FQ20's default current value: birds on hand × the last average weighing × the last price per kg, or × the last
- * price per head for a sale by the head; half up once. Null without a sale, or a sale by the kg without a weighing.
+ * The owner's confirmed basis of a batch's current value (T130), one `YearEndValue` row: the price's source, the
+ * price per kg (per head when `weighing` is null), the batch's point-of-sale costs, the reason for a provision, the
+ * weighing it was confirmed on and the price's proof (a stored file), if any.
+ */
+export type ValueBasis = { id: string; source: PriceSource; price: bigint; costs: bigint; reason: string | null; weighing: DatedWeighing | null; proofFileId: string | null };
+
+/**
+ * §7 `currentValue`: birds on hand × the weighing's average × the price per kg, or × the price per head without a
+ * weighing, half up once, less the point-of-sale costs (no transport), never below 0.
+ */
+export function currentValue(onHand: number, weighing: Weighing | null, price: bigint, costs: bigint): bigint {
+  const gross = weighing ? divHalfUp(BigInt(onHand) * BigInt(weighing.totalGrams) * price, BigInt(weighing.count) * 1000n) : BigInt(onHand) * price;
+  return gross > costs ? gross - costs : 0n;
+}
+
+/** The unit of a batch's price: per kg when it was weighed and its type's last sale was not by the head; else per head. */
+export const priceUnit = (weighing: Weighing | null, sale: Sale | null): "kg" | "head" => (weighing && weighing.count > 0 && sale?.kind !== "perHead" ? "kg" : "head");
+
+/** The last sale's price in that unit: per kg for a sale by the kg, per head (amount ÷ birds, half up) for one by the head; else null. */
+export function lastSalePrice(unit: "kg" | "head", sale: Sale | null): bigint | null {
+  if (unit === "kg") return sale?.kind === "live" ? sale.pricePerKgCentimes : null;
+  return sale?.kind === "perHead" && sale.birds > 0 ? divHalfUp(sale.amountCentimes, BigInt(sale.birds)) : null;
+}
+
+/**
+ * FQ20's suggestion, source "last sale price": birds on hand × the last average weighing × the last price per kg, or
+ * × the last price per head for a sale by the head (`currentValue`, no point-of-sale cost). Null without a sale, or a
+ * sale by the kg without a weighing.
  */
 export function suggestedValue(onHand: number, weighing: Weighing | null, sale: Sale | null): bigint | null {
-  if (!sale) return null;
-  if (sale.kind === "perHead") return sale.birds > 0 ? divHalfUp(BigInt(onHand) * sale.amountCentimes, BigInt(sale.birds)) : null;
-  if (!weighing || weighing.count <= 0) return null;
-  return divHalfUp(BigInt(onHand) * BigInt(weighing.totalGrams) * sale.pricePerKgCentimes, BigInt(weighing.count) * 1000n);
+  const unit = priceUnit(weighing, sale);
+  const price = lastSalePrice(unit, sale);
+  return price === null ? null : currentValue(onHand, unit === "kg" ? weighing : null, price, 0n);
 }
+
+const sameWeighing = (a: DatedWeighing | null, b: DatedWeighing | null) => a === b || (a !== null && b !== null && a.day === b.day && a.count === b.count && a.totalGrams === b.totalGrams);
+
+/**
+ * A basis holds while the facts it was confirmed on do: the same weighing (none for a price per head) and, for the
+ * last sale price, the same price. Otherwise the line is back to the suggestion, to confirm again.
+ */
+const holds = (basis: ValueBasis, weighing: DatedWeighing | null, salePrice: bigint | null) => sameWeighing(basis.weighing, weighing) && (basis.source !== "lastSale" || basis.price === salePrice);
 
 /**
  * FQ19: the production cost engaged, shown in the close preview. `direct`: chicks, valued consumptions, M1 other costs
@@ -162,8 +204,11 @@ type BatchIn = { id: string; farmId: string; houseName: string; species: string;
 /**
  * A batch open on the last day. `engaged`: the sum of its `costs`. `valued` false: a pullet or layer batch, listed "non
  * valorisés (FQ7)". `excluded` and `exceptionalDead` (T129): the cost the birds of an exceptional mortality carried up
- * to their death, left in the year's charges, and those birds; `split`: how the rest is split (`splitOf`). `current`:
- * the owner's value, else the suggested one; `missing`: valued at a cost with neither, so the run refuses to post.
+ * to their death, left in the year's charges, and those birds; `split`: how the rest is split (`splitOf`). T130:
+ * `unit` of the price, `weighing` the last one (used for the value by the kg), `lastSale` its price in that unit and
+ * its day; `basis` the owner's, `confirmed` while it holds; `current`: from the confirmed basis, else the suggested
+ * one; `missing`: valued at a cost with neither, `toConfirm`: a provision without a confirmed source and its reason.
+ * The run refuses to post either.
  */
 export type BatchAtClose = BatchIn & {
   engaged: bigint;
@@ -172,29 +217,62 @@ export type BatchAtClose = BatchIn & {
   exceptionalDead: number;
   split: Split;
   cost: bigint;
+  unit: "kg" | "head";
+  weighing: DatedWeighing | null;
+  lastSale: { price: bigint; day: string | null } | null;
   suggested: bigint | null;
-  typed: bigint | null;
+  basis: ValueBasis | null;
+  confirmed: boolean;
   current: bigint | null;
   provision: bigint;
   missing: boolean;
+  toConfirm: boolean;
 };
 
-export function batchesAtClose(batches: readonly BatchIn[], weighings: ReadonlyMap<string, Weighing>, sales: ReadonlyMap<string, Sale>, typed: ReadonlyMap<string, bigint>): BatchAtClose[] {
+export function batchesAtClose(batches: readonly BatchIn[], weighings: ReadonlyMap<string, DatedWeighing>, sales: ReadonlyMap<string, Sale>, bases: ReadonlyMap<string, ValueBasis>): BatchAtClose[] {
   return batches.map((b) => {
     const valued = MEAT_TYPES.includes(b.species);
-    const suggested = valued ? suggestedValue(b.onHand, weighings.get(b.id) ?? null, sales.get(`${b.farmId}:${b.species}`) ?? null) : null;
-    const own = valued ? (typed.get(b.id) ?? null) : null;
-    const current = own ?? suggested;
+    const weighing = weighings.get(b.id) ?? null;
+    const sale = sales.get(`${b.farmId}:${b.species}`) ?? null;
+    const unit = priceUnit(weighing, sale);
+    const used = unit === "kg" ? weighing : null; // the weighing the value is computed on
+    const salePrice = valued ? lastSalePrice(unit, sale) : null;
+    const suggested = salePrice === null ? null : currentValue(b.onHand, used, salePrice, 0n);
+    const basis = valued ? (bases.get(b.id) ?? null) : null;
+    const confirmed = basis !== null && holds(basis, used, salePrice);
+    const current = confirmed ? currentValue(b.onHand, used, basis.price, basis.costs) : suggested;
     const engaged = b.costs.direct + b.costs.depreciation + b.costs.indirect;
     // T129: the exceptional mortality's cost out, then the rest between the present and the sold, by weight when it can
     const excluded = valued ? exceptionalCost(b.exceptional ?? []) : 0n;
     const sold = { birds: b.sold, grams: b.soldGrams ?? null };
-    const weighing = weighings.get(b.id) ?? null;
     const cost = valued ? carried(engaged - excluded, b.onHand, b.onHand, sold, weighing) : 0n;
     const provision = valued ? stockAtCloseValue(cost, current).provision : 0n;
     const exceptionalDead = (b.exceptional ?? []).reduce((s, d) => s + d.dead, 0);
-    return { ...b, engaged, valued, excluded, exceptionalDead, split: splitOf(sold, weighing), cost, suggested, typed: own, current, provision, missing: cost > 0n && current === null };
+    const lastSale = salePrice === null ? null : { price: salePrice, day: sale?.day ?? null };
+    // T130: a provision posts only from a source the owner confirmed, with the reason (CGI art. 10-I-F-2°)
+    const toConfirm = provision > 0n && !(confirmed && basis.reason);
+    return { ...b, engaged, valued, excluded, exceptionalDead, split: splitOf(sold, weighing), cost, unit, weighing, lastSale, suggested, basis, confirmed, current, provision, missing: cost > 0n && current === null, toConfirm };
   });
+}
+
+/** What the owner types for a batch line (T130): no source puts it back on the suggestion. */
+export type TypedBasis = { source: PriceSource | null; price: bigint | null; costs: bigint; reason: string | null };
+export type ConfirmedBasis = Omit<ValueBasis, "id" | "proofFileId">;
+
+/**
+ * T130: the basis the owner confirms for a meat batch at the close, on the line's facts. The last sale price is the
+ * sale's (its field left empty or equal), the others are typed, above 0; the weighing is the one the value uses (none
+ * by the head); a provision resulting needs its reason. Null: no source.
+ */
+export function confirmBasis(line: BatchAtClose, typed: TypedBasis): Result<ConfirmedBasis | null, "INVALID_INPUT" | "LAST_SALE_PRICE_DIFFERS" | "PROVISION_REASON_REQUIRED"> {
+  if (typed.source === null) return ok(null);
+  const sale = line.lastSale?.price ?? null;
+  if (typed.source === "lastSale" && typed.price !== null && typed.price !== sale) return fail(sale === null ? "INVALID_INPUT" : "LAST_SALE_PRICE_DIFFERS");
+  const price = typed.source === "lastSale" ? sale : typed.price;
+  if (price === null || price <= 0n || typed.costs < 0n) return fail("INVALID_INPUT");
+  const weighing = line.unit === "kg" ? line.weighing : null;
+  if (stockAtCloseValue(line.cost, currentValue(line.onHand, weighing, price, typed.costs)).provision > 0n && !typed.reason) return fail("PROVISION_REASON_REQUIRED");
+  return ok({ source: typed.source, price, costs: typed.costs, reason: typed.reason, weighing });
 }
 
 /** FC4: D 31322 / C 71311 at cost for the batches valued. Null when nothing is. */

@@ -41,7 +41,7 @@ describe("the production cost of a batch in progress (SPEC-finance FC4, FQ19: PC
   it("§7.1 F: 182 400,00 direct + 5 389,49 depreciation + 600,00 indirect = 188 389,49 engaged; 149 141,68 at cost; provision 13 481,68", () => {
     const sale = { kind: "live" as const, pricePerKgCentimes: 850n, amountCentimes: 0n, birds: 0 };
     const c = { id: "c", farmId: "F", houseName: "B1", species: "broiler", onHand: 7600, sold: 2000, costs: { direct: 18_240_000n, depreciation: 538_949n, indirect: 60_000n } };
-    const [line] = batchesAtClose([c], new Map([["c", { count: 50, totalGrams: 105_000 }]]), new Map([["F:broiler", sale]]), new Map());
+    const [line] = batchesAtClose([c], new Map([["c", { day: "2025-12-28", count: 50, totalGrams: 105_000 }]]), new Map([["F:broiler", sale]]), new Map());
     expect(line).toMatchObject({ engaged: 18_838_949n, cost: 14_914_168n, current: 13_566_000n, provision: 1_348_168n }); // 14 914 167,96 centimes
     expect(batchInProgressValue(18_838_949n, 7600, 2000, 13_566_000n)).toEqual({ cost: 14_914_168n, provision: 1_348_168n });
   });

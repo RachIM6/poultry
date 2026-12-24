@@ -1345,16 +1345,27 @@ model YearEndCount {
 // day, the whole line in centimes, typed when it is below cost (a damaged or expired lot); the close run provisions the
 // difference. `subjectId`: the stock item (T109: the open batch). T113: for `eggs`, the farm, and `valueCentimes` is the
 // value of one egg (FQ18), not of the line. Frozen with the count once the close run posts.
+// T130 (FQ20, the accountant's opinion of 2026-12-16): for a `batch`, the owner's confirmed basis: `valueCentimes` is
+// the price per kg (per head when no weighing is kept), `priceSource` its source (market, lastSale, similar), with the
+// batch's point-of-sale costs, the reason for a provision, the weighing the value was confirmed on and the price's
+// proof (ADR-011: a StoredFile attached online). A `batch` row without a source (typed before T130) is not read.
 model YearEndValue {
-  id             String   @id @db.Uuid
-  organizationId String   @db.Uuid
-  legalEntityId  String   @db.Uuid
-  day            DateTime @db.Date
-  kind           String // stock (T109: batch, T113: eggs, T114: hens, the value of one bird)
-  subjectId      String   @db.Uuid
-  valueCentimes  BigInt
-  updatedBy      String   @db.Uuid
-  updatedAt      DateTime @updatedAt @db.Timestamptz
+  id                  String    @id @db.Uuid
+  organizationId      String    @db.Uuid
+  legalEntityId       String    @db.Uuid
+  day                 DateTime  @db.Date
+  kind                String // stock (T109: batch, T113: eggs, T114: hens, the value of one bird)
+  subjectId           String    @db.Uuid
+  valueCentimes       BigInt
+  priceSource         String?
+  pointOfSaleCentimes BigInt?
+  reason              String?
+  weighingDay         DateTime? @db.Date
+  weighingCount       Int?
+  weighingGrams       Int?
+  proofFileId         String?   @db.Uuid
+  updatedBy           String    @db.Uuid
+  updatedAt           DateTime  @updatedAt @db.Timestamptz
 
   @@unique([legalEntityId, day, subjectId])
   @@index([organizationId])

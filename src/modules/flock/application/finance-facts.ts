@@ -81,13 +81,13 @@ export async function batchesForFinance(tx: Tx, ctx: TenantContext, asOf?: strin
   }));
 }
 
-/** For finance (SPEC-finance FC4, FQ20): each batch's last weighing on or before `day` (the latest recorded that day). */
-export async function lastWeighings(tx: Tx, ctx: TenantContext, day: string): Promise<Map<string, { count: number; totalGrams: number }>> {
+/** For finance (SPEC-finance FC4, FQ20): each batch's last weighing on or before `day` (the latest recorded that day), with its day (T130). */
+export async function lastWeighings(tx: Tx, ctx: TenantContext, day: string): Promise<Map<string, { day: string; count: number; totalGrams: number }>> {
   const rows = await tx.weighing.findMany({
     where: { organizationId: ctx.organizationId, day: { lte: new Date(`${day}T00:00:00Z`) } },
     orderBy: [{ batchId: "asc" }, { day: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     distinct: ["batchId"],
-    select: { batchId: true, count: true, totalGrams: true },
+    select: { batchId: true, day: true, count: true, totalGrams: true },
   });
-  return new Map(rows.map((w) => [w.batchId, { count: w.count, totalGrams: w.totalGrams }]));
+  return new Map(rows.map((w) => [w.batchId, { day: w.day.toISOString().slice(0, 10), count: w.count, totalGrams: w.totalGrams }]));
 }

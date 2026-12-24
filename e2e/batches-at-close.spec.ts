@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { closeRun, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
 
 // T109 (SPEC-finance FC4, FQ19, FQ20): a broiler batch still open on 31 December 2025 (flock refuses days not yet
 // come): 10 000 chicks at 6,00, 2 000 sold, 400 dead, 7 600 on hand. At cost by head: 60 000,00 × 7 600 ÷ 9 600 =
-// 47 500,00 on 31322. Never weighed, so no current value is suggested: the run refuses until the owner types one,
-// 45 000,00, for a provision of 2 500,00 (D 61961 / C 3913). §7.1 C, the as-of day, the PCA off and the reversals in
-// detail: src/modules/finance/batches-at-close.int.test.ts.
-test("the owner reads an open batch at cost in the close preview, types its current value, and posts it with its provision", async ({ page }) => {
+// 47 500,00 on 31322. Never weighed and sold by the kg, so no price is proposed by the head: the run refuses until the
+// owner gives the source (T130: similar assets, 6,00 a head), the point-of-sale costs (600,00) and the reason, for a
+// current value of 7 600 × 6,00 − 600,00 = 45 000,00 and a provision of 2 500,00 (D 61961 / C 3913), with its proof.
+// §7.1 C and M, the as-of day, the PCA off and the reversals in detail: src/modules/finance/batches-at-close.int.test.ts
+// and current-value-at-close.int.test.ts.
+test("the owner reads an open batch at cost in the close preview, gives its price source, and posts it with its provision", async ({ page }) => {
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage des Bandes en cours");
   await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
@@ -40,19 +43,33 @@ test("the owner reads an open batch at cost in the close preview, types its curr
   const line = section.getByRole("table", { name: "Bandes en cours au coût engagé" }).getByRole("row").filter({ hasText: "B1" });
   // FQ19: the cost engaged by part; no asset and no shared charge here, so all of it is direct.
   await expect(line).toContainText(/B1 · Poulet de chair\s*Ferme Atlas\s*Coût engagé 60\s000,00\sDH : directs 60\s000,00\sDH, amortissements 0,00\sDH, indirects 0,00\sDH\s*7\s600\s*47\s500,00\sDH/);
-  await expect(line).toContainText("Valeur à saisir : ni pesée ni vente pour la proposer.");
+  await expect(line).toContainText("Source et prix à saisir : aucune vente pour proposer un prix.");
+  const basis = section.getByRole("group", { name: "Valeur actuelle : B1 · Poulet de chair" });
+  await expect(basis).toContainText("Valeur par tête : sans pesée, ou dernière vente à la tête · Aucune vente de ce type dans cette unité : pas de prix proposé");
+  await expect(basis.getByRole("radio", { name: /^Non : le dernier prix de vente/ })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // fits the phone
 
-  // The run refuses while the batch has no current value.
+  // The run refuses while the batch has no price.
   await page.getByRole("button", { name: "Comptabiliser les écritures de clôture" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Saisissez la valeur actuelle" })).toHaveText("Saisissez la valeur actuelle des bandes en cours sans pesée ou sans vente avant de comptabiliser.", closeRun);
+  await expect(page.getByRole("alert").filter({ hasText: "Choisissez la source et le prix" })).toHaveText("Choisissez la source et le prix des bandes en cours sans prix proposé avant de comptabiliser.", closeRun);
 
-  // The owner's 45 000,00: a provision of 2 500,00, D 61961 / C 3913.
-  await section.getByRole("textbox", { name: "Valeur actuelle : B1 · Poulet de chair" }).fill("45 000");
-  await section.getByRole("button", { name: "Enregistrer les valeurs actuelles" }).click();
+  // T130: similar assets at 6,00 a head, 600,00 of point-of-sale costs; a provision results, so its reason is required.
+  const give = async (reason: string) => {
+    await basis.getByRole("radio", { name: /^À défaut : le prix d’actifs similaires/ }).check();
+    await basis.getByRole("textbox", { name: "Prix en DH, par tête" }).fill("6");
+    await basis.getByRole("textbox", { name: "Coûts au point de vente (toute la bande)" }).fill("600");
+    await basis.getByRole("textbox", { name: /^Motif de la provision/ }).fill(reason);
+    await section.getByRole("button", { name: "Enregistrer les valeurs actuelles" }).click();
+  };
+  await give("");
+  await expect(section.getByRole("alert")).toHaveText("Une provision en résulte : donnez son motif (ce qui perd de la valeur, et pourquoi).");
+  await give("Épidémie de décembre, prix du vif en baisse");
   await expect(section.getByRole("status")).toHaveText("Valeurs actuelles enregistrées.");
-  await expect(line).toContainText(/2\s500,00\sDH$/);
-  await expect(line).not.toContainText("Valeur à saisir");
+  await expect(line).toContainText(/45\s000,00\sDH\s*Source confirmée\s*2\s500,00\sDH$/);
+  await expect(line).not.toContainText("à saisir");
+  // The proof of the price, kept with the value.
+  await basis.getByLabel("Joindre le justificatif du prix").setInputFiles({ name: "mercuriale.png", mimeType: "image/png", buffer: PNG });
+  await expect(basis.getByRole("link", { name: "Justificatif du prix" })).toBeVisible({ timeout: 20_000 });
   const provisionRows = page.getByRole("region", { name: "Provisions pour dépréciation" }).getByRole("table", { name: "Écriture · Provisions pour dépréciation" }).getByRole("row");
   await expect(provisionRows.nth(1)).toContainText(/^61961 D\.E\.P\. pour dépréciation des stocks\s*2\s500,00/);
   await expect(provisionRows.nth(2)).toContainText(/^3913 Provisions pour dépréciation des produits en cours\s*2\s500,00/);
@@ -63,6 +80,8 @@ test("the owner reads an open batch at cost in the close preview, types its curr
   await expect(section).toContainText("Comptabilisée, sans changement.");
   await expect(section.getByRole("textbox")).toHaveCount(0);
   await expect(line).toContainText(/45\s000,00\sDH/);
+  await expect(basis).toContainText(/À défaut : le prix d’actifs similaires.*6,00\sDH par tête.*600,00\sDH/);
+  await expect(basis).toContainText("Motif de la provision : ce qui perd de la valeur, et pourquoi (requis si une provision en résulte) Épidémie de décembre, prix du vif en baisse");
 
   await page.goto("/fr/books?view=journals&month=2025-12");
   const posted = page.getByRole("table").filter({ hasText: "31 décembre 2025 · Encours de production : animaux" });

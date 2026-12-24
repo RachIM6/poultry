@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { locale } from "next/root-params";
 import { getTranslations } from "next-intl/server";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { Page, PeriodNav } from "@/components/page";
 import { dataTable, empty } from "@/components/layout";
 import { card, done, warn } from "@/components/ui";
@@ -9,11 +9,11 @@ import { Num } from "@/components/num";
 import { redirect } from "@/i18n/navigation";
 import { formatCount, formatDay, formatKg, formatMoney } from "@/lib/format";
 import { typedCentimes } from "@/lib/kernel/money";
-import { addFarmDays } from "@/lib/kernel/farm-day";
+import { addFarmDays, type FarmDay } from "@/lib/kernel/farm-day";
 import { can } from "@/lib/permissions";
-import { closePreview, type CloseBatchView, type CloseHensView, type CloseStockView, type EggCostView } from "@/modules/finance";
+import { closePreview, PRICE_SOURCES, type CloseBatchView, type CloseHensView, type CloseStockView, type EggCostView } from "@/modules/finance";
 import { getTenantContext } from "@/modules/identity";
-import { CloseForm, HensForm, OpenYearForm, UseSuggested, ValuesForm, YearForm } from "./form";
+import { CloseForm, HensForm, OpenYearForm, ProofUpload, UseSuggested, ValuesForm, YearForm } from "./form";
 import { ClosingSteps } from "./steps";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
@@ -22,13 +22,15 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("Close.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Close", "Nav", "Offline", "Sync.refused", "errors"];
+const MESSAGES: MessagePath[] = ["Close", "Files", "Nav", "Offline", "Sync.refused", "errors"];
 
 // SPEC-finance FCX4 (T103), FCX2: "Préparer la clôture", online like /books. Each kind's year-end entry, OD on the
 // fiscal year's last day, as the run would post it; the owner posts it, the manager and the accountant read it.
 // FCX6 (T104): whether the year is closed, for everyone who reads it; the owner closes or reopens it.
 // FC5 (T108): the stock lines the "stock" entry values, where the owner types a lower current value until the run posts.
 // FC4 (T109): the batches the "batch" entry values, the same way; the run refuses while one has no current value.
+// FC4, FQ20 (T130): under each meat batch, the weighing and last sale used, then its price source in the PCA's order
+// (a published market price first), the price, the point-of-sale costs, the reason and the price's proof.
 // FC5 (T113): each farm's eggs in the "stock" entry, at the value per egg the owner types; required before the run posts.
 // FQ18: a suggested cost per egg next to it, with what it is based on; one tap copies it into the field, never by itself.
 // FN3: until the previous year is closed, the owner opens this one from it as it stands, marked provisional for everyone.
@@ -60,7 +62,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const money = (c: bigint) => (c === 0n ? "" : formatMoney(c));
   const manage = can(ctx.value, "finance.manage");
   const owner = manage && !frozen; // the manager and the accountant read (FCX1)
-  const typeable = (l: { missing: boolean }) => owner || (manage && l.missing); // after the run: a value still missing (FCX4)
+  const typeable = (l: { missing: boolean; toConfirm?: boolean }) => owner || (manage && (l.missing || l.toConfirm === true)); // after the run: what it still refuses (FCX4)
   const quantity = (l: CloseStockView) => (l.unit === "kg" ? formatKg(l.quantity, true) : `${formatCount(l.quantity)} ${t(`Stock.units.${l.unit}`)}`);
   const label = (l: CloseStockView) => `${t(`Stock.kinds.${l.kind}`)} · ${l.name}${l.lot ? ` · ${l.lot}` : ""}`;
   const typed = (c: bigint | null) => (c === null ? "" : typedCentimes(c));
@@ -110,6 +112,67 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   // cost engaged split into direct costs, depreciation and indirect production costs; T129: the exceptional mortality
   // left out and how the cost was split between the birds present and the birds sold.
   const batchLabel = (b: CloseBatchView) => `${b.houseName} · ${t(`Types.${b.species}`)}`;
+  const perUnit = (b: CloseBatchView) => t(`Close.per.${b.unit}`);
+  const input = "min-h-11 rounded-lg border border-muted bg-card px-2 lg:min-h-9";
+  // T130: what the current value rests on, typed by the owner, read by the manager and the accountant.
+  const basisRow = (b: CloseBatchView) => (
+    <tr className="border-t border-line/50">
+      <td colSpan={5} className="p-2 pt-0">
+        <div role="group" aria-label={t("Close.currentValueOf", { line: batchLabel(b) })} className="flex max-w-prose flex-col gap-2 text-sm">
+          <p className="text-ink-2">
+            {b.unit === "kg" && b.weighing
+              ? t("Close.weighingUsed", { day: formatDay(b.weighing.day as FarmDay, lang), birds: formatCount(b.weighing.count), average: formatKg(Math.round(b.weighing.totalGrams / b.weighing.count), true) })
+              : t("Close.byHead")}
+            {" · "}
+            {b.lastSale ? t("Close.lastSale", { price: formatMoney(b.lastSale.price), unit: perUnit(b), day: b.lastSale.day ? formatDay(b.lastSale.day as FarmDay, lang) : "" }) : t("Close.noLastSale")}
+          </p>
+          {typeable(b) ? (
+            <>
+              <fieldset className="flex flex-col gap-1">
+                <legend className="mb-1 font-medium">{t("Close.sourceQuestion")}</legend>
+                {[...PRICE_SOURCES, ""].map((s) => (
+                  <label key={s} className="flex items-start gap-2">
+                    <input type="radio" name={`source:${b.id}`} value={s} defaultChecked={(b.basis?.source ?? "") === s} disabled={s === "lastSale" && !b.lastSale} className="mt-1" />
+                    {t(`Close.sources.${s || "none"}`)}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="flex flex-wrap gap-3">
+                <label className="flex flex-col gap-1">
+                  {t("Close.price", { unit: perUnit(b) })}
+                  <input key={`p:${b.basis?.id}:${b.basis?.price}`} name={`price:${b.id}`} defaultValue={b.basis ? typed(b.basis.price) : ""} placeholder={b.lastSale ? typed(b.lastSale.price) : ""} inputMode="decimal" dir="ltr" className={`w-32 text-end ${input}`} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  {t("Close.pointOfSale")}
+                  <input key={`c:${b.basis?.id}:${b.basis?.costs}`} name={`costs:${b.id}`} defaultValue={b.basis ? typed(b.basis.costs) : ""} placeholder="0,00" inputMode="decimal" dir="ltr" className={`w-32 text-end ${input}`} />
+                </label>
+              </div>
+              <p className="text-ink-2">{t("Close.pointOfSaleHint")}</p>
+              <label className="flex flex-col gap-1">
+                {t("Close.reason")}
+                <input key={`r:${b.basis?.id}:${b.basis?.reason}`} name={`reason:${b.id}`} defaultValue={b.basis?.reason ?? ""} maxLength={500} dir="auto" className={input} />
+              </label>
+            </>
+          ) : (
+            b.basis && (
+              <p>
+                {t(`Close.sources.${b.basis.source}`)} · {formatMoney(b.basis.price)} {perUnit(b)} · {t("Close.pointOfSale")} {formatMoney(b.basis.costs)}
+                {b.basis.reason && <span className="block">{t("Close.reason")} {b.basis.reason}</span>}
+              </p>
+            )
+          )}
+          {b.basis?.proofFileId ? (
+            <a href={`/api/files/${b.basis.proofFileId}`} className="w-fit underline underline-offset-4">{t("Close.proof")}</a>
+          ) : (
+            b.basis && manage && <ProofUpload url={`/api/files?purpose=receipt&yearEndValue=${b.basis.id}`} label={t("Close.proofAdd")} />
+          )}
+          <p className="text-ink-2">{t("Close.proofHint")}</p>
+          {b.basis && !b.confirmed && <p className="text-alert-fg">{t("Close.basisChanged")}</p>}
+          {b.toConfirm && <p className="font-medium text-alert-fg">{t("Close.toConfirm")}</p>}
+        </div>
+      </td>
+    </tr>
+  );
   const batchTable = batches.length > 0 && (
     <ValuesForm year={year} write={batches.some((b) => b.valued && typeable(b))}>
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
@@ -126,7 +189,8 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
           </thead>
           <tbody>
             {batches.map((b) => (
-              <tr key={b.id} className="border-t border-line">
+              <Fragment key={b.id}>
+              <tr className="border-t border-line">
                 <td className="p-2">
                   {batchLabel(b)}
                   <span className="block text-sm text-ink-2">{b.farm}</span>
@@ -141,15 +205,14 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
                 <Num className="whitespace-nowrap">{formatCount(b.onHand)}</Num>
                 <Num className="whitespace-nowrap">{b.valued ? formatMoney(b.cost) : <span dir="auto">{t("Close.notValuedFq7")}</span>}</Num>
                 <td className="p-2 text-end tabular-nums whitespace-nowrap">
-                  {b.valued && typeable(b) ? (
-                    <input key={`${b.id}:${b.typed}`} name={`value:${b.id}`} defaultValue={typed(b.typed)} placeholder={typed(b.suggested)} inputMode="decimal" dir="ltr" aria-label={t("Close.currentValueOf", { line: batchLabel(b) })} className="w-32 min-h-11 rounded-lg border border-muted bg-card px-2 text-end lg:min-h-9" />
-                  ) : (
-                    <bdi dir="ltr">{b.current === null ? "" : formatMoney(b.current)}</bdi>
-                  )}
-                  {b.missing && <span className="block text-sm whitespace-normal text-alert-fg">{t("Close.valueRequired")}</span>}
+                  <bdi dir="ltr">{b.current === null ? "" : formatMoney(b.current)}</bdi>
+                  {b.valued && b.current !== null && <span className="block text-sm whitespace-normal text-ink-2">{t(b.confirmed ? "Close.confirmed" : "Close.suggested")}</span>}
+                  {b.missing && <span className="block text-sm whitespace-normal text-alert-fg">{t("Close.priceRequired")}</span>}
                 </td>
                 <Num className="whitespace-nowrap">{money(b.provision)}</Num>
               </tr>
+              {b.valued && basisRow(b)}
+              </Fragment>
             ))}
           </tbody>
         </table>

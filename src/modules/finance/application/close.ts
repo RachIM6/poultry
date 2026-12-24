@@ -152,7 +152,8 @@ const CloseRun = z.object({ year: z.number().int() });
  * same figures post nothing; changed ones post a reversal of the standing version and a new version; figures now zero
  * post the reversal alone. Refused while the year's last month is locked (never moved to another period), for a
  * `cash_book` entity, for a year not yet begun, while a meat batch in progress has no current value (FC4: no
- * weighing or no sale to suggest one, and none typed), while a farm's eggs to post have no value per egg (FC5,
+ * weighing or no sale to suggest one, and none typed) or a provision whose price source and reason the owner has not
+ * confirmed (FC4, FQ20, T130), while a farm's eggs to post have no value per egg (FC5,
  * FQ18), and while a laying flock lacks the owner's figures (FC6: its life and cull value, or its current value per
  * bird under the simplified method). Owner only. Returns the entries posted.
  */
@@ -160,7 +161,7 @@ export async function runClose(
   ctx: TenantContext,
   input: unknown,
   clock: Clock = systemClock,
-): Promise<Result<number, PostError | "INVALID_INPUT" | "CASH_BOOK_NO_CLOSE" | "DAY_IN_FUTURE" | "BATCH_VALUE_MISSING" | "EGG_VALUE_MISSING" | "HENS_VALUE_MISSING">> {
+): Promise<Result<number, PostError | "INVALID_INPUT" | "CASH_BOOK_NO_CLOSE" | "DAY_IN_FUTURE" | "BATCH_VALUE_MISSING" | "BATCH_VALUE_UNCONFIRMED" | "EGG_VALUE_MISSING" | "HENS_VALUE_MISSING">> {
   if (!can(ctx, "finance.manage")) return fail("FORBIDDEN");
   const parsed = CloseRun.safeParse(input);
   if (!parsed.success || !yearIn(parsed.data.year)) return fail("INVALID_INPUT");
@@ -174,7 +175,9 @@ export async function runClose(
     const { from, to } = fiscalYear(year, entity.fiscalYearStartMonth);
     if (from > farmDayOf(clock.now())) return fail("DAY_IN_FUTURE");
     if ((await lockedMonths(tx, ctx, entity.id)).has(monthOf(to))) return fail("PERIOD_LOCKED");
-    if ((await batchLinesAtClose(tx, ctx, entity, to)).some((b) => b.missing)) return fail("BATCH_VALUE_MISSING");
+    const batches = await batchLinesAtClose(tx, ctx, entity, to);
+    if (batches.some((b) => b.missing)) return fail("BATCH_VALUE_MISSING");
+    if (batches.some((b) => b.toConfirm)) return fail("BATCH_VALUE_UNCONFIRMED"); // T130: a provision from a confirmed source, with its reason
     if ((await eggLinesAtClose(tx, ctx, entity, to)).some((e) => e.missing)) return fail("EGG_VALUE_MISSING");
     if ((await hensAtClose(tx, ctx, entity, { from, to })).lines.some((h) => h.missing)) return fail("HENS_VALUE_MISSING");
     let posted = 0;

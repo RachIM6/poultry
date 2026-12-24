@@ -142,6 +142,7 @@ export const SaveBudget = z.object({
   saleDay: days, // §9 "Budget cash need": kept without a base only
   chickPaymentDays: days, // §9 "Budget cash need": the supplier delays typed; null: the farm's own when shown
   feedPaymentDays: days,
+  placeOn: z.iso.date().nullable().default(null), // FN17 (§9 FQ32): the planned placement day, kept with no batch only
 });
 
 export type SavedBudget = {
@@ -151,6 +152,7 @@ export type SavedBudget = {
   batchId: string | null;
   saleDay: number | null;
   delays: { chicks: number | null; feed: number | null }; // §9 "Budget cash need": null, the farm's own when shown
+  placeOn: string | null; // FN17 (§9 FQ32): the planned placement day of a budget with no batch
   inputs: BudgetInputs;
   createdAt: string;
 };
@@ -163,7 +165,7 @@ export async function saveBudget(ctx: TenantContext, input: unknown): Promise<Re
   if (!can(ctx, "finance.record")) return fail("FORBIDDEN");
   const parsed = SaveBudget.safeParse(input);
   if (!parsed.success || parsed.data.chicks > 2_147_483_647n) return fail("INVALID_INPUT");
-  const { id, chicks, saleDay, ...rest } = parsed.data;
+  const { id, chicks, saleDay, placeOn, ...rest } = parsed.data;
   const retry = (prior: { organizationId: string } | null) => (prior?.organizationId === ctx.organizationId ? ok(id) : fail("ALREADY_EXISTS"));
   return db
     .$transaction(async (tx) => {
@@ -172,8 +174,9 @@ export async function saveBudget(ctx: TenantContext, input: unknown): Promise<Re
       if (rest.basedOn && !(await batchFacts(tx, ctx, rest.basedOn))) return fail("INVALID_INPUT");
       if (rest.batchId && (await batchFacts(tx, ctx, rest.batchId))?.status !== "open") return fail("INVALID_INPUT");
       const kept = rest.basedOn ? null : saleDay; // a copied budget takes its base batch's timing
-      await tx.budget.create({ data: { id, organizationId: ctx.organizationId, ...rest, saleDay: kept, chicks: Number(chicks), createdBy: ctx.userId } });
-      await audit(tx, ctx, { entity: "Budget", entityId: id, action: "create", after: { name: rest.name, basedOn: rest.basedOn, batchId: rest.batchId, saleDay: kept, chickPaymentDays: rest.chickPaymentDays, feedPaymentDays: rest.feedPaymentDays } }); // a web action, not a sync mutation: no mutation id
+      const plannedOn = rest.batchId ? null : placeOn; // a linked budget's placement day is its batch's
+      await tx.budget.create({ data: { id, organizationId: ctx.organizationId, ...rest, saleDay: kept, placeOn: plannedOn && new Date(`${plannedOn}T00:00:00Z`), chicks: Number(chicks), createdBy: ctx.userId } });
+      await audit(tx, ctx, { entity: "Budget", entityId: id, action: "create", after: { name: rest.name, basedOn: rest.basedOn, batchId: rest.batchId, saleDay: kept, placeOn: plannedOn, chickPaymentDays: rest.chickPaymentDays, feedPaymentDays: rest.feedPaymentDays } }); // a web action, not a sync mutation: no mutation id
       return ok(id);
     })
     .catch(async (err) => {
@@ -194,6 +197,7 @@ export async function listBudgets(ctx: TenantContext): Promise<Result<SavedBudge
       batchId: b.batchId,
       saleDay: b.saleDay,
       delays: { chicks: b.chickPaymentDays, feed: b.feedPaymentDays },
+      placeOn: b.placeOn?.toISOString().slice(0, 10) ?? null,
       createdAt: b.createdAt.toISOString(),
       inputs: {
         chicks: BigInt(b.chicks),

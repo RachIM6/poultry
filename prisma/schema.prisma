@@ -1311,6 +1311,7 @@ model Budget {
   saleDay                Int? // FN15 (§9 "Budget cash need"): days after placement, for a budget not copied from a batch
   chickPaymentDays       Int? // FN15 (§9 "Budget cash need"): the supplier delays typed, in days; null: the farm's own
   feedPaymentDays        Int?
+  placeOn                DateTime? @db.Date // FN17 (§9 FQ32): the planned placement day of a budget with no batch; null: not typed
   createdBy              String   @db.Uuid
   createdAt              DateTime @default(now()) @db.Timestamptz
 

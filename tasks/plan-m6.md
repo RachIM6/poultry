@@ -354,6 +354,21 @@ It posts nothing. Freezing the count once the close run posts is T103's AC.
 - [x] The month of a ledger entity in the database, numbered in posting order; a cash book gets none; workers can't. _`finance/books.int.test.ts` "exports a month as a FEC for the accountant's software (FC10, T118)"._
 - [ ] The pilot's firm imports a month into its software.
 
+### T121: Exemption threshold and three-year rule (FN17, FQ5, FQ32)
+**Unblocked 2026-12-16:** the accountant's opinion of 2026-12-16 answered FQ5 and FQ32 (SPEC-finance §9 "FN17 exemption threshold").
+**Description:** Date the 5 M DH threshold from 2020 with the ruled text, give each fiscal year its status (exempt or taxable) from realised sales with the three-year rule, and count only the sales planned before the fiscal year's last day.
+**AC:**
+- [x] The threshold is valid from 2020-01-01 and its French and Arabic texts state the rule as ruled (under 5 000 000 DH, exactly 5 000 000 not exempt, the three-year rule, DGI note n° 722); a fiscal year July 2025 – June 2026 has it. _`finance/domain/threshold.ts`; `finance/domain/threshold.test.ts` "applies to every farm since 1 January 2020"; `finance/threshold.int.test.ts` "has no threshold before the configured one (2020, FQ5)"._
+- [x] A fiscal year's status from the realised sales of that year and the three before (`exemptionStatus`): never over, the first year over, under again for 1, 2, 3 years then the 4th, exactly 5 000 000,00, over again during the three years. _`finance/domain/threshold.test.ts` "tax status of a fiscal year, the three-year rule"._
+- [x] Previous years from the books; a year they don't fully cover counts as what they hold, under the threshold unless that reaches it, and the screen says so (decided default, to review). _`finance/domain/threshold.test.ts` "counts a year the books don't fully cover…"; `finance/threshold-year.int.test.ts` "gives the year's status from realised sales…" (books from 1 June 2025: `complete` false)._
+- [x] `/threshold` shows the year's status from realised sales only and labels the alert « dépassement » on realised sales alone, « dépassement prévu » (تجاوز متوقع) with planned ones; the dashboard's alert too. _`app/[locale]/(app)/threshold/page.tsx`, `dashboard/page.tsx`, messages `Threshold.*` (fr, ar). Not covered by an e2e test._
+- [x] Planned sales count up to the fiscal year's last day: a linked open batch by its budget's day-by-day spread from its placement day, less what it sold, never below 0; a budget with no batch from its planned placement day (`Budget.placeOn`, migration `budget_place_on`, optional field on `/budget`); undated budgets in full as before, and the screen says so. _`finance/domain/planned-sales.ts`; `finance/domain/planned-sales.test.ts`; `finance/threshold-year.int.test.ts` "counts the linked budget up to the close…" (booked sales, a linked budget straddling 31 Dec, budgets without batch dated in, after and before the year, one undated) and "has no planned sales left in full…" (the next year); `finance/threshold-budget.int.test.ts` unchanged._
+- [x] A cooperative is outside the 5 M DH tracker: `/threshold` shows the CGI art. 7-I rule as text. _`finance/threshold-year.int.test.ts` "leaves a cooperative out…"._
+- [x] SPEC-finance FN17, §7 (`exemptionStatus`, `plannedBetween`) and §9 (FQ5, FQ32 answered; "FN17 exemption threshold") updated.
+
+  _Deferred: the 10 M DH tracker of a processing cooperative (with the cooperative chart, FQ2); a revenue figure the owner types for years before the platform. Out of scope: switching from the cash book to double entry when the entity becomes taxable (FQ6, FQ15)._
+**Size:** M
+
 ## ✅ Checkpoint M6
 - [x] The PCA PDF is in the repository (or its download is allowed) and T100 is done: every candidate account is confirmed or replaced. _`docs/sources/plan-comptable-agricole-2015.pdf`; all eight candidates confirmed._
 - [ ] An expert-comptable has reviewed the T100 accounts and the FC posting rules, and answered or accepted the defaults above (FQ9, FQ16–FQ21).

@@ -10,6 +10,7 @@ import { issuedDebitsChangedSince, purchasesChangedSince, supplierPaymentsChange
 import { instrumentStepsChangedSince, paymentsChangedSince, salesChangedSince } from "@/modules/sales";
 import { advancesChangedSince, payMonthsChangedSince, payPaymentsChangedSince } from "@/modules/workforce";
 import { monthPeriod } from "@/modules/finance/domain/batch";
+import { postUnpostedAssets } from "@/modules/finance/application/assets";
 import { freezeClosedBatches } from "@/modules/finance/application/batch-results";
 import { layEvents } from "@/modules/finance/application/hens";
 import { deliveryPayments } from "@/modules/finance/application/placements";
@@ -166,10 +167,11 @@ const SOURCES: Source[] = [
  * SPEC-finance FN7: posts the farm events recorded since each source's cursor, on the server only. Idempotent: a
  * replay finds the cursor moved and the source key taken. A newer version of a record that changes its entry gets a
  * reversal and a new entry; one that doesn't (a batch closing) posts nothing. A locked month sends the entry to the
- * first open month (FN5). Runs after each sync push (api/sync/push), from the scheduler and before a read of the books
- * (§9 "Postings catch up"). Two runs at once are safe: each source's cursor row stays locked until its transaction
- * commits, so the second waits, then reads past the moved cursor. Each page of a source is its own transaction, its
- * cursor moved at its commit. Returns the entries posted.
+ * first open month (FN5). Then the assets registered before they posted (FQ27, `postUnpostedAssets`). Runs after
+ * each sync push (api/sync/push), from the scheduler and before a read of the books (§9 "Postings catch up"). Two runs
+ * at once are safe: each source's cursor row stays locked until its transaction commits, so the second waits, then
+ * reads past the moved cursor. Each page of a source is its own transaction, its cursor moved at its commit. Returns
+ * the entries posted.
  */
 export async function postPending(pusher: TenantContext): Promise<number> {
   // Most pushes (a daily entry) change nothing the books read: one query, not a transaction per source. A batch's
@@ -239,6 +241,7 @@ export async function postPending(pusher: TenantContext): Promise<number> {
       more = run.more;
     }
   }
+  posted += await postUnpostedAssets(ctx, entity); // FQ27: a cash_book entity's assets registered before they posted
   await freezeClosedBatches(ctx); // FN14: a batch that closed in this push gets its allocation frozen
   if (posted > 0) await alertThresholdOnce(ctx); // FN17: the 90 % notification, once a fiscal year
   return posted;

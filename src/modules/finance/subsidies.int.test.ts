@@ -179,7 +179,7 @@ describe("investment subsidies (SPEC-finance FC2, FQ17, T106)", () => {
 
   it("works for a cash_book entity: the receipt shows in its cash book; no release, since it has no close run (FCX4)", async () => {
     const theirs = generator();
-    expect(await createFixedAsset(cashBook, theirs, clock)).toEqual(OK); // the register only (FQ27)
+    expect(await createFixedAsset(cashBook, theirs, clock)).toEqual(OK); // posted in September (FQ27): not in October's book
     const s = subsidyA(cashBookBank, [theirs.id]);
     expect(await createSubsidy(cashBook, s, clock)).toEqual(OK);
     const october = await readBooks(cashBook, "2026-10");

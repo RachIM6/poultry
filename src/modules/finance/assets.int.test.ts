@@ -14,6 +14,7 @@ import {
   disposeFixedAsset,
   exportBooks,
   payFixedAsset,
+  postPending,
   readBooks,
   setPeriodLocked,
   treasuryOverview,
@@ -50,7 +51,7 @@ const entriesOf = (id: string) => db.journalEntry.count({ where: { sourceModule:
 
 describe("fixed assets (SPEC-finance FC1, T102)", () => {
   let owner: TenantContext, cashBook: TenantContext, other: TenantContext;
-  const [box, bank, otherBank] = [uuidv7(), uuidv7(), uuidv7()];
+  const [box, bank, otherBank, cashBookBox, cashBookBank] = [uuidv7(), uuidv7(), uuidv7(), uuidv7(), uuidv7()];
   const [farm, house, otherHouse] = [uuidv7(), uuidv7(), uuidv7()];
 
   beforeAll(async () => {
@@ -66,6 +67,8 @@ describe("fixed assets (SPEC-finance FC1, T102)", () => {
         { id: box, organizationId: owner.organizationId, kind: "cash", name: "Caisse ferme" },
         { id: bank, organizationId: owner.organizationId, kind: "bank", name: "Banque Populaire" },
         { id: otherBank, organizationId: other.organizationId, kind: "bank", name: "CIH" },
+        { id: cashBookBox, organizationId: cashBook.organizationId, kind: "cash", name: "Caisse" },
+        { id: cashBookBank, organizationId: cashBook.organizationId, kind: "bank", name: "Crédit Agricole" },
       ],
     });
     const place = { region: "Casablanca-Settat", province: "Berrechid", commune: "Had Soualem" };
@@ -265,26 +268,150 @@ describe("fixed assets (SPEC-finance FC1, T102)", () => {
     expect(onFarmRows.every((r) => r.endsWith(";;Ferme Sud;;"))).toBe(true);
   });
 
-  it("keeps a cash_book entity's register and schedules only: nothing posted, no debt to pay (FCX4, FQ27)", async () => {
-    const a = generator({ paidWith: "credit" });
+  it("posts a cash_book entity's assets as a ledger entity's: its cash book shows the payments as dépenses and the price as a recette (FQ27)", async () => {
+    const cashBookRows = async (month: string) => {
+      const books = await readBooks(cashBook, month);
+      if (!books.ok) throw new Error(books.error);
+      return books.value.cashBook.rows.map((r) => [r.day, r.label, r.account, r.counterAccounts, r.receipt, r.expense]);
+    };
+    // Paid in cash: FC1's entry, as a ledger entity's; the cash book shows the dépense on its day.
+    const a = generator({ treasuryId: cashBookBox });
     expect(await createFixedAsset(cashBook, a, clock)).toEqual({ ok: true, value: undefined });
-    expect(await updateFixedAsset(cashBook, { assetId: a.id, lifeMonths: 84, residualCentimes: "0" })).toEqual({ ok: true, value: undefined });
-    expect(await payFixedAsset(cashBook, { id: uuidv7(), assetId: a.id, day: "2026-10-05", amountCentimes: "100000", paidWith: "cash", treasuryId: null }, clock)).toEqual({ ok: false, error: "CASH_BOOK_NO_PAYMENT" });
-    expect(await disposeFixedAsset(cashBook, { assetId: a.id, day: "2028-03-15", priceCentimes: "3000000", receivedIn: "cash", treasuryId: null }, clock)).toEqual({ ok: true, value: undefined });
-    expect(await entriesOf(a.id)).toBe(0);
-    expect(await db.journalEntry.count({ where: { organizationId: cashBook.organizationId } })).toBe(0);
-    expect(await db.fixedAsset.findUnique({ where: { id: a.id } })).toMatchObject({ disposedOn: new Date("2028-03-15T00:00:00Z"), disposalPriceCentimes: 3_000_000n });
+    expect(await linesOf(`asset:${a.id}:acq`)).toEqual([
+      [1, "CA", "2026-09-18", "23321", 4_735_000n, 0n, null],
+      [1, "CA", "2026-09-18", "5161", 0n, 4_735_000n, cashBookBox],
+    ]);
+    expect(await cashBookRows("2026-09")).toEqual([["2026-09-18", "Acquisition : Groupe électrogène", "5161", ["23321"], 0n, 4_735_000n]]);
+    // By transfer or issued cheque: BQ, C 5141, as a ledger entity's.
+    for (const [paidWith, label] of [["transfer", "Abreuvoirs"], ["cheque", "Pondoirs"]]) {
+      const x = generator({ label, paidWith, treasuryId: cashBookBank, amountCentimes: "100000", acquiredOn: "2026-12-01", inServiceOn: "2026-12-01" });
+      expect(await createFixedAsset(cashBook, x, clock), paidWith).toEqual({ ok: true, value: undefined });
+      expect(await linesOf(`asset:${x.id}:acq`), paidWith).toEqual([[1, "BQ", "2026-12-01", "23321", 100_000n, 0n, null], [1, "BQ", "2026-12-01", "5141", 0n, 100_000n, cashBookBank]]);
+    }
+    expect((await cashBookRows("2026-12")).map((r) => [r[1], r[2], r[5]])).toEqual([
+      ["Acquisition : Abreuvoirs", "5141", 100_000n],
+      ["Acquisition : Pondoirs", "5141", 100_000n],
+    ]);
+
+    // On credit: 4481 (1486 beyond 12 months); nothing in the cash book until a payment, each a dépense, up to what is owed.
+    const silo = generator({ label: "Silo", paidWith: "credit", amountCentimes: "1200000", acquiredOn: "2026-10-01", inServiceOn: "2026-10-01" });
+    const long = generator({ label: "Bâtiment", category: "building", paidWith: "credit", amountCentimes: "900000", acquiredOn: "2026-10-01", inServiceOn: "2026-10-01", lastPaymentOn: "2027-10-02", lifeMonths: 240 });
+    expect(await createFixedAsset(cashBook, silo, clock)).toEqual({ ok: true, value: undefined });
+    expect(await createFixedAsset(cashBook, long, clock)).toEqual({ ok: true, value: undefined });
+    expect(await linesOf(`asset:${silo.id}:acq`)).toEqual([[1, "OD", "2026-10-01", "23321", 1_200_000n, 0n, null], [1, "OD", "2026-10-01", "4481", 0n, 1_200_000n, null]]);
+    expect(await linesOf(`asset:${long.id}:acq`)).toEqual([[1, "OD", "2026-10-01", "23211", 900_000n, 0n, null], [1, "OD", "2026-10-01", "1486", 0n, 900_000n, null]]);
+    expect(await cashBookRows("2026-10")).toEqual([]);
+    const payment = { id: uuidv7(), assetId: silo.id, day: "2026-11-05", amountCentimes: "500000", paidWith: "transfer", treasuryId: cashBookBank };
+    expect(await payFixedAsset(cashBook, payment, clock)).toEqual({ ok: true, value: undefined });
+    expect(await payFixedAsset(cashBook, payment, clock)).toEqual({ ok: true, value: undefined }); // the same form again
+    expect(await linesOf(`asset:${silo.id}:pay:${payment.id}`)).toEqual([[1, "BQ", "2026-11-05", "4481", 500_000n, 0n, null], [1, "BQ", "2026-11-05", "5141", 0n, 500_000n, cashBookBank]]);
+    expect(await payFixedAsset(cashBook, { ...payment, id: uuidv7(), amountCentimes: "700001" }, clock)).toEqual({ ok: false, error: "PAID_MORE_THAN_OWED" });
+    const rest = { ...payment, id: uuidv7(), day: "2026-11-20", amountCentimes: "700000", paidWith: "cash", treasuryId: cashBookBox };
+    expect(await payFixedAsset(cashBook, rest, clock)).toEqual({ ok: true, value: undefined });
+    expect(await payFixedAsset(cashBook, { ...payment, id: uuidv7(), amountCentimes: "1" }, clock)).toEqual({ ok: false, error: "PAID_MORE_THAN_OWED" }); // paid off
+    const longPayment = { id: uuidv7(), assetId: long.id, day: "2026-11-20", amountCentimes: "300000", paidWith: "transfer", treasuryId: cashBookBank };
+    expect(await payFixedAsset(cashBook, longPayment, clock)).toEqual({ ok: true, value: undefined });
+    expect(await linesOf(`asset:${long.id}:pay:${longPayment.id}`)).toEqual([[1, "BQ", "2026-11-20", "1486", 300_000n, 0n, null], [1, "BQ", "2026-11-20", "5141", 0n, 300_000n, cashBookBank]]);
+    expect(await cashBookRows("2026-11")).toEqual([
+      ["2026-11-05", "Paiement : Silo", "5141", ["4481"], 0n, 500_000n],
+      ["2026-11-20", "Paiement : Silo", "5161", ["4481"], 0n, 700_000n],
+      ["2026-11-20", "Paiement : Bâtiment", "5141", ["1486"], 0n, 300_000n],
+    ]);
+
+    // Disposed of with its price: no depreciation (no close run, FCX4), the asset leaves at its cost; the price, a recette.
+    expect(await disposeFixedAsset(cashBook, { assetId: a.id, day: "2028-03-15", priceCentimes: "3000000", receivedIn: "cash", treasuryId: cashBookBox }, clock)).toEqual({ ok: true, value: undefined });
+    expect(await linesOf(`asset:${a.id}:disposal`)).toEqual([
+      [2, "OD", "2028-03-15", "6513", 4_735_000n, 0n, null],
+      [2, "OD", "2028-03-15", "23321", 0n, 4_735_000n, null],
+      [3, "OD", "2028-03-15", "5161", 3_000_000n, 0n, cashBookBox],
+      [3, "OD", "2028-03-15", "7513", 0n, 3_000_000n, null],
+    ]);
+    expect(await cashBookRows("2028-03")).toEqual([["2028-03-15", "Prix de cession : Groupe électrogène", "5161", ["7513"], 3_000_000n, 0n]]);
+
+    // The balances the platform shows: no opening balance typed, so each account starts at 0.
+    const treasury = await treasuryOverview(cashBook, "2028-03");
+    if (!treasury.ok) throw new Error(treasury.error);
+    expect(treasury.value.accounts.map((x) => [x.name, x.balanceCentimes])).toEqual([
+      ["Caisse", -4_735_000n - 700_000n + 3_000_000n],
+      ["Crédit Agricole", -500_000n - 300_000n - 200_000n],
+    ]);
+    expect(treasury.value.unassignedCentimes).toBe(0n);
+    const mine = await assetRegister(cashBook, clock);
+    if (!mine.ok) throw new Error(mine.error);
+    expect(mine.value.books).toBe("cash_book");
+    expect(mine.value.assets.map((x) => [x.label, x.owed])).toEqual([
+      ["Groupe électrogène", 0n],
+      ["Bâtiment", 600_000n],
+      ["Silo", 0n],
+      ["Abreuvoirs", 0n],
+      ["Pondoirs", 0n],
+    ]);
+    expect(await postPending(cashBook)).toBe(0); // nothing left to post
+
+    // An asset in the opening balance still posts nothing; disposed of, its price only (it was never on the books).
+    const truck = { ...generator({ label: "Camion", category: "transport", acquiredOn: "2024-01-10", inServiceOn: "2024-01-10", amountCentimes: "1200000", lifeMonths: 60 }), paidWith: null, opening: { on: "2026-01-01", accumulatedCentimes: "480000" } };
+    expect(await createFixedAsset(cashBook, truck, clock)).toEqual({ ok: true, value: undefined });
+    expect(await entriesOf(truck.id)).toBe(0);
+    expect(await disposeFixedAsset(cashBook, { assetId: truck.id, day: "2028-04-02", priceCentimes: "500000", receivedIn: "bank", treasuryId: cashBookBank }, clock)).toEqual({ ok: true, value: undefined });
+    expect(await linesOf(`asset:${truck.id}:disposal`)).toEqual([[3, "OD", "2028-04-02", "5141", 500_000n, 0n, cashBookBank], [3, "OD", "2028-04-02", "7513", 0n, 500_000n, null]]);
 
     // The same schedule as a ledger entity's, for the same asset.
     const ledger = generator();
     expect(await createFixedAsset(owner, ledger, clock)).toEqual({ ok: true, value: undefined });
     expect(await disposeFixedAsset(owner, { assetId: ledger.id, day: "2028-03-15", priceCentimes: "3000000", receivedIn: "cash", treasuryId: null }, clock)).toEqual({ ok: true, value: undefined });
-    const [mine, theirs] = await Promise.all([assetRegister(cashBook, clock), assetRegister(owner, clock)]);
-    if (!mine.ok || !theirs.ok) throw new Error("register");
-    expect(mine.value.books).toBe("cash_book");
-    const schedule = mine.value.assets.find((x) => x.id === a.id)!.schedule;
+    const [after, theirs] = await Promise.all([assetRegister(cashBook, clock), assetRegister(owner, clock)]);
+    if (!after.ok || !theirs.ok) throw new Error("register");
+    const schedule = after.value.assets.find((x) => x.id === a.id)!.schedule;
     expect(schedule.map((y) => y.charge)).toEqual([225_476n, 676_429n, 112_738n]);
     expect(schedule).toEqual(theirs.value.assets.find((x) => x.id === ledger.id)!.schedule);
+  });
+
+  it("posts the assets a cash_book entity registered before they posted, once: on their own day, or in the first open month (FQ27, FN5)", async () => {
+    const late = await tenant("+212600000004", "Ferme D");
+    const entityId = (await listLegalEntities(late))[0].id;
+    const [lateBox, lateBank] = [uuidv7(), uuidv7()];
+    await db.treasuryAccount.createMany({
+      data: [
+        { id: lateBox, organizationId: late.organizationId, kind: "cash", name: "Caisse" },
+        { id: lateBank, organizationId: late.organizationId, kind: "bank", name: "Banque" },
+      ],
+    });
+    await db.$executeRaw`INSERT INTO "SyncVersion" ("organizationId", version) VALUES (${late.organizationId}::uuid, 1) ON CONFLICT DO NOTHING`; // its farms logged changes
+    // What the register wrote before, with no entry: the row and its audit (FixedAsset create, dispose).
+    const legacy = async (id: string, row: object, created: object, disposed?: object) => {
+      await db.fixedAsset.create({ data: { id, organizationId: late.organizationId, legalEntityId: entityId, createdBy: late.userId, ...row } as Parameters<typeof db.fixedAsset.create>[0]["data"] });
+      await db.auditEvent.create({ data: { organizationId: late.organizationId, userId: late.userId, entity: "FixedAsset", entityId: id, action: "create", after: created } });
+      if (disposed) await db.auditEvent.create({ data: { organizationId: late.organizationId, userId: late.userId, entity: "FixedAsset", entityId: id, action: "dispose", after: disposed } });
+    };
+    const d = (day: string) => new Date(`${day}T00:00:00Z`);
+    const base = { category: "equipment", acquiredOn: d("2026-09-18"), inServiceOn: d("2026-09-18"), amountCentimes: 4_735_000n, costCentimes: 4_735_000n, lifeMonths: 84 };
+    const [sold, owed, opening, scrapped] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
+    await legacy(sold, { ...base, label: "Groupe électrogène", paidWith: "cash", disposedOn: d("2028-03-15"), disposalPriceCentimes: 3_000_000n }, { treasuryId: lateBox }, { receivedIn: "bank", treasuryId: lateBank });
+    await legacy(owed, { ...base, label: "Silo", paidWith: "credit", acquiredOn: d("2026-10-01"), inServiceOn: d("2026-10-01"), amountCentimes: 1_200_000n, costCentimes: 1_200_000n }, { treasuryId: null });
+    const openingRow = { ...base, paidWith: null, openingOn: d("2026-01-01"), disposedOn: d("2028-04-02") };
+    await legacy(opening, { ...openingRow, label: "Camion", disposalPriceCentimes: 500_000n }, { treasuryId: null }, { receivedIn: "cash", treasuryId: lateBox });
+    await legacy(scrapped, { ...openingRow, label: "Pondoir", disposalPriceCentimes: 0n }, { treasuryId: null }, { receivedIn: "cash", treasuryId: null });
+    expect(await setPeriodLocked(late, entityId, "2026-09", true)).toEqual({ ok: true, value: undefined }); // its month, locked since
+
+    expect(await postPending(late)).toBe(5);
+    expect(await linesOf(`asset:${sold}:acq`)).toEqual([[1, "CA", "2026-10-01", "23321", 4_735_000n, 0n, null], [1, "CA", "2026-10-01", "5161", 0n, 4_735_000n, lateBox]]); // first open month
+    expect(await linesOf(`asset:${sold}:disposal`)).toEqual([
+      [2, "OD", "2028-03-15", "6513", 4_735_000n, 0n, null],
+      [2, "OD", "2028-03-15", "23321", 0n, 4_735_000n, null],
+      [3, "OD", "2028-03-15", "5141", 3_000_000n, 0n, lateBank],
+      [3, "OD", "2028-03-15", "7513", 0n, 3_000_000n, null],
+    ]);
+    expect(await linesOf(`asset:${owed}:acq`)).toEqual([[1, "OD", "2026-10-01", "23321", 1_200_000n, 0n, null], [1, "OD", "2026-10-01", "4481", 0n, 1_200_000n, null]]);
+    expect(await linesOf(`asset:${opening}:disposal`)).toEqual([[3, "OD", "2028-04-02", "5161", 500_000n, 0n, lateBox], [3, "OD", "2028-04-02", "7513", 0n, 500_000n, null]]);
+    expect(await entriesOf(scrapped)).toBe(0);
+    // Run again (a read of the books, the scheduler): nothing posted twice.
+    const books = await readBooks(late, "2026-10");
+    if (!books.ok) throw new Error(books.error);
+    expect(books.value.cashBook.rows.map((r) => [r.day, r.label, r.expense])).toEqual([["2026-10-01", "Acquisition : Groupe électrogène", 4_735_000n]]);
+    expect(await postPending(late)).toBe(0);
+    expect(await db.journalEntry.count({ where: { organizationId: late.organizationId } })).toBe(5);
+    // Its debt can now be paid, up to what is owed.
+    expect(await payFixedAsset(late, { id: uuidv7(), assetId: owed, day: "2026-11-05", amountCentimes: "1200001", paidWith: "cash", treasuryId: lateBox }, clock)).toEqual({ ok: false, error: "PAID_MORE_THAN_OWED" });
   });
 
   it("is the owner's to write; the manager and the accountant read; workers and other organisations get nothing", async () => {

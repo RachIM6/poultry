@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FarmDay } from "@/lib/kernel/farm-day";
-import { acquisitionPosting, assetCost, assetDebtAccount, assetPaymentPosting, checkAsset, disposalPostings, straightLine, yearEndDepreciation, type DepreciableAsset } from "@/modules/finance/domain/assets";
+import { acquisitionPosting, assetCost, assetDebtAccount, assetPaymentPosting, cashBookDisposalPostings, checkAsset, disposalPostings, straightLine, yearEndDepreciation, type DepreciableAsset } from "@/modules/finance/domain/assets";
 import type { Posting } from "@/modules/finance/domain/posting";
 
 const day = (d: string) => d as FarmDay;
@@ -180,6 +180,20 @@ describe("the asset postings (SPEC-finance FC1, FN9)", () => {
   it("disposes of land at its cost, without depreciation; scrapping posts no price", () => {
     const land = { ...registered, category: "land" as const, lifeMonths: null, residual: 0n, inServiceOn: day("2020-01-01"), disposedOn: day("2027-05-02"), opening: null };
     expect(disposalPostings(land, 0n, "cash", null, 1).map((p) => [p.version, lines(p.posting)])).toEqual([[2, [["6513", 4_735_000n, 0n], ["23111", 0n, 4_735_000n]]]]);
+  });
+
+  it("disposes of a cash_book entity's asset with no depreciation: the exit at cost and the price; one in the opening balance, the price only (FQ27)", () => {
+    const sold = { ...registered, ...generator, disposedOn: day("2028-03-15") };
+    const postings = cashBookDisposalPostings(sold, 3_000_000n, "cash", "box");
+    expect(postings.map((p) => [p.version, p.posting.journal, lines(p.posting)])).toEqual([
+      [2, "OD", [["6513", 4_735_000n, 0n], ["23321", 0n, 4_735_000n]]], // no 6193x / 283x: never depreciated in its books
+      [3, "OD", [["5161", 3_000_000n, 0n], ["7513", 0n, 3_000_000n]]], // the recette in its cash book
+    ]);
+    expect(postings.every((p) => balanced(p.posting))).toBe(true);
+    expect(postings[1].posting.lines[0].treasuryId).toBe("box");
+    const opening = { ...sold, opening: { on: day("2026-01-01"), accumulated: 0n } };
+    expect(cashBookDisposalPostings(opening, 3_000_000n, "bank", null).map((p) => [p.version, lines(p.posting)])).toEqual([[3, [["5141", 3_000_000n, 0n], ["7513", 0n, 3_000_000n]]]]);
+    expect(cashBookDisposalPostings(opening, 0n, "cash", null)).toEqual([]); // scrapped: nothing at all
   });
 });
 

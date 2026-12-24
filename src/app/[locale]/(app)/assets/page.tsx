@@ -123,7 +123,7 @@ async function AssetsView() {
           {a.debtAccount && register.books === "ledger" && (
             <li>{a.lastPaymentOn ? t("Assets.debtUntil", { day: day(a.lastPaymentOn), account: a.debtAccount }) : t("Assets.debtOn", { account: a.debtAccount })}</li>
           )}
-          {a.owed > 0n && register.books === "ledger" && <li>{t("Assets.owed", { amount: formatMoney(a.owed) })}</li>}
+          {a.owed > 0n && <li>{t("Assets.owed", { amount: formatMoney(a.owed) })}</li>}
           {a.disposedOn && <li className="font-semibold">{t("Assets.disposed", { day: day(a.disposedOn), amount: formatMoney(a.disposalPrice ?? 0n) })}</li>}
         </ul>
         {/* §4 /assets: the schedule folded, no longer open on every asset. */}
@@ -187,7 +187,7 @@ async function AssetsView() {
               {label(t("Assets.residual"), <input name="residual" inputMode="decimal" defaultValue={formatMoney(a.residual).replace(" DH", "")} dir="ltr" className={field} />)}
             </AssetActionForm>,
           )}
-        {a.owed > 0n && register.books === "ledger" &&
+        {a.owed > 0n &&
           fold(
             t("Assets.pay"),
             <AssetActionForm kind="pay" submit={t("Assets.paySave")}>

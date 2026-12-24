@@ -164,7 +164,7 @@ describe("the close run, depreciation first (SPEC-finance FCX4, FC1, T103)", () 
     expect(await runClose(cashBook, { year: 2026 }, clock)).toEqual({ ok: false, error: "CASH_BOOK_NO_CLOSE" });
     expect(await closePreview(cashBook, 2026, clock)).toEqual({ ok: true, value: { year: 2026, day: "2026-12-31", books: "cash_book", locked: false, closedOn: null, frozen: false, opening: null, entries: [], stocks: [], batches: [], eggs: [], hens: { method: null, lines: [] } } });
     const cashEntity = (await listLegalEntities(cashBook))[0].id;
-    expect(await db.journalEntry.count({ where: { legalEntityId: cashEntity } })).toBe(0);
+    expect(await db.journalEntry.count({ where: { legalEntityId: cashEntity } })).toBe(1); // its asset's acquisition (FQ27), no close entry
   });
 
   it("freezes the year's count once its run has posted", async () => {

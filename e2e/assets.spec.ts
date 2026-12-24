@@ -16,12 +16,12 @@ test("the owner registers an asset, reads its schedule by year and disposes of i
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Immobilisations");
   await expect(page.getByText("Aucune immobilisation.")).toBeVisible();
 
-  // An individual farmer keeps the receipts-and-expenses book: the register and schedules only (FCX4, FQ27).
-  await expect(page.getByText(/^Livre des recettes et dépenses : le registre et les plans d’amortissement seulement/)).toBeVisible();
+  // An individual farmer keeps the receipts-and-expenses book: an asset's payment shows there as a dépense (FQ27).
+  await expect(page.getByText(/^Livre des recettes et dépenses : le paiement d’une immobilisation y figure en dépense/)).toBeVisible();
 
   await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
   await page.reload();
-  await expect(page.getByText(/^Livre des recettes et dépenses : le registre/)).toHaveCount(0);
+  await expect(page.getByText(/^Livre des recettes et dépenses : le paiement/)).toHaveCount(0);
   await page.getByRole("button", { name: "Ajouter une immobilisation" }).click(); // a sheet (tasks/plan-ui-cleanup.md §2.7)
   const form = page.getByRole("dialog", { name: "Ajouter une immobilisation" });
   await form.getByLabel("Désignation").fill("Groupe électrogène");

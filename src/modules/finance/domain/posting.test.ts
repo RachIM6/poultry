@@ -8,7 +8,7 @@ const day = "2026-03-02" as FarmDay;
 const acc = (chart: "cgnc" | "pca", number: string, parent: string | null, fallback: string | null = null): AccountRow => ({ chart, number, label: number, parent, fallback });
 const all = [
   acc("cgnc", "6", null), acc("cgnc", "61", "6"), acc("cgnc", "612", "61"), acc("cgnc", "6121", "612"), acc("cgnc", "6122", "612"),
-  acc("pca", "61212", "6121", "6121"), acc("pca", "612121", "61212", "6121"), acc("pca", "612122", "61212", "6121"), acc("pca", "612123", "61212", "6122"),
+  acc("pca", "61212", "6121", "6121"), acc("pca", "612121", "61212", "6121"), acc("pca", "612122", "61212", "6121"), acc("pca", "612123", "61212", "6121"),
   acc("cgnc", "4", null), acc("cgnc", "4411", "4"), acc("cgnc", "5", null), acc("cgnc", "5161", "5"),
 ];
 const everything = chartOf(all, "cgnc", ["pca"]);
@@ -38,6 +38,16 @@ describe("default posting rules (SPEC-finance FN6)", () => {
     expect(paidFrom("cash")?.account).toBe("5161");
   });
 
+  // FQ26 (T128): packaging by its use, on the CGNC sub-accounts of 6123 (the same in both charts)
+  it("posts a packaging purchase on 61231 (lost) or 61232 (recoverable non identifiable)", () => {
+    for (const [itemKind, account] of [["packaging_lost", "61231"], ["packaging_returnable", "61232"]]) {
+      expect(postingOf({ type: "purchase", id: "p", day, itemKind, amount: 30_000n, paid: 30_000n })?.lines, itemKind).toEqual([
+        { account, debit: 30_000n, credit: 0n },
+        { account: "5161", debit: 0n, credit: 30_000n },
+      ]);
+    }
+  });
+
   it("posts the chicks bought at placement: D 612121 / C 4411", () => {
     expect(postingOf({ type: "chicks", id: "b", day, amount: 4_400_000n })?.lines.map((l) => l.account)).toEqual(["612121", "4411"]);
   });
@@ -50,7 +60,7 @@ describe("default posting rules (SPEC-finance FN6)", () => {
     const feed = postingOf({ type: "purchase", id: "p", day, itemKind: "feed", amount: 100n, paid: 0n })!;
     expect(inChart(feed, everything, cgncOnly)?.lines.map((l) => l.account)).toEqual(["6121", "4411"]);
     const vet = postingOf({ type: "purchase", id: "p", day, itemKind: "medicine", amount: 100n, paid: 0n })!;
-    expect(inChart(vet, everything, cgncOnly)?.lines.map((l) => l.account)).toEqual(["6122", "4411"]);
+    expect(inChart(vet, everything, cgncOnly)?.lines.map((l) => l.account)).toEqual(["6121", "4411"]); // FQ29 (T128): with the feed
     expect(inChart(feed, everything, everything)?.lines.map((l) => l.account)).toEqual(["612122", "4411"]);
   });
 

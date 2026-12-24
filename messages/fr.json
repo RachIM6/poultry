@@ -737,8 +737,11 @@
       "medicine": "Médicament",
       "litter": "Litière",
       "gas": "Gaz",
-      "other": "Autre"
+      "other": "Autre",
+      "packaging_lost": "Emballage perdu (vendu avec le produit)",
+      "packaging_returnable": "Emballage récupérable (repris au client)"
     },
+    "packagingHint": "Caisses ou palettes suivies une par une : ce sont des immobilisations (2333 Emballages récupérables identifiables), à inscrire dans les immobilisations, pas en stock.",
     "product": "Produit du catalogue (facultatif)",
     "none": "—",
     "name": "Nom",
@@ -1431,7 +1434,10 @@
       "electricity": "Électricité",
       "water": "Eau",
       "vet_fees": "Honoraires du vétérinaire",
-      "insurance": "Assurance",
+      "insurance": "Assurance, autre contrat ou non précisé",
+      "insurance_multirisk": "Assurance multirisque (vol, incendie, responsabilité civile)",
+      "insurance_operating": "Assurance des risques d’exploitation",
+      "insurance_transport": "Assurance des véhicules (matériel de transport)",
       "catching": "Équipe d’enlèvement ou transport",
       "bank_fees": "Frais bancaires"
     },
@@ -3338,6 +3344,8 @@
       "vetProducts": "Vaccins et médicaments",
       "litter": "Litière et autres fournitures",
       "gas": "Gaz et combustibles",
+      "packagingLost": "Emballages perdus (plateaux, alvéoles, sacs)",
+      "packagingReturnable": "Emballages récupérables non identifiables",
       "birdsSold": "Vente de volailles",
       "eggsSold": "Vente d’œufs",
       "buyers": "Ce que doivent les acheteurs",

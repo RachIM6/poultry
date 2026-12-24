@@ -11,9 +11,10 @@ import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/modules/finance/doma
 
 /**
  * FQ19: which quick-expense categories are production costs. Catching (the crew or the transport of the birds sold) is a
- * distribution cost, bank fees administration (p. 43); every other category serves the animals or the houses.
+ * distribution cost, bank fees administration (p. 43); every other category serves the animals or the houses. Insurance
+ * of every kind of contract (T128), as before it had one (SPEC-finance §9 T128: to review for transport).
  */
-export const PRODUCTION_EXPENSES: Record<ExpenseCategory, boolean> = { electricity: true, water: true, vet_fees: true, insurance: true, catching: false, bank_fees: false };
+export const PRODUCTION_EXPENSES: Record<ExpenseCategory, boolean> = { electricity: true, water: true, vet_fees: true, insurance: true, insurance_multirisk: true, insurance_operating: true, insurance_transport: true, catching: false, bank_fees: false };
 export const PRODUCTION_EXPENSE_CATEGORIES = EXPENSE_CATEGORIES.filter((c) => PRODUCTION_EXPENSES[c]);
 
 /**

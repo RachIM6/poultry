@@ -66,7 +66,7 @@ describe("the production cost of a batch in progress (SPEC-finance FC4, FQ19: PC
   });
 
   it("counts the production expense categories only (p. 43: no distribution, no administration)", () => {
-    expect(PRODUCTION_EXPENSE_CATEGORIES).toEqual(["electricity", "water", "vet_fees", "insurance"]);
+    expect(PRODUCTION_EXPENSE_CATEGORIES).toEqual(["electricity", "water", "vet_fees", "insurance", "insurance_multirisk", "insurance_operating", "insurance_transport"]);
   });
 });
 

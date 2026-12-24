@@ -18,7 +18,7 @@ import { tenant } from "@/test/tenant";
 const clock = fixedClock("2026-06-15T10:00:00Z");
 const m = <P,>(type: string, payload: P) => ({ id: uuidv7(), type, payload, createdAt: "2025-11-05T08:00:00+01:00" });
 const statuses = async (ctx: TenantContext, ...ms: { id: string; type: string; payload: unknown; createdAt: string }[]) =>
-  (await push(ctx, ms, registry)).results.map((r) => (r.status === "rejected" ? r.messageKey : r.status));
+  (await push(ctx, ms, registry)).results.map((r) => (r.status === "rejected" ? r.messageKey.replace("errors.", "") : r.status));
 const house = (id: string, farmId: string, name: string) => m("farm-registry.createHouse", { id, farmId, name, areaM2: 1000, capacity: 12000, type: "closed" });
 const place = (id: string, houseId: string, species: string, strainId: string, placedOn: string, chicks: number, price: string, vat: string | null) =>
   m("flock.placeBatch", { id, houseId, species, strainId, placedOn, chicksPlaced: chicks, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: price, chickVatCentimes: vat, dayOldWeightGrams: null });

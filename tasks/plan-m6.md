@@ -390,6 +390,19 @@ It posts nothing. Freezing the count once the close run posts is T103's AC.
   _Left for later: `EggsAtClose.posted` is now always true and the close screen's "non comptabilisé (FQ25)" and "non valorisés (FQ25)" branches can no longer show for a ledger; they go with the next change of `finance/application/close.ts`, which two other tasks are editing. Out of scope: the value given to an employee in the taxable pay (open decision), the cooperative chart._
 **Size:** M
 
+### T127: Prior-year accounts for late records, 10 M DH inclusive (FN5, FQ22)
+**From:** the accountant's opinion of 2026-12-16. Decided defaults, to review: SPEC-finance §9 "Prior-year accounts for late records, 10 M DH inclusive (T127)".
+**Description:**
+- A record synced after its fiscal year's close (FCX6) still goes to the first open month (FN5), but each class 6 and 7 line on its poste's "exercices antérieurs" account (CGNC t. II, p. 220; 7128, pp. 247–248): a sale on 7128, a purchase on 6128.
+- FQ22: the simplified statements up to 10 000 000,00 DH inclusive, citing loi 9-88, art. 21, modifié par la loi 44-03.
+**AC:**
+- [x] One rule in the posting path every source goes through: `postEntry` (`finance/application/ledger.ts`) applies `priorYearLines` (`finance/domain/prior-year.ts`) when the record's own day (`ownDay`, given by the posting pipeline, `postNow` and the manual entry's cancel) lies in a closed fiscal year before the posting day; `ledger` entities only. Classes 1–5, amounts and labels unchanged. _`finance/prior-year.test.ts` (table of accounts by poste and sub-account, the kept ones, balance kept, `ownYearEndBefore`)._
+- [x] The accounts come from the CGNC chart: each target a seeded posting account labelled « … des exercices antérieurs »; every poste of classes 6–7 has one but 670, 713 and 715 (listed in SPEC-finance §9). 7168 added to the seed under 716. _`finance/prior-year.test.ts`, `finance/accounts.test.ts`, `finance/official-statements.test.ts` (7168 lands on one CPC line)._
+- [x] A sale and a purchase of a closed year synced after the close: posted on the 1st of the next year on 7128 and 6128 against 3421 and 4411; a corrected late sale reversed and posted again on 7128, then cancelled there (FN7); a sale and a purchase moved inside an open year keep 712121 and 612122; a `cash_book` entity's lines unchanged. _`finance/prior-year.int.test.ts` (written; to run on the build machine)._
+- [x] FQ22: `aboveSimplifiedLimit` (`finance/domain/official-statements.ts`) is false at exactly 10 000 000,00 DH and true one centime above; the page's message cites loi 9-88, art. 21, modifié par la loi 44-03 (fr, ar). SPEC-finance FC8, the FQ22 row and §9 "Official statements (T116)" updated; "the entity may keep the normal model" recorded as a note, the normal model not built. _`finance/official-statements.test.ts`._
+- [ ] The accountant reviews the decided defaults: 613 on 6148, the kept accounts (rabais, transfers of charges, 7140, 670), the cancel of a manual entry included, the reverse-and-repost of an unchanged later version.
+**Size:** S
+
 ### T128: Vet fees, insurance, packaging and vaccines accounts (FQ24, FQ26, FQ29)
 **Unblocked 2026-12-24:** the accountant's opinion of 2026-12-16 answers FQ24, FQ26 and FQ29 (SPEC-finance §9 "Vet fees, insurance, packaging and vaccines accounts (T128)").
 **Description:** Vet fees, insurance, packaging and vaccines land on the accounts she ruled, through the existing rules and FN2's fallback, with the smallest change to the forms: the vet's fee on 613651 (61365 without the PCA), insurance on the 6134 leaf of its contract, packaging bought on 61231 / 61232 and stocked on 31231 / 31232 against 61243, vaccines and medicines on 6121 and 3121 / 61241 with the PCA off.

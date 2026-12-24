@@ -92,7 +92,7 @@ async function postNow(tx: Tx, ctx: TenantContext, sourceId: string, day: string
   const locked = await lockedMonths(tx, ctx, entity.id);
   const onDay = (locked.has(monthOf(day as FarmDay)) ? `${firstOpenMonth(monthOf(day as FarmDay), locked)}-01` : day) as FarmDay;
   for (const [i, p] of postings.entries()) {
-    const posted = await postEntry(tx, ctx, { id: uuidv7(), legalEntityId: entity.id, journal: p.journal, day: onDay, label: p.label, reversesId: null, lines: p.lines, source: { module: "finance", id: sourceId, version: version + i } });
+    const posted = await postEntry(tx, ctx, { id: uuidv7(), legalEntityId: entity.id, journal: p.journal, day: onDay, ownDay: day as FarmDay, label: p.label, reversesId: null, lines: p.lines, source: { module: "finance", id: sourceId, version: version + i } });
     if (!posted.ok) return posted;
   }
   return ok(undefined);

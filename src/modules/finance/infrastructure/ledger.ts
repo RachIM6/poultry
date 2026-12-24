@@ -15,6 +15,7 @@ export type EntryRow = {
   reversesId: string | null;
   lines: Line[];
   source?: { module: string; id: string; version: number };
+  ownDay?: FarmDay; // the record's own day, when `day` was moved to the first open month (FN5): postEntry checks its year (T127)
 };
 
 const date = (day: FarmDay) => new Date(`${day}T00:00:00Z`);

@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore, type MouseEvent, type ReactNode } from
 import { Page } from "@/components/page";
 import { REGISTER_ENTITIES, wholeRegister } from "@/components/register-access";
 import { ghost, secondarySm, warn } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 import { Link } from "@/i18n/navigation";
 import { dirOf, routing } from "@/i18n/routing";
 import { formatCount, formatDay, formatKgValue } from "@/lib/format";
@@ -44,7 +45,11 @@ export function RegisterScreen({ documents }: { documents: Record<string, Abstra
       </Page>
     );
   }
-  return <RegisterOf key={scopeKey(scope)} scope={scope} documents={documents} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope} main>
+      <RegisterOf scope={scope} documents={documents} />
+    </FirstPull>
+  );
 }
 
 // The register's parts, in its order: the contents on screen (each section's id).

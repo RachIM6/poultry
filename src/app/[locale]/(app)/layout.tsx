@@ -1,6 +1,7 @@
 import { AppHeader } from "@/components/app-header";
 import { AppNav } from "@/components/app-nav";
 import { DemoBanner } from "@/components/demo-banner";
+import { SkipLink } from "@/components/skip-link";
 import { MORE_MESSAGES } from "@/components/more-groups";
 import { ClientMessages } from "@/i18n/client-messages";
 import type { MessagePath } from "@/i18n/pick";
@@ -20,10 +21,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           full height (ADR-016). The header's own messages: the page's provider doesn't reach it. */}
       <div className="flex min-w-0 flex-1 flex-col pb-[76px] print:pb-0 lg:pb-0">
         <ClientMessages paths={HEADER_MESSAGES}>
+          <SkipLink />
           <AppHeader />
         </ClientMessages>
         <DemoBanner />
-        {children}
+        {/* The skip link's target (skip-link.tsx): the page, whichever it is. */}
+        <div id="main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col">
+          {children}
+        </div>
       </div>
       {/* The nav's own messages: the wide sidebar lists the "Plus" screens (more-groups.ts). The page's provider doesn't reach here. */}
       <ClientMessages paths={["Nav", "Sync.refused", ...MORE_MESSAGES]}>

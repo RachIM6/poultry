@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { secondary } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 import { SaveStatus } from "@/components/save-status";
 import { Link } from "@/i18n/navigation";
 import { can, type Action } from "@/lib/permissions";
@@ -30,7 +31,11 @@ export function Shell(props: ShellProps) {
       </p>
     );
   }
-  return <Records key={scopeKey(scope)} scope={scope} {...props} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Records scope={scope} {...props} />
+    </FirstPull>
+  );
 }
 
 function Records({ scope, entities, action, forbidden, screen: Inner }: ShellProps & { scope: Scope }) {

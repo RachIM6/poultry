@@ -14,6 +14,7 @@ import { HeaderActions } from "@/components/header-actions";
 import { Sheet } from "@/components/sheet";
 import { card, danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 import { can } from "@/lib/permissions";
 import { eggWithdrawalWindows, type TreatmentDto } from "@/modules/health/shared";
 import type { BuyerDto, SaleDto } from "@/modules/sales/shared";
@@ -64,7 +65,11 @@ export function EggStockScreen() {
       </p>
     );
   }
-  return <EggStock key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <EggStock {...scope} />
+    </FirstPull>
+  );
 }
 
 function EggStock({ userId, organizationId, role }: Scope) {

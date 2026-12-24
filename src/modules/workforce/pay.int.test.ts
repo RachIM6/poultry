@@ -34,7 +34,7 @@ describe("labour rules and monthly pay (SPEC-m4 WF11, WF12, §2)", () => {
     expect(await statuses({ ...a, role: "manager" }, [m(M.validatePay, { farmId: farm, month: "2026-09" })])).toEqual(["errors.FORBIDDEN"]);
     expect(await statuses(a, [m(M.validatePay, { farmId: farm, month: "2026-09" })])).toEqual(["applied"]);
     expect((await payOf(a, "2026-09"))?.lines).toEqual([
-      { employeeId: said, paidDays: 3, grossCentimes: "45000", advancesCentimes: "5000", employeeContributionCentimes: null, employerContributionCentimes: null, netCentimes: "40000", belowSmag: null },
+      { employeeId: said, paidDays: 3, grossCentimes: "45000", advancesCentimes: "5000", advancesOwedCentimes: "0", employeeContributionCentimes: null, employerContributionCentimes: null, netCentimes: "40000", belowSmag: null },
     ]);
   });
 

@@ -84,4 +84,26 @@ describe("pay postings", () => {
     expect(await linesOf({ sourceId: payPaymentId(farm, "2026-09") })).toEqual([["4432", 40_000n, 0n], ["5141", 0n, 40_000n]]);
     expect(await wagesDue(a)).toEqual([]);
   });
+
+  it("FQ14: the pay bears the employee's contribution first; advances are recovered from what is left, the rest stays on 3431", async () => {
+    // Made-up rate, NOT a Moroccan one (MQ2): 4,5 % employee share. Omar: 1 day (150,00), 6,75 contribution, 150,00 advanced
+    const rules = { id: uuidv7(), validFrom: "2026-10-01", source: "Test, not a real circular", smagDailyCentimes: null, employeeCappedBp: 0, employeeUncappedBp: 450, employerCappedBp: 0, employerUncappedBp: 0, monthlyCapCentimes: "300000" };
+    const pushed = await push(
+      a,
+      [
+        m("workforce.saveLabourRules", rules),
+        m(M.setAttendance, { id: attendanceId(omar, "2026-10-01"), employeeId: omar, day: "2026-10-01", status: "present", arrivedAt: null }),
+        m(M.recordAdvance, { id: uuidv7(), employeeId: omar, day: "2026-10-01", amountCentimes: "15000", deductMonth: "2026-10", note: null }),
+        m(M.validatePay, { farmId: farm, month: "2026-10" }),
+      ],
+      registry,
+    );
+    expect(pushed.results.map((r) => r.status)).toEqual(["applied", "applied", "applied", "applied"]);
+    await postPending(a);
+    const id = payMonthId(farm, "2026-10");
+    const lines = (await db.payMonth.findUniqueOrThrow({ where: { id } })).lines as { employeeId: string }[];
+    expect(lines.find((l) => l.employeeId === omar)).toMatchObject({ grossCentimes: "15000", employeeContributionCentimes: "675", advancesCentimes: "14325", advancesOwedCentimes: "675", netCentimes: "0" });
+    // 150,00 gross = 143,25 taken back off 3431 + 6,75 to the CNSS; nothing owed on 4432; 6,75 of the advance still on 3431
+    expect(await linesOf({ sourceId: id })).toEqual([["3431", 0n, 14_325n], ["4441", 0n, 675n], ["61711", 15_000n, 0n]]);
+  });
 });

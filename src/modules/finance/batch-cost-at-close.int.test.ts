@@ -18,7 +18,7 @@ import { tenant } from "@/test/tenant";
 const clock = fixedClock("2026-06-15T10:00:00Z");
 const m = <P,>(type: string, payload: P) => ({ id: uuidv7(), type, payload, createdAt: "2025-11-05T08:00:00+01:00" });
 const statuses = async (ctx: TenantContext, ...ms: { id: string; type: string; payload: unknown; createdAt: string }[]) =>
-  (await push(ctx, ms, registry)).results.map((r) => (r.status === "rejected" ? r.messageKey : r.status));
+  (await push(ctx, ms, registry)).results.map((r) => (r.status === "rejected" ? r.messageKey.replace("errors.", "") : r.status));
 const house = (id: string, farmId: string, name: string) => m("farm-registry.createHouse", { id, farmId, name, areaM2: 1000, capacity: 12000, type: "closed" });
 const place = (id: string, houseId: string, species: string, strainId: string, placedOn: string, chicks: number, price: string, vat: string | null) =>
   m("flock.placeBatch", { id, houseId, species, strainId, placedOn, chicksPlaced: chicks, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: price, chickVatCentimes: vat, dayOldWeightGrams: null });
@@ -70,7 +70,7 @@ describe("a batch's cost at the close: exceptional mortality, recoverable VAT, b
         m("flock.recordWeighing", { id: uuidv7(), batchId: ids.broiler, day: "2025-12-28", sample: { totalGrams: 105_000, count: 50 } }),
         expense("2025-12-31", "electricity", "132000", "22000", { serviceMonth: "2025-12" }),
       ),
-    ).toEqual(Array(15).fill("applied"));
+    ).toEqual(Array(16).fill("applied"));
     expect(await saveYearEndCount(owner, { year: 2025, counts: { [ids.broiler]: "6 600" } })).toEqual({ ok: true, value: 1 });
   }, 60_000);
 

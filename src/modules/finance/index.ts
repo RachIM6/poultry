@@ -27,6 +27,7 @@ export { postingOverrides, setPostingOverride, type PostingOverrides } from "./a
 export { exportBooks, exportFec } from "./application/export";
 export { batchOf } from "./domain/export";
 export { thresholdTracker, type ThresholdTracker } from "./application/threshold";
+export { COOPERATIVE_RULE } from "./domain/threshold";
 export { saveYearEndCount, yearEndCount, type CountSheet } from "./application/count";
 export type { CountBatchLine, CountEggsLine, CountLine, CountStockLine } from "./domain/count";
 export { assetRegister, attachFixedAssetReceipt, createFixedAsset, disposeFixedAsset, payFixedAsset, updateFixedAsset, type AssetRegister, type AssetView, type AssetWriteError } from "./application/assets";

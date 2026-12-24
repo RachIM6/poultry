@@ -54,14 +54,14 @@ describe("5 M DH tracker (SPEC-finance FN17, T37)", () => {
       usage: { totalCentimes: 495_045_000n, percent: 99n, alert: true, over: false },
     });
     expect(t.value.history).toEqual([
-      { from: "2025-01-01", to: "2025-12-31", bookedCentimes: 510_000_000n, over: true },
-      { from: "2024-01-01", to: "2024-12-31", bookedCentimes: 0n, over: false },
-      { from: "2023-01-01", to: "2023-12-31", bookedCentimes: 0n, over: false },
+      { from: "2025-01-01", to: "2025-12-31", bookedCentimes: 510_000_000n, over: true, complete: false }, // the books start on 1 June 2025
+      { from: "2024-01-01", to: "2024-12-31", bookedCentimes: 0n, over: false, complete: false },
+      { from: "2023-01-01", to: "2023-12-31", bookedCentimes: 0n, over: false, complete: false },
     ]);
   });
 
-  it("has no threshold before the configured one, and is for owners and managers only", async () => {
-    expect(await thresholdTracker(a, fixedClock("2025-06-01T10:00:00Z"))).toEqual({ ok: true, value: null });
+  it("has no threshold before the configured one (2020, FQ5), and is for owners and managers only", async () => {
+    expect(await thresholdTracker(a, fixedClock("2019-06-01T10:00:00Z"))).toEqual({ ok: true, value: null });
     expect(await thresholdTracker({ ...a, role: "worker" })).toEqual({ ok: false, error: "FORBIDDEN" });
     const other = await thresholdTracker(b, fixedClock("2026-11-20T10:00:00Z"));
     expect(other.ok && other.value?.bookedCentimes).toBe(0n);

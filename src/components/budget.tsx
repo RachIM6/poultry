@@ -88,6 +88,8 @@ export function BudgetPlanner({ bases, batches, delays, save }: { bases: Base[];
   }, {});
   const online = useOnline();
   const [saleDay, setSaleDay] = useState(""); // without a base batch: when the sale is planned (§9 "Budget cash need")
+  const [batchId, setBatchId] = useState(""); // FN17: the open batch it plans; none: its planned placement day (§9 FQ32)
+  const placeOnHint = useId();
   const inputs = parse(text);
   const b = inputs && budgetOf(inputs);
   const base = bases.find((x) => x.batchId === basedOn);
@@ -136,12 +138,18 @@ export function BudgetPlanner({ bases, batches, delays, save }: { bases: Base[];
         {/* FN17: a budget linked to an open batch plans only what it hasn't sold yet (SPEC-finance §9 FQ32). */}
         <Field label={t("batch")}>
           {(fieldId) => (
-            <select id={fieldId} name="batchId" defaultValue="" className={field}>
+            <select id={fieldId} name="batchId" value={batchId} onChange={(e) => setBatchId(e.target.value)} className={field}>
               <option value="">{t("noBatch")}</option>
               {batches.map((x) => <option key={x.batchId} value={x.batchId}>{x.label}</option>)}
             </select>
           )}
         </Field>
+        {!batchId && (
+          <div className="flex flex-col gap-1">
+            <Field label={t("placeOn")}>{(id) => <input id={id} name="placeOn" type="date" dir="ltr" aria-describedby={placeOnHint} className={field} />}</Field>
+            <p id={placeOnHint} className="text-sm text-ink-2">{t("placeOnHint")}</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3" onBlur={check}>
           {KEYS.map((k) => {
             const bad = checked.bad.includes(k);

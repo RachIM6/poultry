@@ -80,6 +80,7 @@ const ROWS: Row[] = [
   { name: "readBooks", gate: "read", kind: "read", run: (c) => finance.readBooks(c, "2026-01") },
   { name: "exportBooks", gate: "read", kind: "read", run: (c) => finance.exportBooks(c, "2026-01") },
   { name: "exportFec", gate: "read", kind: "read", run: (c) => finance.exportFec(c, "2026-01") },
+  { name: "exportYearFec", gate: "read", kind: "read", run: (c) => finance.exportYearFec(c, "2026-01") },
   { name: "officialStatements", gate: "read", kind: "read", run: (c) => finance.officialStatements(c, 2026, clock) },
   { name: "thresholdTracker", gate: "read", kind: "read", run: (c) => finance.thresholdTracker(c, clock) },
   { name: "yearEndCount", gate: "read", kind: "read", run: (c) => finance.yearEndCount(c, 2026, clock) },

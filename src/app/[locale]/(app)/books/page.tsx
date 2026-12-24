@@ -130,7 +130,13 @@ async function BooksView({ searchParams }: { searchParams: Search }) {
               <>
                 {/* FN18: a file, not a page, so a plain link to the route handler */}
                 <a href={`/api/finance/export?month=${month}`} download className={ghost}>{t("Books.export")}</a>
-                {books.books === "ledger" && <a href={`/api/finance/export?month=${month}&format=fec`} download className={ghost}>{t("Books.exportFec")}</a>}
+                {books.books === "ledger" && (
+                  <>
+                    <a href={`/api/finance/export?month=${month}&format=fec`} download className={ghost}>{t("Books.exportMonthEntries")}</a>
+                    {/* FQ10: the FEC is the fiscal year's; until the year is closed, the file as it stands */}
+                    <a href={`/api/finance/export?month=${month}&format=fec-year`} download className={ghost}>{t(closed ? "Books.exportFecYear" : "Books.exportFecYearOpen", { to: day(books.fiscalYear.to) })}</a>
+                  </>
+                )}
               </>
             }
           />

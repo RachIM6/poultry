@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fecFileName, toFec, type FecEntry } from "@/modules/finance/domain/fec";
+import { fecFileName, toFec, toYearFec, type FecEntry } from "@/modules/finance/domain/fec";
 
 // SPEC-finance FC10 (T118): a fixture month as the FEC of article A47 A-1 LPF (docs/studies/accountant-import-format.md).
 const labels = { "5161": "Caisses", "71211": "Ventes de volailles", "61251": "Électricité", "4411": "Fournisseurs", "5141": "Banques" };
@@ -54,5 +54,64 @@ describe("FEC export for the accountant's software (FC10)", () => {
 
   it("names the file after IX's nomenclature, with the period's last day", () => {
     expect(fecFileName("2026-03-31")).toBe("FEC20260331.txt");
+  });
+});
+
+// FQ10 (T123): the fiscal year's FEC, CNC avis n° 24 annex point 3: Moroccan field names, Num_Ecriture
+// "chronologique, croissante, sans rupture" over the whole year and every journal.
+describe("fiscal-year FEC (FC10, FQ10)", () => {
+  const entry = (id: string, day: string, journal: string, validated: string, opening?: boolean): FecEntry => ({ id, day, journal, label: id, validated, opening, lines: [{ account: "5161", debit: 100n, credit: 0n }, { account: "71211", debit: 0n, credit: 100n }] });
+  // in posting order, as the export reads them: the year's à-nouveaux posted in March (when the previous year closed),
+  // a February expense typed late in April, a June entry moved from a locked May (FN5), two sales on one day
+  const posted = [
+    entry("jan-sale", "2026-01-01", "VT", "2026-01-01"),
+    entry("feb-bank", "2026-02-10", "BQ", "2026-02-10"),
+    entry("a-nouveaux", "2026-01-01", "OD", "2026-03-15", true),
+    entry("reversal", "2026-01-01", "OD", "2026-03-15", true),
+    entry("mar-sale-1", "2026-03-20", "VT", "2026-03-20"),
+    entry("mar-cash", "2026-03-20", "CA", "2026-03-20"),
+    entry("mar-sale-2", "2026-03-20", "VT", "2026-03-21"),
+    entry("feb-late", "2026-02-05", "AC", "2026-04-02"),
+    entry("jun-moved", "2026-06-01", "OD", "2026-06-01"),
+    entry("dec-close", "2026-12-31", "OD", "2027-01-20"),
+  ];
+  const rows = (fec: string) => fec.split("\r\n").slice(1, -1).map((r) => r.split("\t"));
+  const numbering = (fec: string) => [...new Map(rows(fec).map((r) => [r[2], r[10]]))];
+
+  it("heads the file with avis n° 24's 18 field names in order, then FN18's tags", () => {
+    expect(toYearFec(posted, labels).split("\r\n")[0].split("\t")).toEqual([
+      "Code_Journal", "Libelle_Journal", "Num_Ecriture", "Date_Ecriture", "Num_Compte", "Libelle_Compte", "Num_Compte_Aux", "Libelle_Compte_Aux", "Ref_Piece", "Date_Piece",
+      "Libelle_Ecriture", "Montant_Debit", "Montant_Credit", "Lettrage_Ecriture", "Date_Lettrage", "Date_Validation", "Montant_Devise", "Id_devise", "Tiers", "Ferme", "Batiment", "Lot",
+    ]);
+  });
+
+  it("numbers every journal's entries 1, 2, 3… by their day, the opening first, posting order within a day, no gap or restart", () => {
+    expect(numbering(toYearFec(posted, labels))).toEqual([
+      ["1", "a-nouveaux"],
+      ["2", "reversal"],
+      ["3", "jan-sale"],
+      ["4", "feb-late"],
+      ["5", "feb-bank"],
+      ["6", "mar-sale-1"],
+      ["7", "mar-cash"],
+      ["8", "mar-sale-2"],
+      ["9", "jun-moved"],
+      ["10", "dec-close"],
+    ]);
+  });
+
+  it("gives the same numbers whatever order the days come in, as long as each day keeps its posting order", () => {
+    const shuffled = [posted[9], posted[7], posted[4], posted[2], posted[0], posted[5], posted[8], posted[3], posted[1], posted[6]]; // each day's entries still in posting order
+    expect(toYearFec(shuffled, labels)).toBe(toYearFec(posted, labels));
+  });
+
+  it("keeps the lines of the month's file: same 22 columns, balanced entries, Date_Validation the posting day", () => {
+    const year = rows(toYearFec(posted, labels));
+    expect(year.every((r) => r.length === 22)).toBe(true);
+    const late = year.filter((r) => r[10] === "feb-late");
+    expect(late.map((r) => [r[3], r[15]])).toEqual([["20260205", "20260402"], ["20260205", "20260402"]]);
+    const cents = (s: string) => BigInt(s.replace(",", ""));
+    expect(year.reduce((s, r) => s + cents(r[11]) - cents(r[12]), 0n)).toBe(0n);
+    expect(year.slice(0, 2).map((r) => r.slice(4))).toEqual(rows(toFec([posted[2]], labels)).map((r) => r.slice(4))); // the same line builder
   });
 });

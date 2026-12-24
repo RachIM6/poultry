@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { listLegalEntities } from "@/modules/farm-registry";
-import { batchOf, changeAccountingChoices, exportBooks, exportFec, postPending, readBooks, treasuryOverview } from "@/modules/finance";
+import { batchOf, changeAccountingChoices, exportBooks, exportFec, exportYearFec, postPending, readBooks, treasuryOverview } from "@/modules/finance";
 import { AccountsFile } from "@/modules/finance/schema";
 import { twoTenants } from "@/test/tenant";
 import { unzip } from "@/test/unzip";
@@ -125,10 +125,10 @@ describe("books (SPEC-finance FN16, T36)", () => {
     expect(await exportBooks({ ...ledger, role: "worker" }, "2026-03")).toEqual({ ok: false, error: "FORBIDDEN" });
   });
 
-  it("exports a month as a FEC for the accountant's software (FC10, T118)", async () => {
+  it("exports a month in the FEC layout as a checking file for the accountant's software (FC10, T118)", async () => {
     const fec = await exportFec(ledger, "2026-03");
     if (!fec.ok) throw new Error(fec.error);
-    expect(fec.value.file).toBe("FEC20260331.txt");
+    expect(fec.value.file).toBe("ecritures-2026-03.txt"); // FQ10: not FEC<day>, the fiscal year's FEC's name
     const rows = fec.value.data.toString("utf8").split("\r\n").slice(0, -1).map((r) => r.split("\t"));
     expect(rows[0].slice(0, 3)).toEqual(["JournalCode", "JournalLib", "EcritureNum"]);
     // all six entries, numbered 1…6 in the order they were posted, each balanced
@@ -142,6 +142,43 @@ describe("books (SPEC-finance FN16, T36)", () => {
 
     expect(await exportFec(cashBook, "2026-03")).toEqual({ ok: false, error: "NOT_FOUND" }); // no journals in a cash book
     expect(await exportFec({ ...ledger, role: "worker" }, "2026-03")).toEqual({ ok: false, error: "FORBIDDEN" });
+  });
+
+  it("exports the fiscal year's FEC, CNC avis n° 24, numbered over the year in chronological order (FC10, FQ10, T123)", async () => {
+    // posted after March's entries: an April bill, then a February one typed late, which numbers before March
+    const ids = { feb: uuidv7(), apr: uuidv7() };
+    const expense = (id: string, day: string, amountCentimes: string) => ({ ...m("finance.recordExpense", { id, day, category: "electricity", amountCentimes, paidFrom: "credit", treasuryId: null, note: null, batchId: null, serviceMonth: day.slice(0, 7) }), createdAt: "2026-04-10T08:00:00+01:00" });
+    const pushed = await push(ledger, [expense(ids.apr, "2026-04-03", "40000"), expense(ids.feb, "2026-02-12", "20000")], registry);
+    expect(pushed.results.filter((r) => r.status !== "applied")).toEqual([]);
+    await postPending(ledger);
+
+    const fec = await exportYearFec(ledger, "2026-03");
+    if (!fec.ok) throw new Error(fec.error);
+    expect(fec.value.file).toBe("FEC20261231.txt"); // the fiscal year's last day, still open
+    const rows = fec.value.data.toString("utf8").split("\r\n").slice(0, -1).map((r) => r.split("\t"));
+    expect(rows[0].slice(0, 4)).toEqual(["Code_Journal", "Libelle_Journal", "Num_Ecriture", "Date_Ecriture"]);
+    const lines = rows.slice(1);
+    // the year's eight entries, 1…8 with no gap, their days never going back
+    const entries = [...new Map(lines.map((r) => [r[2], r[3]]))];
+    expect(entries.map(([n]) => n)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
+    expect(entries.map(([, day]) => day)).toEqual([...entries.map(([, day]) => day)].sort());
+    expect(entries[0][1]).toBe("20260212"); // posted last but dated first
+    expect(entries.at(-1)![1]).toBe("20260403");
+    // each entry balanced, and the year's debits equal its credits
+    const cents = (s: string) => BigInt(s.replace(",", ""));
+    for (const [n] of entries) expect(lines.filter((r) => r[2] === n).reduce((s, r) => s + cents(r[11]) - cents(r[12]), 0n)).toBe(0n);
+    const debit = lines.reduce((s, r) => s + cents(r[11]), 0n);
+    expect(debit).toBe(lines.reduce((s, r) => s + cents(r[12]), 0n));
+    expect(debit).toBeGreaterThan(0n);
+    // the same March entries as the month's checking file, under the year's numbers
+    const month = await exportFec(ledger, "2026-03");
+    if (!month.ok) throw new Error(month.error);
+    const march = (rs: string[][]) => rs.filter((r) => r[3].startsWith("202603")).map((r) => [...r.slice(0, 2), ...r.slice(3)]).sort();
+    expect(march(lines)).toEqual(march(month.value.data.toString("utf8").split("\r\n").slice(1, -1).map((r) => r.split("\t"))));
+
+    expect(await exportYearFec(cashBook, "2026-03")).toEqual({ ok: false, error: "NOT_FOUND" }); // a cash book has no FEC
+    expect(await exportYearFec({ ...ledger, role: "worker" }, "2026-03")).toEqual({ ok: false, error: "FORBIDDEN" });
+    expect(await exportYearFec(ledger, "2026-13")).toEqual({ ok: false, error: "INVALID_INPUT" });
   });
 
   it("is for owners and managers only", async () => {

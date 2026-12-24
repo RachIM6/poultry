@@ -351,7 +351,7 @@ It posts nothing. Freezing the count once the close run posts is T103's AC.
 **Note (2026-11-23):** studied in `docs/studies/accountant-import-format.md`. No vendor (Sage, EBP, Cegid, KHABIR) publishes its own import format; the CNC's Moroccan FEC (avis n° 24) lists the fields but no technical format. Built the one fully published file: the FEC of article A47 A-1 LPF, which Sage 100 and EBP import. `/books` "Fichier FEC pour le logiciel comptable" (`ledger` entities), `/api/finance/export?month=…&format=fec`.
 **AC:**
 - [x] A fixture month exports byte for byte (UTF-8, no BOM, tabs, CRLF), entries balanced, journals and accounts mapped. _`finance/domain/fec.test.ts`._
-- [x] The month of a ledger entity in the database, numbered in posting order; a cash book gets none; workers can't. _`finance/books.int.test.ts` "exports a month as a FEC for the accountant's software (FC10, T118)"._
+- [x] The month of a ledger entity in the database, numbered in posting order; a cash book gets none; workers can't. _`finance/books.int.test.ts` "exports a month in the FEC layout as a checking file for the accountant's software (FC10, T118)"._
 - [ ] The pilot's firm imports a month into its software.
 
 ### T120: Cash-book fixed assets (FC1, FQ27)
@@ -393,6 +393,17 @@ It posts nothing. Freezing the count once the close run posts is T103's AC.
 - [ ] Reviewed by the accountant: the decided defaults of §9 "Subsidy receivable, clearing and disposal (T122)" (the receivable on the grant day, the release from the grant's year, the clearing as its own entry, the share by depreciable base, a repayment on disposal not handled).
 **Depends on:** T106, T102 (the disposal).
 **Size:** M
+
+### T123: FEC per fiscal year (FC10, FQ10)
+**Blocked by:** nothing: FQ10 answered by the accountant's opinion of 2026-12-16.
+**Description:** The FEC of CNC avis n° 24, one per fiscal year with continuous numbering; the month's file stays as a checking export.
+**Size:** S
+**Note (2026-12-24):** the accountant's opinion of 2026-12-16: the Moroccan reference is CNC avis n° 24 (DGI note circulaire n° 737), one FEC "pour chaque exercice comptable", numbered "chronologique, croissante, sans rupture"; a monthly file may stay for checking, it doesn't replace the FEC. The avis's 18 field names read on its annex page 5; neither the avis nor NC 737 gives a technical layer or a file name, so A47 A-1's are kept. Order: the entry's day, the opening entries first on the year's first day, the posting order within a day. `/books` "FEC de l'exercice au …" ("provisoire : non clôturé" until the close), `/api/finance/export?month=…&format=fec-year`; the month's file is "Écritures du mois pour contrôle", named `ecritures-AAAA-MM.txt`. Choices: SPEC-finance §9 "FEC per fiscal year (T123)".
+**AC:**
+- [x] Avis n° 24's 18 field names in order, then FN18's tags; one Num_Ecriture per entry from 1 with no gap over several months and journals; two entries on one day in posting order; an entry posted late for an earlier day in its day's place; the opening entries first; the same numbers whatever order the days are read in; the month's line builder reused, Date_Validation the posting day. _`finance/domain/fec.test.ts` "fiscal-year FEC (FC10, FQ10)"._
+- [x] A ledger entity's fiscal year downloads as `FEC20261231.txt`: eight entries numbered 1…8 by day, a February bill posted after March's entries first, each entry and the year balanced (Σ debits = Σ credits), March's lines those of the month's checking file but for their numbers; a cash book gets NOT_FOUND, a worker FORBIDDEN, a bad month INVALID_INPUT. _`finance/books.int.test.ts` "exports the fiscal year's FEC, CNC avis n° 24, numbered over the year in chronological order (FC10, FQ10, T123)"._
+- [x] Every role and another organisation: read behind `money.read`. _`finance/roles.int.test.ts` "exportYearFec"._
+- [ ] The pilot's firm imports a fiscal year into its software.
 
 ## ✅ Checkpoint M6
 - [x] The PCA PDF is in the repository (or its download is allowed) and T100 is done: every candidate account is confirmed or replaced. _`docs/sources/plan-comptable-agricole-2015.pdf`; all eight candidates confirmed._

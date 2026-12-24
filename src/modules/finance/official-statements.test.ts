@@ -4,7 +4,7 @@ import { AccountsFile } from "@/modules/finance/schema";
 import { chartOf, leafAccounts } from "@/modules/finance/domain/chart";
 import { trialBalance } from "@/modules/finance/domain/books";
 import { incomeStatement } from "@/modules/finance/domain/statements";
-import { bilanTargets, CPC_CGNC, CPC_PCA, cpcTargets, eticTables, lineOf, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
+import { aboveSimplifiedLimit, bilanTargets, CPC_CGNC, CPC_PCA, cpcTargets, eticTables, lineOf, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
 
 const seed = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
 const charts = { cgnc: leafAccounts(chartOf(seed.accounts, "cgnc", [])), pca: leafAccounts(chartOf(seed.accounts, "cgnc", ["pca"])) };
@@ -27,6 +27,15 @@ describe("official statements mapping (SPEC-finance FC8, FQ22)", () => {
     expect(lineOf("7151", cpcTargets(CPC_PCA))).toBe("variationInventaire");
     expect(lineOf("7381", cpcTargets(CPC_PCA))).toBe("interetsProduits");
     expect(lineOf("7381", cpcTargets(CPC_CGNC))).toBe("produitsFinanciers");
+  });
+
+  // Loi 9-88, art. 21, modifié par la loi 44-03: "jusqu'à 10 000 000 DH" inclusive (the accountant's opinion of 2026-12-16).
+  it.each([
+    [999_999_999n, false],
+    [1_000_000_000n, false], // exactly 10 000 000,00 DH: still the simplified model
+    [1_000_000_001n, true], // one centime above: the normal model applies
+  ])("revenue of %i centimes is above the simplified model's limit: %s", (revenue, above) => {
+    expect(aboveSimplifiedLimit(revenue)).toBe(above);
   });
 });
 

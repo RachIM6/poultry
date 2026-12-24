@@ -292,8 +292,12 @@ export const ETIC_S1TER: EticRow[] = [
   { key: "animauxEnCours", fr: "Animaux en cours (immatures)", ar: "الحيوانات الجارية (غير الناضجة)", accounts: ["31322"] },
 ];
 
-/** The CNC's revenue limits for the simplified model: CNC avis n° 1 (CGNC scan p. 68): ≤ 7,5 M DH; PCA 2015 (PDF pp. 17–19): 10 M DH. */
-export const SIMPLIFIED_LIMIT_CENTIMES = 1_000_000_000n; // 10 000 000,00 DH, the PCA's (FQ22 decided default)
+/**
+ * FQ22 (the accountant's opinion of 2026-12-16): up to 10 000 000,00 DH of revenue inclusive, the simplified model
+ * (loi 9-88, art. 21, modifié par la loi 44-03; PCA 2015, PDF pp. 17–19); strictly above it, the normal model.
+ */
+const SIMPLIFIED_LIMIT_CENTIMES = 1_000_000_000n;
+export const aboveSimplifiedLimit = (revenue: bigint) => revenue > SIMPLIFIED_LIMIT_CENTIMES;
 
 /** An account's line: the target whose prefix is the longest one matching, or null. */
 export function lineOf<T>(account: string, targets: readonly (readonly [string, T])[]): T | null {

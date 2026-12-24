@@ -126,7 +126,18 @@ async function LoansView({ searchParams }: { searchParams: Search }) {
     return (
       <section aria-label={s.label} className={card}>
         <h2 className="text-lg font-semibold">{s.label}</h2>
-        <p className="text-sm text-ink-2">{t("Subsidies.terms", { grantor: s.grantor, amount: formatMoney(s.amount), day: day(s.receivedOn), bank: s.bank })}</p>
+        <p className="text-sm text-ink-2">
+          {s.receivedOn
+            ? t("Subsidies.terms", { grantor: s.grantor, amount: formatMoney(s.amount), day: day(s.receivedOn), bank: s.bank })
+            : t("Subsidies.termsGranted", { grantor: s.grantor, amount: formatMoney(s.amount), day: day(s.grantedOn), bank: s.bank })}
+          {s.receivedOn && s.receivedOn !== s.grantedOn && <span className="block">{t("Subsidies.granted", { day: day(s.grantedOn) })}</span>}
+        </p>
+        {!s.receivedOn && owner && (
+          <LoanActionForm kind="receive" submit={t("Subsidies.receive")}>
+            <input type="hidden" name="subsidyId" value={s.id} />
+            <input type="date" name="day" min={s.grantedOn} max={today} required aria-label={t("Subsidies.receiveDay", { label: s.label })} className={field} />
+          </LoanActionForm>
+        )}
         <p>{t("Subsidies.financed", { assets: s.assets.join(", ") })}</p>
         {s.inalienableYears !== null && <p>{t("Subsidies.inalienable", { years: s.inalienableYears })}</p>}
         <details>

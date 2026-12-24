@@ -185,8 +185,11 @@ export const SubsidyInput = z.object({
   label: z.string().trim().min(1).max(120),
   grantor: z.string().trim().min(1).max(120),
   amountCentimes: positive,
-  receivedOn: z.iso.date(),
+  grantedOn: z.iso.date().optional(), // FQ17 (T122); none: granted the day received
+  receivedOn: z.iso.date().nullable(), // null: granted, not yet received
   treasuryId: z.uuid(),
   assetIds: z.array(z.uuid()).max(50).refine((ids) => new Set(ids).size === ids.length),
   inalienableYears: z.int32().min(1).max(99).nullable().default(null), // FQ17: its land's, by the contract; null: no clause
-});
+}).refine((s) => s.grantedOn !== undefined || s.receivedOn !== null);
+/** FQ17 (T122): a granted subsidy's receipt, on its bank account. */
+export const SubsidyReceipt = z.object({ subsidyId: z.uuid(), day: z.iso.date() });

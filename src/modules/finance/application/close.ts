@@ -6,6 +6,7 @@ import { fail, ok, type Result } from "@/lib/kernel/result";
 import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { legalEntityIn, listLegalEntities, placeNames, type LegalEntityDto } from "@/modules/farm-registry";
+import { consumptionsBetween, toValue } from "@/modules/sales";
 import { closeDepreciation } from "@/modules/finance/application/assets";
 import { closePosted } from "@/modules/finance/application/count";
 import { eggCostSuggestions, type EggCostView } from "@/modules/finance/application/egg-cost";
@@ -209,7 +210,7 @@ export async function openFiscalYear(ctx: TenantContext, input: unknown, clock: 
 const audit = (tx: Tx, ctx: TenantContext, action: string, legalEntityId: string, before: object | undefined, after: object) =>
   tx.auditEvent.create({ data: { organizationId: ctx.organizationId, userId: ctx.userId, entity: "FiscalYearClose", entityId: legalEntityId, action, before, after } });
 
-export type YearCloseError = PostError | "INVALID_INPUT" | "CASH_BOOK_NO_CLOSE" | "YEAR_NOT_ENDED" | "PREVIOUS_YEAR_OPEN" | "CLOSE_RUN_PENDING";
+export type YearCloseError = PostError | "INVALID_INPUT" | "CASH_BOOK_NO_CLOSE" | "YEAR_NOT_ENDED" | "PREVIOUS_YEAR_OPEN" | "CLOSE_RUN_PENDING" | "CONSUMPTION_TO_VALUE";
 
 /**
  * FCX6: "Clôturer l'exercice", after the close run and the accountant's approval (given outside the app, NQ7). In one
@@ -217,7 +218,8 @@ export type YearCloseError = PostError | "INVALID_INPUT" | "CASH_BOOK_NO_CLOSE" 
  * reversal and new version when the closing changed), locks every month of the year (FN5, audited) and records who
  * closed it and when. Refused for a `cash_book` entity (no close run), for a year not over yet, while the previous
  * year has entries and isn't closed (its opening would be missing), while the close run still has something to post
- * ("run the close first"; eggs or hens without a value count, T113, FC6), and while the next year's first month is locked.
+ * ("run the close first"; eggs or hens without a value count, T113, FC6), while a home consumption of the year is still
+ * « à valoriser » (FQ31: its price to type first), and while the next year's first month is locked.
  * Closing a closed year again posts nothing. Owner only. Returns the opening entries posted.
  */
 export async function closeFiscalYear(ctx: TenantContext, input: unknown, clock: Clock = systemClock): Promise<Result<number, YearCloseError>> {
@@ -235,6 +237,7 @@ export async function closeFiscalYear(ctx: TenantContext, input: unknown, clock:
     if (to >= farmDayOf(clock.now())) return fail("YEAR_NOT_ENDED");
     const previous = fiscalYear(year - 1, entity.fiscalYearStartMonth);
     if ((await entriesBetween(tx, ctx, entity.id, previous.from, previous.to)) > 0 && !(await yearClose(tx, ctx, entity.id, previous.to))) return fail("PREVIOUS_YEAR_OPEN");
+    if ((await consumptionsBetween(tx, ctx, from, to)).some(toValue)) return fail("CONSUMPTION_TO_VALUE");
     if (
       (await plan(tx, ctx, entity, year)).kinds.some((k) => pending(k.action)) ||
       (await eggLinesAtClose(tx, ctx, entity, to)).some((e) => e.missing) ||

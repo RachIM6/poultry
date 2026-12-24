@@ -65,9 +65,10 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
     for (const a of seed.accounts.filter((x) => x.chart !== "cgnc")) expect(cgncOnly.has(a.fallback ?? ""), a.number).toBe(true);
   });
   // Checked against the CGNC Tome I (docs/sources, SPEC-finance §9): numbers it doesn't have are PCA additions,
-  // except 3132, kept in the base chart for 31322's fallback until FQ25 is answered.
-  it("tags as PCA the numbers the CGNC doesn't have, with their CGNC parent as fallback", () => {
-    for (const [number, parent] of [["1136", "113"], ["1353", "135"], ["1602", "160"], ["2317", "231"], ["3153", "315"], ["3917", "391"], ["6187", "618"], ["7162", "716"], ["7164", "716"], ["7187", "718"]]) {
+  // except 3132, kept in the base chart so the lines posted there before FQ25's answer still roll up (§9 T126).
+  // 6187 and 7187 fall back to the accountant's CGNC accounts (FQ25, the accountant's opinion of 2026-12-16).
+  it("tags as PCA the numbers the CGNC doesn't have, with their CGNC parent (or FQ25's account) as fallback", () => {
+    for (const [number, parent] of [["1136", "113"], ["1353", "135"], ["1602", "160"], ["2317", "231"], ["3153", "315"], ["3917", "391"], ["6187", "6513"], ["7162", "716"], ["7164", "716"], ["7187", "7513"]]) {
       expect(cgncOnly.has(number), number).toBe(false);
       expect(withPca.get(number)?.fallback, number).toBe(parent);
     }
@@ -174,23 +175,50 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       expect(parents(withPca).has(account), account).toBe(false);
       expect(parents(cgncOnly).has(postingAccount(account, everything, cgncOnly)), account).toBe(false);
     }
-    // T109 (FC4, FQ1): with the PCA off, 31322 lands on 3132 Encours de Production, a CGNC leaf; 71311 and 3913 are CGNC's.
-    expect([IN_PROGRESS, IN_PROGRESS_VARIATION, IN_PROGRESS_PROVISION].map((a) => postingAccount(a, everything, cgncOnly))).toEqual(["3132", "71311", "3913"]);
-    // T113 (FC5, FQ25): the eggs post with the PCA only; without it 3152 lands on 315, which has sub-accounts.
+    // T109 (FC4), FQ25: with the PCA off, 31322 lands on 31311 Biens produits en cours; 71311 and 3913 are CGNC's.
+    expect([IN_PROGRESS, IN_PROGRESS_VARIATION, IN_PROGRESS_PROVISION].map((a) => postingAccount(a, everything, cgncOnly))).toEqual(["31311", "71311", "3913"]);
+    // T113 (FC5), FQ25: the eggs post in both charts, 3152 on 3151 Produits finis (groupe A) with the PCA off.
     for (const account of [EGGS_STOCK, EGGS_VARIATION]) expect(parents(withPca).has(account), account).toBe(false);
-    expect([EGGS_STOCK, EGGS_VARIATION].map((a) => postingAccount(a, everything, cgncOnly))).toEqual(["315", "71321"]);
-    expect(parents(cgncOnly).has("315")).toBe(true);
-    // T114, T115 (FC6, FQ25): the hens post with the PCA only (`hensMethodOf`), each account a leaf with it.
+    expect([EGGS_STOCK, EGGS_VARIATION].map((a) => postingAccount(a, everything, cgncOnly))).toEqual(["3151", "71321"]);
+    // T114, T115 (FC6), FQ25: the hens post in both charts (`hensMethodOf`: the classic method only with the PCA off).
+    // 7151 / 7152 serve the PCA's simplified method alone, so they never post with the PCA off.
     const hensAccounts = [...Object.entries(hens).flatMap(([name, value]) => (name.startsWith("HENS_") && typeof value === "string" ? [value] : [])), ASSET_DEBTS];
     expect(hensAccounts.sort()).toEqual(["23711", "23712", "23962", "28371", "2937", "4481", "6187", "61937", "61943", "6513", "71431", "7151", "7152", "7187", "7194"]);
     for (const account of hensAccounts) {
       expect(withPca.has(account), account).toBe(true);
       expect(parents(withPca).has(account), account).toBe(false);
     }
-    // FC7 (FQ21, FQ25): home consumption is credited to 7140 with the PCA only; without it 7140 lands on 714, a parent.
+    for (const account of hensAccounts.filter((a) => !["7151", "7152", "2937", "61943", "7194"].includes(a))) {
+      expect(parents(cgncOnly).has(postingAccount(account, everything, cgncOnly)), account).toBe(false); // classic: a CGNC leaf
+    }
+    // FC7, FQ21: home consumption is credited to 7140 with the PCA, 7183 without (a leaf opened in poste 718).
     expect(parents(withPca).has("7140")).toBe(false);
-    expect(postingAccount("7140", everything, cgncOnly)).toBe("714");
-    expect(parents(cgncOnly).has("714")).toBe(true);
+    expect(postingAccount("7140", everything, cgncOnly)).toBe("7183");
+  });
+
+  // FQ25, the accountant's opinion of 2026-12-16: the CGNC account each PCA account posts to with the PCA off, through the
+  // FN2 fallback (postingAccount); with the PCA on, the PCA account itself, as before. 7151 / 7152: none (PCA only).
+  it.each([
+    ["3152", "3151", "Produits finis (groupe A)"],
+    ["31322", "31311", "Biens produits en cours"],
+    ["7140", "7183", "Production autoconsommée"],
+    ["23711", "2380", "Autres immobilisations corporelles"],
+    ["23712", "2380", "Autres immobilisations corporelles"],
+    ["28371", "2838", "Amortissements des autres immobilisations corporelles"],
+    ["23962", "2398", "Autres immobilisations corporelles en cours"],
+    ["7187", "7513", "Produits des cessions des immobilisations corporelles"],
+    ["6187", "6513", "VNA des immobilisations corporelles cédées"],
+  ])("posts %s on %s with the PCA off (FQ25), on itself with it", (pca, cgnc, label) => {
+    expect(postingAccount(pca, everything, withPca)).toBe(pca);
+    expect(postingAccount(pca, everything, cgncOnly)).toBe(cgnc);
+    expect(cgncOnly.get(cgnc)).toMatchObject({ chart: "cgnc", label });
+    expect([...cgncOnly.values()].some((a) => a.parent === cgnc), cgnc).toBe(false); // a posting account (FN4)
+  });
+
+  // The CGNC numbers the PCA relabels keep their PCA label with the overlay; without it, the CGNC's printed one.
+  it("keeps the PCA's 3131, 31311 and 3151 with the PCA on, the CGNC's without it", () => {
+    expect(["3131", "31311", "3151"].map((n) => withPca.get(n)?.label)).toEqual(["Avances aux cultures", "Avances aux cultures cycle long", "Produits finis (Végétaux)"]);
+    expect(["3131", "31311", "3151"].map((n) => cgncOnly.get(n)?.label)).toEqual(["Biens en cours", "Biens produits en cours", "Produits finis (groupe A)"]);
   });
 
   // T108 (FC5, FQ1): the stock account follows the purchase's family in each chart (FN6: 6121 → 3121 / 61241x,

@@ -7,7 +7,7 @@ import { fail, ok, type Result } from "@/lib/kernel/result";
 import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { z } from "zod";
-import { ALLOCATION_KEYS, BOOKS, booksAllowed, HENS_METHODS, legalEntityIn, legalIds, listLegalEntities, saveAccountingChoices, type LegalEntityDto } from "@/modules/farm-registry";
+import { accountingProfileOf, ALLOCATION_KEYS, BOOKS, booksAllowed, HENS_METHODS, hensMethodsAllowed, legalEntityIn, legalIds, listLegalEntities, saveAccountingChoices, type LegalEntityDto } from "@/modules/farm-registry";
 import { chartOf, type ChartOfAccounts } from "@/modules/finance/domain/chart";
 import { CLOSE_KINDS, OPENING_PREFIX, REVERSED_AT_OPENING, closeAction, closeSource, openingReversalOf, openingSource, reversalSource } from "@/modules/finance/domain/close";
 import { checkEntry, firstOpenMonth, fiscalYearOf, monthOf, openingLines, reversalOf, type EntryError } from "@/modules/finance/domain/entry";
@@ -209,14 +209,14 @@ const AccountingChoicesInput = z.object({
 /**
  * FN1 (from T27): the owner changes the books, the PCA overlay, the fiscal-year start, VAT registration (FN9), the
  * laying hens' method (FC6) or the shared costs' key (FN14) only while the current fiscal year has no entry (CGNC "permanence des méthodes"). Saved and
- * audited by farm-registry.
+ * audited by farm-registry. The hens' simplified method needs the PCA (FQ25): refused without it, whichever changes.
  */
 export async function changeAccountingChoices(
   ctx: TenantContext,
   legalEntityId: string,
   input: unknown,
   clock: Clock = systemClock,
-): Promise<Result<void, "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "FISCAL_YEAR_HAS_ENTRIES">> {
+): Promise<Result<void, "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "FISCAL_YEAR_HAS_ENTRIES" | "HENS_SIMPLIFIED_NEEDS_PCA">> {
   if (!can(ctx, "finance.manage")) return fail("FORBIDDEN");
   const parsed = AccountingChoicesInput.safeParse(input);
   if (!parsed.success) return fail("INVALID_INPUT");
@@ -225,6 +225,7 @@ export async function changeAccountingChoices(
     const entity = await legalEntityIn(tx, ctx, legalEntityId); // row-locked: no entry can land while we decide
     if (!entity) return fail("NOT_FOUND");
     if (choices.books && !booksAllowed(entity.form).includes(choices.books)) return fail("INVALID_INPUT");
+    if (!hensMethodsAllowed(accountingProfileOf(entity.form, choices)).includes(choices.hensMethod ?? entity.hensMethod)) return fail("HENS_SIMPLIFIED_NEEDS_PCA");
     if (await yearHasEntries(tx, ctx, entity, clock)) return fail("FISCAL_YEAR_HAS_ENTRIES");
     await saveAccountingChoices(tx, ctx, legalEntityId, choices);
     return ok(undefined);

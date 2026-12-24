@@ -976,6 +976,7 @@
     "FISCAL_YEAR_CLOSED": "Ce mois appartient à un exercice clôturé : pour le rouvrir, rouvrez l’exercice depuis l’écran de clôture.",
     "NOT_MANUAL_ENTRY": "Seule une écriture manuelle s’annule ici : les autres se corrigent depuis leur propre écran.",
     "FISCAL_YEAR_HAS_ENTRIES": "L’exercice a déjà des écritures : ce réglage ne peut changer qu’au début du prochain exercice.",
+    "HENS_SIMPLIFIED_NEEDS_PCA": "La méthode simplifiée des poules ne s’applique qu’avec le Plan Comptable Agricole : choisissez la méthode classique, ou gardez le Plan Comptable Agricole.",
     "BUYER_CREDIT_BLOCKED": "Un chèque ou une traite de cet acheteur est revenu impayé : il paie comptant jusqu’à ce que le propriétaire lève le blocage.",
     "INVALID_TRANSITION": "Ce chèque ou cette traite ne peut pas passer à cet état.",
     "MEMBER_ALREADY_LINKED": "Ce numéro est déjà celui d’un autre ouvrier de la ferme.",
@@ -1044,6 +1045,7 @@
     "CASH_BOOK_NO_OPENING": "Pas d’à-nouveaux dans le livre des recettes et dépenses : il n’a pas de bilan.",
     "PREVIOUS_YEAR_OPEN": "Clôturez d’abord l’exercice précédent : ses soldes ouvrent celui-ci.",
     "CLOSE_RUN_PENDING": "Comptabilisez d’abord les écritures de clôture : l’aperçu en montre encore à passer.",
+    "CONSUMPTION_TO_VALUE": "Des consommations de l’exercice sont « à valoriser » : saisissez leur prix (le prix du marché, à défaut une référence du secteur) avec « Corriger le prix » dans les ventes du lot, puis clôturez l’exercice. Les livres comptables les listent au mois de leur date.",
     "BATCH_VALUE_MISSING": "Saisissez la valeur actuelle des bandes en cours sans pesée ou sans vente avant de comptabiliser.",
     "EGG_VALUE_MISSING": "Saisissez la valeur par œuf des œufs en stock avant de comptabiliser.",
     "HENS_VALUE_MISSING": "Saisissez les valeurs des poules pondeuses et poulettes (durée de ponte et valeur de réforme, ou valeur actuelle par sujet) avant de comptabiliser.",
@@ -1288,6 +1290,7 @@
     },
     "consumptionLine": "{date} · Consommation · {who} · {birds} oiseaux",
     "value": "Valeur : {amount}",
+    "toValue": "À valoriser : saisissez son prix avec « Corriger le prix »",
     "saveConsumption": "Enregistrer la consommation",
     "eggLine": "{date} · {buyer} · {eggs} œufs",
     "correct": "Corriger le prix",
@@ -1798,14 +1801,11 @@
     "reversedTag": "annulée",
     "pieceOf": "pièce {piece}",
     "receiptOf": "justificatif",
-    "unposted": "Consommations non comptabilisées",
-    "unpostedLine": "{date} · {who} · {quantity} · {amount} : {reason}",
+    "unposted": "Consommations à valoriser",
+    "unpostedHint": "Ces produits n’ont jamais été vendus et aucun prix n’a été saisi : rien n’est comptabilisé. Saisissez leur prix (le prix du marché, à défaut une référence du secteur) avec « Corriger le prix » dans les ventes du lot : elles seront alors comptabilisées. L’exercice ne peut pas être clôturé avant.",
+    "unpostedLine": "{date} · {who} · {quantity} : à valoriser",
     "unpostedBirds": "{n} oiseaux",
     "unpostedEggs": "{n} œufs",
-    "unpostedReason": {
-      "FQ25": "non comptabilisé (FQ25)",
-      "noValue": "non comptabilisé (aucune vente du produit, valeur 0)"
-    },
     "unpostedDeliveries": "Payés à la livraison, non comptabilisés",
     "unpostedDeliveriesHint": "La caisse envoyée avec la mise en place n’est pas une caisse de l’organisation. Si les poussins ont été payés, enregistrez le paiement dans Trésorerie.",
     "unpostedDeliveryLine": "{date} · {hatchery} · {amount}"
@@ -3249,7 +3249,7 @@
       },
       "simplified": {
         "title": "Méthode simplifiée",
-        "desc": "Achats et ventes en charges et produits ; à la clôture, le cheptel compté est inscrit à sa valeur d’entrée et celle de l’exercice précédent annulée. Pas d’amortissement."
+        "desc": "Achats et ventes en charges et produits ; à la clôture, le cheptel compté est inscrit à sa valeur d’entrée et celle de l’exercice précédent annulée. Pas d’amortissement. Avec le Plan Comptable Agricole seulement."
       }
     },
     "allocation": "Répartition des charges communes",

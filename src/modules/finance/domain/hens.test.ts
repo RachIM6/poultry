@@ -162,9 +162,9 @@ describe("laying hens, simplified method (FC6, T114)", () => {
 });
 
 describe("laying hens' books (FC6)", () => {
-  it("values the hens only in a ledger with the PCA (FQ25: nothing with the PCA off, no balance sheet in a cash book)", () => {
+  it("values the hens in a ledger, by the classic method only with the PCA off (FQ25); a cash book has no balance sheet", () => {
     expect(hensMethodOf({ books: "ledger", overlays: ["pca"] }, "simplified")).toBe("simplified");
-    expect(hensMethodOf({ books: "ledger", overlays: [] }, "classic")).toBeNull();
+    expect(hensMethodOf({ books: "ledger", overlays: [] }, "simplified")).toBe("classic"); // FQ25: the PCA off, classic only
     expect(hensMethodOf({ books: "cash_book", overlays: ["pca"] }, "classic")).toBeNull();
   });
 });

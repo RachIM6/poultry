@@ -63,23 +63,23 @@ export const EGGS_STOCK = "3152"; // Produits finis (d’animaux)
 export const EGGS_VARIATION = "71321"; // Variation des stocks de produits finis (7132 is subdivided, FN4; CGNC scan p. 305)
 
 /**
- * A farm's eggs at the close. `perEgg`: the owner's value of one egg, in centimes. `posted` false: the PCA is off, so 3152
- * lands on 315, which has sub-accounts: nothing posts until the accountant names a CGNC account (FQ25, FN4).
- * `missing`: eggs to post without a value, so the run refuses to post.
+ * A farm's eggs at the close. `perEgg`: the owner's value of one egg, in centimes. `posted`: always, since FQ25's answer
+ * (the accountant's opinion of 2026-12-16: 3152 lands on 3151 Produits finis (groupe A) with the PCA off); kept for the
+ * close screen until its next change. `missing`: eggs to post without a value, so the run refuses to post.
  */
 export type EggsAtClose = { farmId: string; book: number; quantity: number; perEgg: bigint | null; value: bigint; posted: boolean; missing: boolean };
 
-export function eggsAtClose(stock: readonly { farmId: string; eggs: number }[], counted: ReadonlyMap<string, number>, perEgg: ReadonlyMap<string, bigint>, pca: boolean): EggsAtClose[] {
+export function eggsAtClose(stock: readonly { farmId: string; eggs: number }[], counted: ReadonlyMap<string, number>, perEgg: ReadonlyMap<string, bigint>): EggsAtClose[] {
   return stock.map(({ farmId, eggs }) => {
     const quantity = counted.get(farmId) ?? eggs;
     const value = perEgg.get(farmId) ?? null;
-    return { farmId, book: eggs, quantity, perEgg: value, value: pca && value !== null ? BigInt(quantity) * value : 0n, posted: pca, missing: pca && quantity > 0 && value === null };
+    return { farmId, book: eggs, quantity, perEgg: value, value: value !== null ? BigInt(quantity) * value : 0n, posted: true, missing: quantity > 0 && value === null };
   });
 }
 
 /**
- * FC5: D each stock account / C each 6124 leaf, at cost; `pca`: the entity's chart has the overlay. With it, the eggs:
- * D 3152 / C 71321 (T113). Null when nothing is valued.
+ * FC5: D each stock account / C each 6124 leaf, at cost; `pca`: the entity's chart has the overlay. The eggs: D 3152 /
+ * C 71321 (T113; 3151 with the PCA off, FQ25). Null when nothing is valued.
  */
 export function yearEndStock(lines: readonly StockAtClose[], pca: boolean, eggs: readonly EggsAtClose[] = []): Posting | null {
   const debits = new Map<string, bigint>();

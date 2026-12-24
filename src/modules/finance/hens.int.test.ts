@@ -198,10 +198,20 @@ describe("laying hens and pullets (SPEC-finance FC6, T114, T115)", () => {
     ]);
   });
 
-  it("with the PCA off: lists the pullets, not valued (FQ25), and posts nothing for them", async () => {
+  // T126: FQ25, the accountant's opinion of 2026-12-16: with the PCA off the classic method only, on CGNC accounts.
+  it("with the PCA off: values the pullets by the classic method, D 2398 / C 7143, and refuses the simplified method", async () => {
+    const cgncEntity = (await listLegalEntities(cgnc))[0].id;
     expect(await statuses(cgnc, farm(ids.cFarm, "Ferme Rif"), house(ids.cHouse, ids.cFarm, "P1"), place(ids.cPullets, ids.cHouse, "pullet", "2025-09-01", 1000, "900"))).toEqual(Array(3).fill("applied"));
     const preview = await closePreview(cgnc, 2025, clock);
-    expect(preview.ok && preview.value.hens).toEqual({ method: null, lines: [expect.objectContaining({ id: ids.cPullets, value: 0n, missing: false })] });
-    expect(await runClose(cgnc, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
+    expect(preview.ok && preview.value.hens).toMatchObject({ method: "classic", lines: [expect.objectContaining({ id: ids.cPullets, missing: false })] });
+    expect(await runClose(cgnc, { year: 2025 }, clock)).toEqual({ ok: true, value: 1 });
+    expect(await standing("finance", `close:hens:${cgncEntity}:2025`)).toEqual([
+      ["2398", 900_000n, 0n], // 23962 → 2398 Autres immobilisations corporelles en cours
+      ["7143", 0n, 900_000n], // 71431 → 7143 Immobilisations corporelles produites
+    ]);
+    // Chosen with the PCA off, or the PCA switched off under the simplified method: refused before anything else.
+    expect(await changeAccountingChoices(cgnc, cgncEntity, { books: "ledger", pcaOverlay: false, fiscalYearStartMonth: 1, hensMethod: "simplified" })).toEqual({ ok: false, error: "HENS_SIMPLIFIED_NEEDS_PCA" });
+    expect(await changeAccountingChoices(simplified, simplifiedEntity, { books: "ledger", pcaOverlay: false, fiscalYearStartMonth: 1 })).toEqual({ ok: false, error: "HENS_SIMPLIFIED_NEEDS_PCA" });
+    expect((await listLegalEntities(simplified))[0]).toMatchObject({ hensMethod: "simplified", accountingProfile: { overlays: ["pca"] } }); // unchanged
   });
 });

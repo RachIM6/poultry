@@ -12,6 +12,7 @@ import type { EggItem } from "@/modules/eggs/schema";
 import { recordBirdsSold } from "@/modules/flock";
 import { eggWithdrawalWindowsOf, withdrawalOn } from "@/modules/health";
 import { lastPrices } from "@/modules/sales/domain/consumption";
+import { consumptionPrice } from "@/modules/sales/domain/valuation";
 import { eggLineAmount, saleAmount } from "@/modules/sales/domain/sale";
 import { recentSales, saleIdTaken, saveSale } from "@/modules/sales/infrastructure/sales";
 import type { RecordConsumption, SaleDto } from "@/modules/sales/schema";
@@ -22,12 +23,13 @@ type Meta = { mutationId: string; deviceCreatedAt: Date };
  * SPEC-finance FC7, applied by the sync push: birds or eggs taken home by the exploitant, an associate or an employee.
  * As a sale of the same product: refused during a withdrawal (V3; eggs: H7's windows), birds on hand lowered through
  * flock (B5), eggs drawn oldest first (V6). No buyer, payment or receivable. Valued at the typed price, else at the last
- * sale's (FQ21); a worker's entry carries none and any it carries is ignored (I5). Every check before the first write.
+ * sale's (FQ21); a worker's entry carries none and any it carries is ignored (I5). Neither: 0, « à valoriser » until an
+ * owner or a manager types its price (FQ31, `sales.correctSale`). Every check before the first write.
  */
 export async function recordConsumption(tx: Tx, ctx: TenantContext, cmd: z.infer<typeof RecordConsumption>, meta: Meta, clock: Clock = systemClock) {
   if (await saleIdTaken(tx, cmd.id)) return fail("ALREADY_EXISTS");
   const last = lastPrices(await recentSales(tx, ctx, cmd.kind, cmd.day), cmd.kind, cmd.day);
-  const priceOf = (typed: string | null, item: string) => (typed !== null && can(ctx, "money.read") ? BigInt(typed) : (last.get(item) ?? 0n));
+  const priceOf = (typed: string | null, item: string) => consumptionPrice(typed !== null && can(ctx, "money.read") ? BigInt(typed) : null, last.get(item)) ?? 0n;
   const base = { id: cmd.id, batchId: cmd.batchId, buyerId: null, day: cmd.day, buyerWeightGrams: null, paymentMethod: "none" as const, paidCentimes: "0", vatCentimes: "0", instrument: null, creditApproval: null, kind: cmd.kind, takenBy: cmd.takenBy, destination: null };
   let sale: Required<SaleDto>;
 

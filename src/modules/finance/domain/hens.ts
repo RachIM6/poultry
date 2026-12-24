@@ -25,11 +25,11 @@ export const HENS_PROVISION_REVERSAL = "7194"; // Reprises sur provisions pour d
 export type HensMethod = "classic" | "simplified";
 
 /**
- * The method the books follow, or null when the hens are not valued: a `cash_book` entity has no balance sheet, and with
- * the PCA off every hens account lands on a CGNC account with sub-accounts (FQ25), so they are listed "non valorisés".
+ * The method the books follow, or null when the hens are not valued: a `cash_book` entity has no balance sheet. With the
+ * PCA off, the classic method only (FQ25, the accountant's opinion of 2026-12-16): 7151 / 7152 serve the PCA alone.
  */
 export const hensMethodOf = (profile: { books: string; overlays: readonly string[] }, method: HensMethod): HensMethod | null =>
-  profile.books === "ledger" && profile.overlays.includes("pca") ? method : null;
+  profile.books !== "ledger" ? null : profile.overlays.includes("pca") ? method : "classic";
 
 const line = (account: string, debit: bigint, credit: bigint): Line => ({ account, debit, credit });
 /** D `debit` / C `credit` for a positive amount, the other way round for a negative one; nothing for zero. */

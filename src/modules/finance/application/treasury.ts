@@ -73,7 +73,7 @@ const treasuryOf = (tx: Tx, ctx: TenantContext, id: string) =>
 /**
  * Posts a farm-side record's entries in the same transaction, into the first open month when its month is locked. The
  * rules' PCA accounts land in the entity's chart as the posting pipeline's do (FN2: PCA off → the CGNC fallback). As
- * FC7 (FQ25), a line with no leaf to go on posts nothing and invents no account (FN4): the record is kept, unposted.
+ * A line with no leaf to go on posts nothing and invents no account (FN4): the record is kept, unposted.
  * A corrected expense (§9 "Cancelled records") posts its next `version`, with the overrides in force when it was
  * `firstPosted` (FN8, as the posting pipeline's later versions).
  */

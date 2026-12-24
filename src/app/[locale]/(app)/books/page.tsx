@@ -30,7 +30,7 @@ const MESSAGES: MessagePath[] = ["Books", "Files", "Nav", "Offline", "Sync.refus
 // FCX6: the CPC and the bilan are a "Projet" until the year is closed, then "Exercice clôturé le …".
 // FN5: the month's lock, the owner locks or unlocks it (a closed year's months: its reopen, on /closing); the owner
 // cancels a manual entry from the journal.
-// FC7: the month's home consumptions that post nothing (FQ25, no value) are listed, whatever the view.
+// FC7, FQ31: the month's home consumptions « à valoriser » (no price yet, so nothing posted) are listed, whatever the view.
 // FC9: /treasury/bank opens the manual entry prefilled with a statement line not in the books (?day&label&debit&bank).
 type Search = Promise<{ [key: string]: string | string[] | undefined }>;
 const VIEWS = ["cash", "journals", "ledger", "trial", "cpc", "bilan"] as const;
@@ -173,6 +173,7 @@ async function BooksView({ searchParams }: { searchParams: Search }) {
       {books.unposted.length > 0 && (
         <section className={card} aria-labelledby="unposted-title">
           <h2 id="unposted-title" className="font-semibold">{t("Books.unposted")}</h2>
+          <p className="max-w-prose text-sm text-ink-2">{t("Books.unpostedHint")}</p>
           <ul className="flex flex-col gap-1">
             {books.unposted.map((u) => (
               <li key={u.id}>
@@ -180,8 +181,6 @@ async function BooksView({ searchParams }: { searchParams: Search }) {
                   date: day(u.day),
                   who: t(`Sale.takers.${u.takenBy}`),
                   quantity: t(u.kind === "eggs" ? "Books.unpostedEggs" : "Books.unpostedBirds", { n: formatCount(u.kind === "eggs" ? u.eggs : u.birds) }),
-                  amount: formatMoney(u.amountCentimes),
-                  reason: t(`Books.unpostedReason.${u.reason}`),
                 })}
               </li>
             ))}

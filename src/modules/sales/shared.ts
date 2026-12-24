@@ -11,6 +11,7 @@ export { INSTRUMENT_STATES, checkTransition, instrumentsOf } from "@/modules/sal
 export type { Instrument, InstrumentKind, InstrumentState } from "@/modules/sales/domain/instruments";
 export { TAKERS, lastPrices, typedPrice } from "@/modules/sales/domain/consumption";
 export { repriceSale } from "@/modules/sales/domain/correction";
+export { toValue } from "@/modules/sales/domain/valuation";
 export type { Taker } from "@/modules/sales/domain/consumption";
 import type { Taker } from "@/modules/sales/domain/consumption";
 

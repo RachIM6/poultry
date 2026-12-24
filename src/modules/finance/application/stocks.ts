@@ -89,8 +89,7 @@ export async function eggLinesAtClose(tx: Tx, ctx: TenantContext, entity: LegalE
     tx.yearEndCount.findMany({ where, select: { subjectId: true, quantity: true } }),
     tx.yearEndValue.findMany({ where, select: { subjectId: true, valueCentimes: true } }),
   ]);
-  const pca = entity.accountingProfile.overlays.includes("pca");
-  return eggsAtClose(stock, new Map(counted.map((c) => [c.subjectId, c.quantity])), new Map(perEgg.map((v) => [v.subjectId, v.valueCentimes])), pca);
+  return eggsAtClose(stock, new Map(counted.map((c) => [c.subjectId, c.quantity])), new Map(perEgg.map((v) => [v.subjectId, v.valueCentimes])));
 }
 
 /** The close run's "batch" kind (FCX4, FC4): D 31322 / C 71311. */

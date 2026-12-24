@@ -19,7 +19,7 @@ import { overridesFor } from "@/modules/finance/application/overrides";
 import { chartOf } from "@/modules/finance/domain/chart";
 import { hensMethodOf } from "@/modules/finance/domain/hens";
 import { firstOpenMonth, monthOf, reversalOf } from "@/modules/finance/domain/entry";
-import { inChart, postingOf, samePosting, unpostedConsumption, type FarmEvent } from "@/modules/finance/domain/posting";
+import { inChart, postingOf, samePosting, type FarmEvent } from "@/modules/finance/domain/posting";
 import { firstPostedAt, lockCursor, moveCursor, pendingOrganizations, standingEntryFor } from "@/modules/finance/infrastructure/ledger";
 
 // voided: a record cancelled at its source (SPEC-finance §9 "Cancelled records"), by id: its standing entry is reversed.
@@ -214,8 +214,8 @@ export async function postPending(pusher: TenantContext): Promise<number> {
             continue;
           }
           const { version, event } = change;
-          // FC7: a home consumption that can't post (FQ25, no value) is left out, and listed on /books instead
-          const rule = event.type === "consumption" && unpostedConsumption(event, everything, chart) ? null : postingOf(event, entity.vatRegistered, classicHens);
+          // FC7: a home consumption still « à valoriser » (FQ31, worth 0) posts nothing, and is listed on /books instead
+          const rule = postingOf(event, entity.vatRegistered, classicHens);
           // FN8: the owner's overrides in force when the source was first posted (a new source: today's)
           const overridden = rule && override ? override(rule, await firstPostedAt(tx, ctx, source.module, event.id)) : rule;
           const posting = overridden && inChart(overridden, everything, chart);

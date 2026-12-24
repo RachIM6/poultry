@@ -6,6 +6,9 @@ export type DeathCause = (typeof DEATH_CAUSES)[number];
 export type DayFields = {
   dead: number;
   deathCause: DeathCause | null;
+  // SPEC-finance FC4 (T129): the day's dead are an exceptional mortality (epidemic, accident), flagged by an owner or a
+  // manager; absent on an entry saved before, or from a phone that doesn't send it: normal mortality
+  deathExceptional?: boolean;
   culled: number;
   feed: { stockItemId: string; grams: number } | null; // becomes the day's one consumption movement (S4)
   waterMl: number | null;

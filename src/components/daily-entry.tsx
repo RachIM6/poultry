@@ -33,7 +33,8 @@ export const lastFeed = (entries: DailyEntryDto[], day: string) =>
 
 export type Write = (mutation: { type: string; payload: unknown }, records: { entity: string; id: string; data: unknown }[]) => Promise<boolean>;
 
-export function DayForm({ batch, entries, sold, feedItems, write }: { batch: BatchDto; entries: DailyEntryDto[]; sold: SoldBirdsDto[]; feedItems: StockItemDto[]; write: Write }) {
+/** `flags` (SPEC-finance FC4, T129): the owner or the manager may mark the day's dead as an exceptional mortality. */
+export function DayForm({ batch, entries, sold, feedItems, write, flags }: { batch: BatchDto; entries: DailyEntryDto[]; sold: SoldBirdsDto[]; feedItems: StockItemDto[]; write: Write; flags?: boolean }) {
   const t = useTranslations("Day");
   const [day, setDay] = useState<string>(today());
   const id = useId();
@@ -44,7 +45,7 @@ export function DayForm({ batch, entries, sold, feedItems, write }: { batch: Bat
         <input id={id} type="date" value={day} max={today()} min={batch.placedOn} onChange={(e) => setDay(e.target.value)} className={field} />
       </div>
       {/* keyed by day: switching days reloads that day's saved values */}
-      <EntryFields key={day} batch={batch} day={day} entries={entries} sold={sold} feedItems={feedItems} write={write} />
+      <EntryFields key={day} batch={batch} day={day} entries={entries} sold={sold} feedItems={feedItems} write={write} flags={flags} />
     </div>
   );
 }
@@ -56,6 +57,7 @@ function EntryFields({
   sold,
   feedItems,
   write,
+  flags,
 }: {
   batch: BatchDto;
   day: string;
@@ -63,6 +65,7 @@ function EntryFields({
   sold: SoldBirdsDto[];
   feedItems: StockItemDto[];
   write: Write;
+  flags?: boolean;
 }) {
   const t = useTranslations();
   const entryId = dailyEntryId(batch.id, day);
@@ -85,6 +88,7 @@ function EntryFields({
     const next: DayFields = {
       dead: count("dead"),
       deathCause: count("dead") > 0 ? ((get("cause") || "unknown") as DeathCause) : null,
+      ...(flags && { deathExceptional: count("dead") > 0 && data.has("exceptional") }), // a worker's phone never sends it
       culled: count("culled"),
       feed: feedItem && grams ? { stockItemId: feedItem.id, grams } : null,
       waterMl: water,
@@ -122,6 +126,12 @@ function EntryFields({
             </label>
           ))}
         </fieldset>
+        {flags && (
+          <label className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" name="exceptional" defaultChecked={current.deathExceptional} className="size-5" />
+            {t("Day.exceptional")}
+          </label>
+        )}
         <div className="border-t border-line pt-2.5">
           <Stepper name="culled" label={t("Day.culled")} defaultValue={current.culled ? String(current.culled) : ""} step={1} />
         </div>

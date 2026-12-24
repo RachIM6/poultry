@@ -931,7 +931,8 @@
     "minus": "Moins {step} · {label}",
     "plus": "Plus {step} · {label}",
     "feedHint": "Déduit du stock à l’enregistrement.",
-    "offline": "Marche sans réseau · envoi automatique"
+    "offline": "Marche sans réseau · envoi automatique",
+    "exceptional": "Mortalité exceptionnelle (épidémie, accident)"
   },
   "errors": {
     "COOPERATIVE": "Une coopérative ne relève pas du seuil d’exonération de 5 000 000 DH (CGI art. 7-I).",
@@ -1979,7 +1980,14 @@
     "valuesFrozen": "Valeurs figées : les écritures de clôture de cet exercice sont comptabilisées.",
     "batches": "Bandes en cours au coût engagé",
     "engaged": "Coût engagé {total} : directs {direct}, amortissements {depreciation}, indirects {indirect}",
-    "batchesHint": "Le coût de production engagé de chaque bande de chair ouverte au dernier jour de l’exercice, jusqu’à ce jour : charges directes (poussins, consommations, charges de production de la bande), sa part de l’amortissement de l’exercice des bâtiments et du matériel d’élevage de son bâtiment et de sa ferme, et sa part des charges de production réparties ; sans frais bancaires ni frais d’enlèvement ou de transport des sujets vendus. Il est réparti par tête entre les sujets présents et les sujets vendus. La valeur actuelle proposée : sujets présents × dernier poids moyen × dernier prix de vente au kilo de la ferme pour ce type (ou dernier prix par tête). Saisissez-la pour la remplacer ; sous le coût, la différence est provisionnée.",
+    "exceptional": "Mortalité exceptionnelle exclue : {birds} sujets, {amount}",
+    "split": {
+      "head": "Rien de vendu : tout le coût aux sujets présents",
+      "weight": "Réparti au poids entre sujets présents et vendus",
+      "noWeighing": "Réparti par tête : aucune pesée des sujets présents",
+      "noSaleWeight": "Réparti par tête : une vente sans poids"
+    },
+    "batchesHint": "Le coût de production engagé de chaque bande de chair ouverte au dernier jour de l’exercice, jusqu’à ce jour : charges directes (poussins, consommations, charges de production de la bande), sa part de l’amortissement de l’exercice des bâtiments et du matériel d’élevage de son bâtiment et de sa ferme, et sa part des charges de production réparties ; sans frais bancaires ni frais d’enlèvement ou de transport des sujets vendus. Pour une entité assujettie à la TVA, il est hors TVA récupérable. Le coût porté jusqu’à leur mort par les sujets d’une mortalité exceptionnelle (épidémie, accident, marquée dans la saisie du jour) en est exclu et reste en charges de l’exercice ; la mortalité normale reste portée par les survivants. Le reste est réparti entre sujets présents et sujets vendus au poids (dernière pesée, poids à la vente) quand une partie a été vendue, sinon par tête. La valeur actuelle proposée : sujets présents × dernier poids moyen × dernier prix de vente au kilo de la ferme pour ce type (ou dernier prix par tête). Saisissez-la pour la remplacer ; sous le coût, la différence est provisionnée.",
     "birds": "Sujets présents",
     "notValuedFq7": "Voir « Poules pondeuses et poulettes »",
     "valueRequired": "Valeur à saisir : ni pesée ni vente pour la proposer.",

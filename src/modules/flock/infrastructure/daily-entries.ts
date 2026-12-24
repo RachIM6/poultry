@@ -13,6 +13,7 @@ const date = (day: string) => new Date(`${day}T00:00:00Z`);
 type Row = {
   dead: number;
   deathCause: string | null;
+  deathExceptional: boolean;
   culled: number;
   feedStockItemId: string | null;
   feedGrams: number | null;
@@ -22,6 +23,7 @@ type Row = {
 const fields = (r: Row): DayFields => ({
   dead: r.dead,
   deathCause: r.deathCause as DeathCause | null,
+  deathExceptional: r.deathExceptional,
   culled: r.culled,
   feed: r.feedStockItemId && r.feedGrams ? { stockItemId: r.feedStockItemId, grams: r.feedGrams } : null,
   waterMl: r.waterMl,

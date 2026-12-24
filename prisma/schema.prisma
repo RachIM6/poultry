@@ -627,6 +627,7 @@ model DailyEntry {
   day             DateTime @db.Date
   dead            Int      @default(0)
   deathCause      String?
+  deathExceptional Boolean @default(false) // SPEC-finance FC4 (T129): the day's dead are an exceptional mortality (epidemic, accident)
   culled          Int      @default(0)
   feedStockItemId String?  @db.Uuid
   feedGrams       Int?

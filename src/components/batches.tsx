@@ -259,6 +259,7 @@ function Batches({ openId, waiting, ...scope }: Scope & { openId: string; waitin
                 sold={soldOf(open.id)}
                 feedItems={of<StockItemDto>("stockItem").filter((i) => i.farmId === open.farmId && i.kind === "feed")}
                 write={save}
+                flags={can(scope, "flock.manage")}
               />
             )}
             {eggs && (

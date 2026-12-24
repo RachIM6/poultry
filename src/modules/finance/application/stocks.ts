@@ -259,20 +259,22 @@ export async function saveYearEndValues(
     for (const { line, basis } of confirmed) {
       const key = { legalEntityId_day_subjectId: { legalEntityId: entity.id, day: date(day), subjectId: line.id } };
       const before = line.basis;
+      // The proof is of a source and a price: a new one of either drops it (the file stays, its id in the audit's before).
+      const proofFileId = before && basis && before.source === basis.source && before.price === basis.price ? before.proofFileId : null;
       const row =
         basis === null
           ? await tx.yearEndValue.delete({ where: key }) // back to the suggestion: it was there (basis ≠ before)
           : await tx.yearEndValue.upsert({
               where: key, // a row typed before T130 (no source) is replaced
               create: { id: uuidv7(), organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind: "batch", subjectId: line.id, ...basisColumns(basis), updatedBy: ctx.userId },
-              update: { ...basisColumns(basis), updatedBy: ctx.userId },
+              update: { ...basisColumns(basis), proofFileId, updatedBy: ctx.userId },
             });
       await audit(tx, ctx, {
         entity: "YearEndValue",
         entityId: row.id,
         action: basis === null ? "delete" : before ? "update" : "create",
-        before: before ? basisAudit(day, line.id, before) : null,
-        after: basis === null ? null : basisAudit(day, line.id, basis),
+        before: before ? { ...basisAudit(day, line.id, before), proofFileId: before.proofFileId } : null,
+        after: basis === null ? null : { ...basisAudit(day, line.id, basis), proofFileId },
       });
     }
     return ok(changes.length + confirmed.length);

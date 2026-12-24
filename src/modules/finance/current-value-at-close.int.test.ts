@@ -88,6 +88,26 @@ describe("a batch's current value at the close: price source, point-of-sale cost
     expect(audited.after).toMatchObject({ priceSource: "market", priceCentimes: "920", pointOfSaleCentimes: "200000", reason: "Cours publié en baisse", weighing: { day: "2025-12-28", count: 50, totalGrams: 105_000 } });
     expect(await save({ source: "market", price: "9,20", costs: "2 000", reason: "Cours publié en baisse" })).toEqual({ ok: true, value: 0 }); // the same: nothing written
 
+    // The proof is of a source and a price: a new price drops it (the file stays, its id in the audit), the costs or
+    // the reason alone keep it.
+    const attach = async () => {
+      const stored = await storeFile(owner, "receipt", png, (tx, fileId) => attachValueProof(owner, b.basis!.id, fileId, tx));
+      if (!stored.ok) throw new Error(stored.error);
+      return stored.value.id;
+    };
+    const proof = async () => (await batch()).batch.basis?.proofFileId;
+    const first = await attach();
+    expect(await save({ source: "market", price: "9,30", costs: "2 000", reason: "Cours publié en baisse" })).toEqual({ ok: true, value: 1 });
+    expect(await proof()).toBeNull();
+    const dropped = await db.auditEvent.findFirstOrThrow({ where: { entity: "YearEndValue", entityId: b.basis!.id, action: "update" }, orderBy: { id: "desc" } });
+    expect([dropped.before, dropped.after]).toMatchObject([{ priceCentimes: "920", proofFileId: first }, { priceCentimes: "930", proofFileId: null }]);
+    expect(await db.storedFile.count({ where: { id: first } })).toBe(1); // not deleted
+    const second = await attach(); // a new proof attaches
+    expect(await save({ source: "market", price: "9,30", costs: "2 100", reason: "Cours publié du 31 décembre" })).toEqual({ ok: true, value: 1 });
+    expect(await proof()).toBe(second);
+    expect(await save({ source: "market", price: "9,20", costs: "2 000", reason: "Cours publié en baisse" })).toEqual({ ok: true, value: 1 }); // back to M 3
+    expect(await proof()).toBeNull();
+
     expect(await runClose(owner, { year: 2025 }, clock)).toMatchObject({ ok: true });
     expect(await linesOf(`close:batch:${entity}:2025`)).toEqual([["2025-12-31", "31322", 14_584_689n, 0n], ["2025-12-31", "71311", 0n, 14_584_689n]]); // the accounts unchanged
     expect(await linesOf(`close:provision:${entity}:2025`)).toEqual([["2025-12-31", "61961", 101_489n, 0n], ["2025-12-31", "3913", 0n, 101_489n]]);

@@ -35,7 +35,7 @@ test("the owner records a subsidy with the asset it finances, reads its release 
   const form = page.getByRole("dialog", { name: "Ajouter une subvention" });
   await form.getByLabel("Objet de la subvention").fill("Aide à l’équipement");
   await form.getByLabel("Organisme qui l’accorde").fill("Fonds de développement agricole");
-  await form.getByLabel("Montant reçu").fill("14 205");
+  await form.getByLabel("Montant de la subvention").fill("14 205");
   await form.getByLabel("Date de réception").fill("2026-10-05");
   await form.getByLabel("Compte bancaire de réception").selectOption({ label: "Banque Populaire" });
   await form.getByRole("group", { name: "Immobilisations financées" }).getByLabel("Groupe électrogène").check();

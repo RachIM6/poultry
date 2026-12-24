@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { parseCentimes } from "@/lib/kernel/money";
-import { confirmLoan, createLoan, createSubsidy, discardLoan, payLoanInstallment, saveLoanSchedule } from "@/modules/finance";
+import { confirmLoan, createLoan, createSubsidy, discardLoan, payLoanInstallment, receiveSubsidy, saveLoanSchedule } from "@/modules/finance";
 import { getWriteContext } from "@/modules/identity";
 
 export type LoanState = { ok?: boolean; messageKey?: string };
@@ -79,18 +79,24 @@ export async function discardLoanAction(_: LoanState, form: FormData): Promise<L
   return run((ctx) => discardLoan(ctx, { loanId: form.get("loanId") }), "Loans.discarded");
 }
 
-/** FC2 (T106): a subsidy as received, with the assets it finances (the checked boxes). */
+/** FC2 (T106): a subsidy with the assets it finances (the checked boxes); T122: granted on a day, received then or later. */
 export async function createSubsidyAction(form: FormData): Promise<LoanState> {
   const subsidy = {
     id: form.get("id"),
     label: form.get("label"),
     grantor: form.get("grantor"),
     amountCentimes: centimes(form, "amount"),
-    receivedOn: form.get("receivedOn"),
+    grantedOn: text(form, "grantedOn") ?? undefined, // empty: granted the day received
+    receivedOn: text(form, "receivedOn"), // empty: not yet received
     treasuryId: text(form, "treasuryId"),
     assetIds: form.getAll("assetId"),
     inalienableYears: whole(form, "inalienableYears"),
   };
   if (outside(subsidy.inalienableYears, 1, 99)) return { messageKey: "errors.INALIENABLE_RANGE" };
   return run((ctx) => createSubsidy(ctx, subsidy), "Subsidies.created");
+}
+
+/** FQ17 (T122): a granted subsidy received, on its day. */
+export async function receiveSubsidyAction(_: LoanState, form: FormData): Promise<LoanState> {
+  return run((ctx) => receiveSubsidy(ctx, { subsidyId: form.get("subsidyId"), day: form.get("day") }), "Subsidies.received");
 }

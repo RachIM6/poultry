@@ -6,7 +6,7 @@ import { v7 as uuidv7 } from "uuid";
 import { OfflineHint, unsent, useOnline } from "@/components/online";
 import { useCloseSheet } from "@/components/sheet";
 import { danger, field, primary, secondary, secondarySm } from "@/components/ui";
-import { createLoanAction, createSubsidyAction, discardLoanAction, payInstallmentAction, scheduleAction, type LoanState } from "./actions";
+import { createLoanAction, createSubsidyAction, discardLoanAction, payInstallmentAction, receiveSubsidyAction, scheduleAction, type LoanState } from "./actions";
 
 const row = "flex min-w-0 flex-col gap-1";
 const wide = `${field} w-full min-w-0`; // a long option or a date never widens the form past the phone
@@ -103,8 +103,8 @@ export function LoanForm({ today, banks }: { today: string; banks: { id: string;
 }
 
 /**
- * SPEC-finance FC2 (T106): the owner records a subsidy as received (default FQ17), with the register's assets it
- * finances. The id is made once per subsidy, so sending the form again records one. Refused, the form keeps what was typed;
+ * SPEC-finance FC2 (T106): the owner records a subsidy, received or only granted (FQ17, T122), with the register's
+ * assets it finances. The id is made once per subsidy, so sending the form again records one. Refused, the form keeps what was typed;
  * saved, its sheet closes.
  */
 export function SubsidyForm({ today, banks, assets }: { today: string; banks: { id: string; name: string }[]; assets: { id: string; label: string }[] }) {
@@ -146,10 +146,16 @@ export function SubsidyForm({ today, banks, assets }: { today: string; banks: { 
             {t("Subsidies.amount")}
             <input name="amount" inputMode="decimal" required dir="ltr" className={wide} />
           </label>
-          <label className={row}>
-            {t("Subsidies.receivedOn")}
-            <input type="date" name="receivedOn" max={today} required className={wide} />
-          </label>
+          <div className={row}>
+            <label htmlFor={`${id}-received`}>{t("Subsidies.receivedOn")}</label>
+            <input id={`${id}-received`} type="date" name="receivedOn" max={today} aria-describedby={`${id}-received-hint`} className={wide} />
+            <span id={`${id}-received-hint`} className="text-sm text-ink-2">{t("Subsidies.receivedHint")}</span>
+          </div>
+        </div>
+        <div className={row}>
+          <label htmlFor={`${id}-granted`}>{t("Subsidies.grantedOn")}</label>
+          <input id={`${id}-granted`} type="date" name="grantedOn" max={today} aria-describedby={`${id}-granted-hint`} className={wide} />
+          <span id={`${id}-granted-hint`} className="text-sm text-ink-2">{t("Subsidies.grantedHint")}</span>
         </div>
         <label className={row}>
           {t("Subsidies.bank")}
@@ -205,9 +211,9 @@ export function ScheduleForm({ loanId, children }: { loanId: string; children: R
   );
 }
 
-const ACTIONS = { pay: payInstallmentAction, discard: discardLoanAction };
+const ACTIONS = { pay: payInstallmentAction, discard: discardLoanAction, receive: receiveSubsidyAction };
 
-/** An installment marked paid, or a draft thrown away: the server-rendered fields, sent to the server action. */
+/** An installment marked paid, a draft thrown away or a granted subsidy received: the server-rendered fields, sent to the server action. */
 export function LoanActionForm({ kind, submit, children }: { kind: keyof typeof ACTIONS; submit: string; children: ReactNode }) {
   const t = useTranslations();
   const [state, action, pending] = useActionState(ACTIONS[kind], {});

@@ -9,7 +9,7 @@ import { legalEntityIn, listLegalEntities, placeNames, type LegalEntityDto } fro
 import { closeDepreciation } from "@/modules/finance/application/assets";
 import { closePosted } from "@/modules/finance/application/count";
 import { eggCostSuggestions, type EggCostView } from "@/modules/finance/application/egg-cost";
-import { closeHens, hensAtClose, type HensAtClose } from "@/modules/finance/application/hens";
+import { closeHens, cullsPending, hensAtClose, postCulls, type HensAtClose } from "@/modules/finance/application/hens";
 import { batchLinesAtClose, closeBatches, closeProvision, closeStock, eggLinesAtClose, stockLinesAtClose } from "@/modules/finance/application/stocks";
 import { closeInterest } from "@/modules/finance/application/loans";
 import { clearSubsidies, closeSubsidies, subsidiesToClear } from "@/modules/finance/application/subsidies";
@@ -179,6 +179,7 @@ export async function runClose(
     let posted = 0;
     for (const k of (await plan(tx, ctx, entity, year)).kinds) posted += await postVersion(tx, ctx, entity.id, k.source, to, k.posting);
     posted += await clearSubsidies(tx, ctx, entity, { to }); // FQ17 (T122): once each, after the year's release
+    posted += await postCulls(tx, ctx, entity.id); // FC6 (T125): the culls on their day, after the "hens" entry that no longer carries them
     return ok(posted);
   }, SYNC_TX); // a whole year's figures: Prisma's 5 s default expired on a busy host (P2028)
 }
@@ -219,7 +220,8 @@ export type YearCloseError = PostError | "INVALID_INPUT" | "CASH_BOOK_NO_CLOSE" 
  * reversal and new version when the closing changed), locks every month of the year (FN5, audited) and records who
  * closed it and when. Refused for a `cash_book` entity (no close run), for a year not over yet, while the previous
  * year has entries and isn't closed (its opening would be missing), while the close run still has something to post
- * ("run the close first"; eggs or hens without a value count, T113, FC6), and while the next year's first month is locked.
+ * ("run the close first"; eggs or hens without a value count, T113, FC6; a laying flock's cull to post, T125), and
+ * while the next year's first month is locked.
  * Closing a closed year again posts nothing. Owner only. Returns the opening entries posted.
  */
 export async function closeFiscalYear(ctx: TenantContext, input: unknown, clock: Clock = systemClock): Promise<Result<number, YearCloseError>> {
@@ -241,7 +243,8 @@ export async function closeFiscalYear(ctx: TenantContext, input: unknown, clock:
       (await plan(tx, ctx, entity, year)).kinds.some((k) => pending(k.action)) ||
       (await subsidiesToClear(tx, ctx, entity.id, { to }, entity.fiscalYearStartMonth)).length > 0 ||
       (await eggLinesAtClose(tx, ctx, entity, to)).some((e) => e.missing) ||
-      (await hensAtClose(tx, ctx, entity, { from, to })).lines.some((h) => h.missing)
+      (await hensAtClose(tx, ctx, entity, { from, to })).lines.some((h) => h.missing) ||
+      (await cullsPending(tx, ctx, entity, to))
     )
       return fail("CLOSE_RUN_PENDING");
     const opened = await postOpening(tx, ctx, entity, addFarmDays(to, 1)); // first: refused before anything is written

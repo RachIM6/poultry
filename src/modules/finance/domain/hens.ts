@@ -5,7 +5,7 @@ import type { Line } from "@/modules/finance/domain/entry";
 import type { Posting } from "@/modules/finance/domain/posting";
 import { batchInProgressValue } from "@/modules/finance/domain/stocks";
 
-// SPEC-finance FC6 (T114, T115; FQ7, FQ8 decided defaults): laying hens and their pullets, PCA 2015 page numbers.
+// SPEC-finance FC6 (T114, T115, T125; FQ7 decided default, FQ8 answered): laying hens and their pullets, PCA 2015 page numbers.
 
 export const HENS_ADULTS = "23711"; // Animaux Reproducteurs Adultes (FQ7b)
 export const HENS_YOUNG = "23712"; // Animaux Reproducteurs Jeunes de Renouvellement (FQ7b)
@@ -23,6 +23,10 @@ export const HENS_PROVISION_CHARGE = "61943"; // D.E.P. pour dépréciation des 
 export const HENS_PROVISION_REVERSAL = "7194"; // Reprises sur provisions pour dépréciation des immobilisations
 
 export type HensMethod = "classic" | "simplified";
+
+/** T125: a cull's exit entry, one per laying flock and cull day (FN7 versions). */
+export const CULL_PREFIX = "cull:";
+export const cullSource = (batchId: string, day: FarmDay) => `${CULL_PREFIX}${batchId}:${day}`;
 
 /**
  * The method the books follow, or null when the hens are not valued: a `cash_book` entity has no balance sheet, and with
@@ -66,8 +70,14 @@ export type LayingFlock = {
   closedOn: string | null;
 };
 
-/** A flock's fiscal year: the depreciation charged, and what left at the culls: gross, accumulated, net book value sold (6187) or lost (6513). */
-export type FlockYear = { charge: bigint; gross: bigint; accumulated: bigint; sold: bigint; lost: bigint };
+/**
+ * A cull of the year (T125, FQ8): its day, the flock's charge since the year's start or the previous cull (the cull
+ * month not counted), and what left that day: gross, accumulated, net book value, `lost` when the flock ended without a sale.
+ */
+export type FlockCull = { day: FarmDay; charge: bigint; gross: bigint; accumulated: bigint; nbv: bigint; lost: boolean };
+
+/** A flock's fiscal year: the depreciation charged, what left at the culls: gross, accumulated, net book value sold (6187) or lost (6513), and each cull. */
+export type FlockYear = { charge: bigint; gross: bigint; accumulated: bigint; sold: bigint; lost: bigint; culls: FlockCull[] };
 
 /**
  * FC6 classic (§7 `straightLine`, FQ8), replayed from the entry to the year's last day. Straight line over the laying
@@ -75,7 +85,8 @@ export type FlockYear = { charge: bigint; gross: bigint; accumulated: bigint; so
  * each step charges what is left of the base × months ÷ months left, half up. A sale of n hens out of the `alive`
  * before it removes the share n ÷ alive of the gross, the accumulated and the cull value; the schedule goes on over the
  * rest. On the day the flock closes everything left leaves: net book value to 6187 when hens were sold that day, else
- * to 6513 (lost without a sale). The dead are carried by the survivors.
+ * to 6513 (lost without a sale). The dead are carried by the survivors. Each cull of the year is listed with the
+ * charge since the year's start or the previous cull, so its exit entry carries the depreciation up to it (T125).
  */
 export function flockYear(f: LayingFlock, from: FarmDay, to: FarmDay): FlockYear {
   const end = monthIndex(f.entryDay) + f.lifeMonths;
@@ -84,7 +95,8 @@ export function flockYear(f: LayingFlock, from: FarmDay, to: FarmDay): FlockYear
   let residual = f.cullValue < f.entry ? f.cullValue : f.entry;
   let accumulated = 0n;
   let cur = monthIndex(f.entryDay);
-  const y: FlockYear = { charge: 0n, gross: 0n, accumulated: 0n, sold: 0n, lost: 0n };
+  const y: FlockYear = { charge: 0n, gross: 0n, accumulated: 0n, sold: 0n, lost: 0n, culls: [] };
+  let charged = 0n; // the year's charge already carried by its culls
   const step = (until: number) => {
     const months = Math.min(until, end) - cur;
     const base = gross - residual - accumulated;
@@ -115,32 +127,42 @@ export function flockYear(f: LayingFlock, from: FarmDay, to: FarmDay): FlockYear
     y.accumulated += a;
     if (last && sold === 0) y.lost += g - a;
     else y.sold += g - a;
+    y.culls.push({ day: day as FarmDay, charge: y.charge - charged, gross: g, accumulated: a, nbv: g - a, lost: last && sold === 0 });
+    charged = y.charge;
   }
   if (gross > 0n) advance(monthIndex(to) + 1);
   return y;
 }
 
 /**
+ * The exit entry of a cull, on its day (T125, FQ8; PCA p. 37: depreciated up to the exit): D 61937 / C 28371 for the
+ * flock's charge up to the cull, then D 28371 (accumulated) + D 6187 (net book value, sold) or 6513 (lost) / C 23711
+ * (gross). Null when nothing.
+ */
+export function cullPosting(c: FlockCull): Posting | null {
+  const lines = [
+    ...pair(HENS_CHARGE, HENS_DEPRECIATION, c.charge),
+    ...(c.accumulated > 0n ? [line(HENS_DEPRECIATION, c.accumulated, 0n)] : []),
+    ...(c.nbv > 0n ? [line(c.lost ? HENS_LOST_NBV : HENS_CULL_NBV, c.nbv, 0n)] : []),
+    ...(c.gross > 0n ? [line(HENS_ADULTS, 0n, c.gross)] : []),
+  ];
+  return lines.length > 0 ? { journal: "OD", label: "Sortie de poules pondeuses", lines } : null;
+}
+
+/**
+ * A "hens" close entry posted before T125 carries its year's culls (D 28371, 6187 or 6513): that year's culls stay in it
+ * until the close run posts the year again, so they never post twice.
+ */
+export const cullsInClose = (lines: readonly Line[]) => lines.some((l) => l.debit > 0n && (l.account === HENS_DEPRECIATION || l.account === HENS_CULL_NBV || l.account === HENS_LOST_NBV));
+
+/**
  * The close run's "hens" entry, classic method: D 23962 / C 71431 for the pullets still rearing (the cost of the year,
- * `capitalised`), D 61937 / C 28371 for the flocks' charge, and the culls of the year: D 28371 (accumulated) + D 6187
- * (net book value, sold) or 6513 (lost) / C 23711 (gross). Null when nothing.
+ * `capitalised`), and D 61937 / C 28371 for what is left of the flocks' charge after their last cull of the year; each
+ * cull posts its own exit entry on its day (`cullPosting`, T125). Null when nothing.
  */
 export function classicYearEnd(capitalised: bigint, flocks: readonly FlockYear[]): Posting | null {
-  const t = flocks.reduce((s, f) => ({ charge: s.charge + f.charge, gross: s.gross + f.gross, accumulated: s.accumulated + f.accumulated, sold: s.sold + f.sold, lost: s.lost + f.lost }), {
-    charge: 0n,
-    gross: 0n,
-    accumulated: 0n,
-    sold: 0n,
-    lost: 0n,
-  });
-  const lines = [
-    ...pair(HENS_IN_PROGRESS, HENS_PRODUCED, capitalised),
-    ...pair(HENS_CHARGE, HENS_DEPRECIATION, t.charge),
-    ...(t.accumulated > 0n ? [line(HENS_DEPRECIATION, t.accumulated, 0n)] : []),
-    ...(t.sold > 0n ? [line(HENS_CULL_NBV, t.sold, 0n)] : []),
-    ...(t.lost > 0n ? [line(HENS_LOST_NBV, t.lost, 0n)] : []),
-    ...(t.gross > 0n ? [line(HENS_ADULTS, 0n, t.gross)] : []),
-  ];
+  const rest = flocks.reduce((s, f) => f.culls.reduce((r, c) => r - c.charge, s + f.charge), 0n);
+  const lines = [...pair(HENS_IN_PROGRESS, HENS_PRODUCED, capitalised), ...pair(HENS_CHARGE, HENS_DEPRECIATION, rest)];
   return lines.length > 0 ? { journal: "OD", label: "Poules pondeuses et poulettes", lines } : null;
 }
 

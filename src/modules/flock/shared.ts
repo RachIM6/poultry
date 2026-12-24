@@ -13,6 +13,7 @@ export { Batch, TRANSFER_REASON, ageOfBatch, ageOn, birdsPlaced, birdsStarted, c
 export type { BatchStatus, PlacementError } from "@/modules/flock/domain/batch";
 export { batchCost, checkPaidOnDelivery, chicksCost, liveCostPerKg } from "@/modules/flock/domain/closing";
 export { birdsOnHand } from "@/modules/flock/domain/birds";
+export { dayOldLayers } from "@/modules/flock/domain/day-old-layers"; // SPEC-finance §9 T125, the placement form's chunk
 export { correctPlacement, houseFreeFrom, recordedOf } from "@/modules/flock/domain/correction"; // B1, the correction form's chunk
 export type { CorrectionError, PlacementCorrection } from "@/modules/flock/domain/correction";
 export { checkReopen, type ReopenError } from "@/modules/flock/domain/reopen"; // B6 "Reopening", the reopen form's chunk

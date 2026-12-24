@@ -10,7 +10,7 @@ import { parseCentimes, typedCentimes } from "@/lib/kernel/money";
 import type { CleanoutDto } from "@/modules/biosecurity/shared";
 import type { HouseDto } from "@/modules/farm-registry/schema";
 import type { TreasuryAccountDto } from "@/modules/finance/shared";
-import { Batch, FLOCK_MUTATIONS as M, canJoinHouse, checkPaidOnDelivery, chicksCost, type BatchDto } from "@/modules/flock/shared";
+import { Batch, FLOCK_MUTATIONS as M, canJoinHouse, checkPaidOnDelivery, chicksCost, dayOldLayers, type BatchDto } from "@/modules/flock/shared";
 import { HEALTH_MUTATIONS as H, planFor } from "@/modules/health/shared";
 import type { LocalDb } from "@/offline/db";
 import { writeLocal } from "@/offline/outbox";
@@ -68,7 +68,7 @@ export function PlacementForm({
   const typeStrains = strains.filter((s) => s.productionTypes.includes(type));
   const [bySex, setBySex] = useState(false); // SPEC-m3 B9: turkeys only
   const sexed = type === "turkey" && bySex;
-  const [draft, setDraft] = useState<{ houseId?: string; placedOn: string; total: bigint }>({ houseId: houses[0]?.id, placedOn: today(), total: 0n });
+  const [draft, setDraft] = useState<{ houseId?: string; placedOn: string; total: bigint; ageWeeks?: number }>({ houseId: houses[0]?.id, placedOn: today(), total: 0n });
   const [paidOn, setPaidOn] = useState(false); // §9: paid in cash at delivery
   const chosen = houses.find((h) => h.id === draft.houseId);
   // SPEC-m2-compliance BS5, CQ3: planning's one figure, from the disinfection day else the removal; a warning, never a block.
@@ -168,7 +168,7 @@ export function PlacementForm({
       onSubmit={submit}
       onChange={(e) => {
         const data = new FormData(e.currentTarget);
-        setDraft({ houseId: String(data.get("houseId")), placedOn: String(data.get("placedOn") || today()), total: read(data).total });
+        setDraft({ houseId: String(data.get("houseId")), placedOn: String(data.get("placedOn") || today()), total: read(data).total, ageWeeks: Number(data.get("ageWeeks") ?? 0) });
       }}
       // Wide screens: the fields two by two, the arrival block, the messages and the buttons across (tasks/plan-ui.md
       // "Desktop rules"). A check box or the cash block takes one cell, so no cell is left empty before them.
@@ -252,6 +252,7 @@ export function PlacementForm({
             : t("Batches.downtimeOccupied", { house: farmHouses.find((h) => h.id === warning.houseId)?.name ?? "" })}
         </p>
       )}
+      {dayOldLayers(type, (draft.ageWeeks ?? 0) * 7) && <p role="status" className={`${warn} lg:col-span-full`}>{t("Batches.layerDayOld")}</p>}
       {error && <p role="alert" className={`${danger} lg:col-span-full`}>{t(error)}</p>}
       <div className="flex gap-3 lg:col-span-full">
         <button type="submit" className={primary}>{t("Batches.save")}</button>

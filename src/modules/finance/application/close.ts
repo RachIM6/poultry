@@ -12,7 +12,7 @@ import { eggCostSuggestions, type EggCostView } from "@/modules/finance/applicat
 import { closeHens, hensAtClose, type HensAtClose } from "@/modules/finance/application/hens";
 import { batchLinesAtClose, closeBatches, closeProvision, closeStock, eggLinesAtClose, stockLinesAtClose } from "@/modules/finance/application/stocks";
 import { closeInterest } from "@/modules/finance/application/loans";
-import { closeSubsidies } from "@/modules/finance/application/subsidies";
+import { clearSubsidies, closeSubsidies, subsidiesToClear } from "@/modules/finance/application/subsidies";
 import { lockMonth, postOpening, postVersion, type PostError } from "@/modules/finance/application/ledger";
 import { chartOf } from "@/modules/finance/domain/chart";
 import type { HensMethod } from "@/modules/finance/domain/hens";
@@ -146,7 +146,8 @@ export async function closePreview(ctx: TenantContext, year: number | null, cloc
 const CloseRun = z.object({ year: z.number().int() });
 
 /**
- * FCX4: posts each kind's entry (the loans' accrued interest included, FQ16), OD on the fiscal year's last day, source `close:<kind>:<entity>:<year>`. FN7: the
+ * FCX4: posts each kind's entry (the loans' accrued interest included, FQ16), OD on the fiscal year's last day, source `close:<kind>:<entity>:<year>`,
+ * then the clearing of each subsidy released in full by that day (FQ17, T122: `clearSubsidies`, once). FN7: the
  * same figures post nothing; changed ones post a reversal of the standing version and a new version; figures now zero
  * post the reversal alone. Refused while the year's last month is locked (never moved to another period), for a
  * `cash_book` entity, for a year not yet begun, while a meat batch in progress has no current value (FC4: no
@@ -177,6 +178,7 @@ export async function runClose(
     if ((await hensAtClose(tx, ctx, entity, { from, to })).lines.some((h) => h.missing)) return fail("HENS_VALUE_MISSING");
     let posted = 0;
     for (const k of (await plan(tx, ctx, entity, year)).kinds) posted += await postVersion(tx, ctx, entity.id, k.source, to, k.posting);
+    posted += await clearSubsidies(tx, ctx, entity, { to }); // FQ17 (T122): once each, after the year's release
     return ok(posted);
   }, SYNC_TX); // a whole year's figures: Prisma's 5 s default expired on a busy host (P2028)
 }
@@ -237,6 +239,7 @@ export async function closeFiscalYear(ctx: TenantContext, input: unknown, clock:
     if ((await entriesBetween(tx, ctx, entity.id, previous.from, previous.to)) > 0 && !(await yearClose(tx, ctx, entity.id, previous.to))) return fail("PREVIOUS_YEAR_OPEN");
     if (
       (await plan(tx, ctx, entity, year)).kinds.some((k) => pending(k.action)) ||
+      (await subsidiesToClear(tx, ctx, entity.id, { to }, entity.fiscalYearStartMonth)).length > 0 ||
       (await eggLinesAtClose(tx, ctx, entity, to)).some((e) => e.missing) ||
       (await hensAtClose(tx, ctx, entity, { from, to })).lines.some((h) => h.missing)
     )

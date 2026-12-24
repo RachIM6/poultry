@@ -1211,8 +1211,9 @@ model Subsidy {
   label          String
   grantor        String // the granting body, free text
   amountCentimes BigInt // received, on 1311
-  receivedOn     DateTime       @db.Date // farm day, the receipt entry's
-  treasuryId     String         @db.Uuid // the bank account (FN3) it was paid into: the 5141 line's
+  grantedOn      DateTime       @db.Date // farm day: FQ17 (T122), 1311 is credited and the release starts that fiscal year
+  receivedOn     DateTime?      @db.Date // farm day, the receipt entry's; null: granted, not yet received (on 34511)
+  treasuryId     String         @db.Uuid // the bank account (FN3) it is paid into: the 5141 line's
   inalienableYears Int? // FQ17 (PCA p. 75): the years the contract makes its land inalienable; null: no clause, a tenth a year
   createdBy      String         @db.Uuid
   createdAt      DateTime       @default(now()) @db.Timestamptz
@@ -1226,6 +1227,8 @@ model SubsidyAsset {
   subsidyId      String     @db.Uuid
   assetId        String     @db.Uuid
   organizationId String     @db.Uuid
+  // FQ28 (T122): what the asset's disposal released on its day (D 1319 / C 7577); the close run leaves it out
+  disposalReleaseCentimes BigInt?
   subsidy        Subsidy    @relation(fields: [subsidyId], references: [id], onDelete: Cascade)
   asset          FixedAsset @relation(fields: [assetId], references: [id])
 

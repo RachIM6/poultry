@@ -7,7 +7,7 @@ import { POSTED_ACCOUNTS } from "@/modules/finance/domain/posting";
 import { EXPENSE_ACCOUNTS } from "@/modules/finance/domain/treasury";
 import { ASSET_ACCOUNTS, ASSET_DEBTS, ASSET_VAT_RECOVERABLE, DEPRECIATION_CHARGES, DISPOSAL_PROCEEDS, LONG_TERM_ASSET_DEBTS, NET_BOOK_VALUE_DISPOSED } from "@/modules/finance/domain/assets";
 import { ACCRUED_INTEREST, LOAN_INTEREST, LOANS } from "@/modules/finance/domain/loans";
-import { SUBSIDIES_RECEIVED, SUBSIDIES_RELEASED, SUBSIDY_RELEASE } from "@/modules/finance/domain/subsidies";
+import { SUBSIDIES_RECEIVED, SUBSIDIES_RELEASED, SUBSIDY_RECEIVABLE, SUBSIDY_RELEASE } from "@/modules/finance/domain/subsidies";
 import * as hens from "@/modules/finance/domain/hens";
 import { EGGS_STOCK, EGGS_VARIATION, IN_PROGRESS, IN_PROGRESS_PROVISION, IN_PROGRESS_VARIATION, PROVISION_CHARGE, PROVISION_REVERSAL, STOCK_ACCOUNTS, STOCK_PROVISION, stockAccountsOf } from "@/modules/finance/domain/stocks";
 
@@ -89,7 +89,7 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["2832", ["28321", "28323", "28325", "28327", "28328"]], // p. 271
       ["2833", ["28331", "28332", "28333", "28338"]], // pp. 271–272
       ["2835", ["28351", "28352", "28355", "28356", "28358"]], // p. 272
-      ["3455", ["34551", "34552"]], // p. 279
+      ["3451", ["34511", "34512", "34513"]], ["3455", ["34551", "34552"]], // p. 279
       ["5111", ["51111", "51112"]], ["5113", ["51131", "51132"]], // p. 286
       ["6147", ["61471", "61472", "61473"]], // p. 293
       ["6171", ["61711", "61712", "61713", "61714", "61715"]], ["6174", ["61741", "61742", "61743", "61744", "61745"]], // p. 294
@@ -124,6 +124,7 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["28371", "Amortissements des animaux reproducteurs"],
       ["3121", "Matières premières"], ["31221", "Matières consommables"], ["31223", "Combustibles"], ["3123", "Emballages"],
       ["31322", "Animaux"], ["3152", "Produits finis (d’animaux)"],
+      ["34511", "Subventions d’investissement à recevoir"], // T122 (FQ17)
       ["3455", "État – TVA récupérable"], // seeded before T100: typographic differences only (§9)
       ["3912", "Provisions pour dépréciation des matières et fournitures"], ["3913", "Provisions pour dépréciation des produits en cours"],
       ["4463", "Comptes courants des associés créditeurs"], ["4481", "Dettes sur acquisition d’immobilisations"],
@@ -162,11 +163,11 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
     // 61713, a remitted cheque 51112, the pay's 4432 / 4441, an associate's 4463), 5115 (treasury transfers) and the
     // à-nouveaux' 1191 / 1199 (entry.ts).
     const unexported = [...RULE_ACCOUNTS.map(([account]) => account), "4463", "5115", "1191", "1199"];
-    const rules = [...POSTED_ACCOUNTS.map((o) => o.account), ...Object.values(EXPENSE_ACCOUNTS), ...assets, LOANS, LOAN_INTEREST, ACCRUED_INTEREST, SUBSIDIES_RECEIVED, SUBSIDIES_RELEASED, SUBSIDY_RELEASE, ...stocks, ...unexported]; // T105, T106 (FC2): the loans' and subsidies'
+    const rules = [...POSTED_ACCOUNTS.map((o) => o.account), ...Object.values(EXPENSE_ACCOUNTS), ...assets, LOANS, LOAN_INTEREST, ACCRUED_INTEREST, SUBSIDIES_RECEIVED, SUBSIDIES_RELEASED, SUBSIDY_RELEASE, SUBSIDY_RECEIVABLE, ...stocks, ...unexported]; // T105, T106, T122 (FC2): the loans' and subsidies'
     expect(rules).toEqual(expect.arrayContaining([
       "3421", "3424", "4411", "6136", "6134", "3121", "5161", // FQ24 and its kind: left leaves on purpose
       "23111", "233111", "23321", "2358", "28321", "28323", "28331", "28332", "2834", "28351", "28358", "4481", "34551", "61932", "61934", "6513", "7513",
-      "1481", "63111", "4493", "1486", "1311", "1319", "7577", "31221", "31223", "612412", "61242", "61961", "3912", "7196", "31322", "71311", "3913",
+      "1481", "63111", "4493", "1486", "1311", "1319", "7577", "34511", "31221", "31223", "612412", "61242", "61961", "3912", "7196", "31322", "71311", "3913",
       "61473", "34552", "51111", "51112", "51132", "61711", "61713", "61741",
     ]));
     for (const account of rules) {

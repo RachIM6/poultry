@@ -8,6 +8,7 @@ import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { farmBelongsTo, farmsWithHouses, houseOf, listLegalEntities, placeNames, type LegalEntityDto } from "@/modules/farm-registry";
 import { postEntry, type PostError } from "@/modules/finance/application/ledger";
+import { releaseOnDisposal } from "@/modules/finance/application/subsidies";
 import {
   acquisitionPosting,
   assetCost,
@@ -289,6 +290,8 @@ export async function disposeFixedAsset(ctx: TenantContext, input: unknown, cloc
       const posted = await post(tx, ctx, entity.value, disposalSource(row.id), version, day, posting);
       if (!posted.ok) return posted;
     }
+    const released = await releaseOnDisposal(tx, ctx, entity.value, row.id, day); // FQ28 (T122): its subsidies' rest
+    if (!released.ok) return released;
     await tx.fixedAsset.update({ where: { id: row.id }, data: { disposedOn: date(day), disposalPriceCentimes: price } });
     await audit(tx, ctx, { entity: "FixedAsset", entityId: row.id, action: "dispose", after: { day, priceCentimes: d.priceCentimes, receivedIn: d.receivedIn, treasuryId } });
     return ok(undefined);

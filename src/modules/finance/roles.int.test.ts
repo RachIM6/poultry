@@ -45,7 +45,7 @@ const GATES = { read: ["owner", "manager", "accountant"], record: ["owner", "man
 type Gate = keyof typeof GATES;
 
 type Outcome = { ok: true; value?: unknown } | { ok: false; error: string };
-type Seed = Record<"entity" | "box" | "bank" | "farm" | "house" | "batch" | "expense" | "asset" | "loan" | "manual" | "statement" | "bankLine" | "budget", string>;
+type Seed = Record<"entity" | "box" | "bank" | "farm" | "house" | "batch" | "expense" | "asset" | "loan" | "manual" | "statement" | "bankLine" | "budget" | "subsidy", string>;
 type Row = {
   name: string; // the export's name first: the guard reads it
   gate: Gate;
@@ -207,6 +207,7 @@ const ROWS: Row[] = [
     ours: true,
     run: (c, s) => finance.createSubsidy(c, { id: uuidv7(), label: "Aide", grantor: "FDA", amountCentimes: "100000", receivedOn: "2026-04-03", treasuryId: s.bank, assetIds: [s.asset] }, clock),
   },
+  { name: "receiveSubsidy", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.receiveSubsidy(c, { subsidyId: s.subsidy, day: "2026-04-10" }, clock) }, // T122
   { name: "disposeFixedAsset", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.disposeFixedAsset(c, { assetId: s.asset, day: "2026-05-02", priceCentimes: "0", receivedIn: "cash", treasuryId: null }, clock) },
   { name: "createLoan", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.createLoan(c, loan(s.bank), clock) },
   { name: "saveLoanSchedule", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.saveLoanSchedule(c, { loanId: s.loan, rows: [{ number: 1, capitalCentimes: "1", interestCentimes: "0" }] }) },
@@ -285,6 +286,9 @@ describe("finance roles (SPEC-finance §8, FX2, FCX1; SPEC-m5 PA5)", () => {
     const borrowed = loan(s.bank);
     expect(await finance.createLoan(owner, borrowed, clock)).toEqual({ ok: true, value: undefined });
     s.loan = borrowed.id;
+    const granted = { id: uuidv7(), label: "Aide accordée", grantor: "FDA", amountCentimes: "100000", grantedOn: "2026-04-03", receivedOn: null, treasuryId: s.bank, assetIds: [s.asset] };
+    expect(await finance.createSubsidy(owner, granted, clock)).toEqual({ ok: true, value: undefined }); // T122: not yet received
+    s.subsidy = granted.id;
     const planned = budget();
     expect(await finance.saveBudget(owner, planned)).toEqual({ ok: true, value: planned.id });
     s.budget = planned.id;

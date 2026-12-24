@@ -1897,7 +1897,7 @@
     "period": "Exercice du {from} au {to}",
     "modelCgnc": "CGNC, modèle simplifié",
     "modelPca": "Plan comptable agricole, modèle simplifié",
-    "aboveLimit": "Le chiffre d’affaires dépasse 10 000 000 DH : le modèle normal s’applique (non disponible ici).",
+    "aboveLimit": "Le chiffre d’affaires dépasse 10 000 000 DH (loi 9-88, art. 21, modifié par la loi 44-03) : le modèle normal s’applique (non disponible ici).",
     "unmapped": "Comptes sans ligne dans le modèle : {accounts}. Le bilan ne s’équilibre pas tant qu’ils restent.",
     "bilan": "Bilan",
     "actif": "Actif",

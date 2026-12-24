@@ -10,7 +10,7 @@ describe("monthly pay (SPEC-m4 WF11)", () => {
   it("gross = daily wage × (present + leave) days of that month only; advances of that month deducted", () => {
     const statuses = [...days(20), ...days(2, "leave").map((d, i) => ({ ...d, day: `2026-10-2${i + 1}` })), { day: "2026-10-25", status: "rest" }, { day: "2026-10-26", status: "absent" }, { day: "2026-11-01", status: "present" }];
     const line = payFor("2026-10", said, statuses, [{ deductMonth: "2026-10", amountCentimes: "100000" }, { deductMonth: "2026-11", amountCentimes: "50000" }], null);
-    expect(line).toEqual({ employeeId: "said", paidDays: 22, grossCentimes: "330000", advancesCentimes: "100000", employeeContributionCentimes: null, employerContributionCentimes: null, netCentimes: "230000", belowSmag: null });
+    expect(line).toEqual({ employeeId: "said", paidDays: 22, grossCentimes: "330000", advancesCentimes: "100000", advancesOwedCentimes: "0", employeeContributionCentimes: null, employerContributionCentimes: null, netCentimes: "230000", belowSmag: null });
   });
 
   it("with rules: capped and uncapped parts, rounded half up to the centime, and the SMAG check", () => {
@@ -25,6 +25,33 @@ describe("monthly pay (SPEC-m4 WF11)", () => {
   it("incomplete rules compute no contribution; a SMAG alone still checks the wage", () => {
     expect(payFor("2026-10", said, days(1), [], rules({ monthlyCapCentimes: null }))).toMatchObject({ employeeContributionCentimes: null, belowSmag: false });
     expect(payFor("2026-10", said, days(1), [], rules({ smagDailyCentimes: null })).belowSmag).toBeNull();
+  });
+
+  describe("advances recovered at most gross − deductions, the rest still owed on 3431 (FQ14, T124)", () => {
+    // 100,00 a day × 10 days = 1 000,00 gross; 4,5 % employee share = 45,00 (made-up rate); room for advances: 955,00
+    const worker = { id: "w", dailyWageCentimes: "10000" };
+    const rates = rules({ employeeCappedBp: 0, employeeUncappedBp: 450 });
+    const advance = (amountCentimes: string) => [{ deductMonth: "2026-10", amountCentimes }];
+    const money = (l: ReturnType<typeof payFor>) => [l.grossCentimes, l.employeeContributionCentimes, l.advancesCentimes, l.advancesOwedCentimes, l.netCentimes];
+
+    it("the accountant's example: 1 000,00 advanced, 1 000,00 gross, 45,00 contribution → 955,00 recovered, net 0,00, 45,00 still owed", () => {
+      expect(money(payFor("2026-10", worker, days(10), advance("100000"), rates))).toEqual(["100000", "4500", "95500", "4500", "0"]);
+    });
+
+    it("no advance, below the cap, equal to the cap: all recovered, nothing owed", () => {
+      expect(money(payFor("2026-10", worker, days(10), [], rates))).toEqual(["100000", "4500", "0", "0", "95500"]);
+      expect(money(payFor("2026-10", worker, days(10), advance("50000"), rates))).toEqual(["100000", "4500", "50000", "0", "45500"]);
+      expect(money(payFor("2026-10", worker, days(10), advance("95500"), rates))).toEqual(["100000", "4500", "95500", "0", "0"]);
+    });
+
+    it("an advance above the gross: recovered up to gross − deductions; without rules, up to the gross", () => {
+      expect(money(payFor("2026-10", worker, days(10), advance("150000"), rates))).toEqual(["100000", "4500", "95500", "54500", "0"]);
+      expect(money(payFor("2026-10", worker, days(10), advance("150000"), null))).toEqual(["100000", null, "100000", "50000", "0"]);
+    });
+
+    it("a zero gross recovers nothing: the whole advance stays owed", () => {
+      expect(money(payFor("2026-10", worker, days(10, "absent"), advance("30000"), rates))).toEqual(["0", "0", "0", "30000", "0"]);
+    });
   });
 
   it("the rules in force on the month's last day", () => {

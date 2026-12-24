@@ -2445,6 +2445,7 @@
     "gross": "Brut",
     "contribution": "CNSS et AMO salarié",
     "advances": "Avances",
+    "advancesOwed": "reste dû : {amount}",
     "net": "Net",
     "total": "Total",
     "belowSmag": "sous le SMAG saisi",

@@ -28,7 +28,8 @@ export async function payMonthsChangedSince(tx: Tx, ctx: TenantContext, after: b
       id: p.id,
       month: p.month,
       grossCentimes: sum((l) => l.grossCentimes),
-      // per worker: advances beyond their pay stay owed (finance takes back only what the pay covers)
+      // per worker: payFor recovers at most gross − deductions (FQ14), the rest stays owed on 3431; a month validated
+      // before T124 may hold a negative net, so only what its pay covered is taken back, as when it was first posted
       advancesCentimes: p.lines.reduce((s, l) => s + BigInt(l.advancesCentimes) + (BigInt(l.netCentimes) < 0n ? BigInt(l.netCentimes) : 0n), 0n),
       employeeContributionCentimes: known((l) => l.employeeContributionCentimes),
       employerContributionCentimes: known((l) => l.employerContributionCentimes),

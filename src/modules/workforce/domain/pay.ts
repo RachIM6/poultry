@@ -30,10 +30,11 @@ export type PayLine = {
   employeeId: string;
   paidDays: number; // ⚠️ MQ2: present + leave
   grossCentimes: string;
-  advancesCentimes: string;
+  advancesCentimes: string; // recovered this month: at most gross − deductions (FQ14)
+  advancesOwedCentimes?: string; // the month's advances not recovered, still owed on 3431; absent on months validated before T124
   employeeContributionCentimes: string | null; // null: rules not entered
   employerContributionCentimes: string | null;
-  netCentimes: string; // gross − employee contribution (when known) − advances
+  netCentimes: string; // gross − deductions − advances recovered, never negative (months validated before T124 may be)
   belowSmag: boolean | null; // null: SMAG not entered
 };
 
@@ -50,21 +51,27 @@ export function payFor(
   const paidDays = statuses.filter((s) => s.day.startsWith(`${month}-`) && (s.status === "present" || s.status === "leave")).length;
   const wage = BigInt(employee.dailyWageCentimes);
   const gross = wage * BigInt(paidDays);
-  const advance = advances.filter((a) => a.deductMonth === month).reduce((n, a) => n + BigInt(a.amountCentimes), 0n);
+  const advanceDue = advances.filter((a) => a.deductMonth === month).reduce((n, a) => n + BigInt(a.amountCentimes), 0n);
   const r = rules;
   const complete = r !== null && r.monthlyCapCentimes !== null && [r.employeeCappedBp, r.employeeUncappedBp, r.employerCappedBp, r.employerUncappedBp].every((x) => x !== null);
   const capped = complete ? (gross < BigInt(r.monthlyCapCentimes!) ? gross : BigInt(r.monthlyCapCentimes!)) : 0n;
   const share = (cappedBp: number | null, uncappedBp: number | null) => (complete ? pct(capped, cappedBp!) + pct(gross, uncappedBp!) : null);
   const employeePart = share(r?.employeeCappedBp ?? null, r?.employeeUncappedBp ?? null);
   const employerPart = share(r?.employerCappedBp ?? null, r?.employerUncappedBp ?? null);
+  // FQ14, the accountant's opinion of 2026-12-16: the pay bears its deductions first, then the advances are recovered
+  // from what is left; the rest stays owed on 3431. A future deduction line (income tax, still open) adds to `deductions`.
+  const deductions = employeePart ?? 0n;
+  const room = gross > deductions ? gross - deductions : 0n;
+  const recovered = advanceDue < room ? advanceDue : room;
   return {
     employeeId: employee.id,
     paidDays,
     grossCentimes: String(gross),
-    advancesCentimes: String(advance),
+    advancesCentimes: String(recovered),
+    advancesOwedCentimes: String(advanceDue - recovered),
     employeeContributionCentimes: employeePart === null ? null : String(employeePart),
     employerContributionCentimes: employerPart === null ? null : String(employerPart),
-    netCentimes: String(gross - (employeePart ?? 0n) - advance),
+    netCentimes: String(gross - deductions - recovered),
     belowSmag: r?.smagDailyCentimes ? wage < BigInt(r.smagDailyCentimes) : null,
   };
 }

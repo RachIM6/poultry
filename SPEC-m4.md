@@ -52,7 +52,7 @@ Climate targets per age and every labour-law figure come from a source the owner
 ### Attendance and pay
 - **WF9.** A linked worker taps "Je suis arrivé": today's attendance becomes present with the arrival time (device clock, farm-day rules). The owner or a manager sets any day's status for any employee, and sees a month grid (`W-Staff` "Présence"), offline.
 - **WF10.** The owner or a manager records an advance (employee, day, amount, month it is deducted from), offline (`W-Staff` "Avance en cours").
-- **WF11.** **Monthly pay per employee** (owner, manager): paid days = present + leave days ⚠️ (MQ2); gross = daily wage × paid days; advances of the month deducted. With labour rules in force on the month's last day: employee and employer contributions, net, and a warning when the daily wage is below the SMAG. Integer centimes, rounded per line to the centime, half up ⚠️ (MQ2).
+- **WF11.** **Monthly pay per employee** (owner, manager): paid days = present + leave days ⚠️ (MQ2); gross = daily wage × paid days; advances of the month recovered, at most gross − the employee's deductions (today the employee contribution), so the net is never negative; what they don't cover stays owed by the worker on 3431 and is not carried to a later month (FQ14, the accountant's opinion of 2026-12-16; T124). With labour rules in force on the month's last day: employee and employer contributions, net, and a warning when the daily wage is below the SMAG. Integer centimes, rounded per line to the centime, half up ⚠️ (MQ2).
 - **WF12.** The owner validates a month's pay: the lines are frozen as computed; later attendance edits of that month are refused with `PAY_MONTH_VALIDATED`.
 
 ### Trainings and accidents (SCOPE §16)

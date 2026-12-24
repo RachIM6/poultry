@@ -46,7 +46,7 @@ const EGGS_SOLD = "71213"; // Ventes de produits d'animaux (SPEC-m3 V8); 7121 wi
 const DOUBTFUL = "3424"; // Clients douteux ou litigieux: a cheque or bill that came back unpaid
 const BANK = "5141";
 const BILLS_PAYABLE = "4415"; // Fournisseurs - effets à payer
-// SPEC-m4 pay, ⚠️ to confirm with the accountant (plan-m4 "Later"): CGNC accounts from the PCA nomenclature.
+// SPEC-m4 pay, confirmed by the accountant's opinion of 2026-12-16 (FQ14): CGNC accounts from the PCA nomenclature.
 const STAFF_ADVANCES = "3431"; // Avances et acomptes au personnel
 // 6171 and 6174 are subdivided (FN4; CGNC scan p. 294, PCA pp. 121–122): the pay goes on their leaves.
 const SALARIES = "61711"; // Appointements et salaires

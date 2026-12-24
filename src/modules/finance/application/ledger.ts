@@ -12,6 +12,7 @@ import { chartOf, type ChartOfAccounts } from "@/modules/finance/domain/chart";
 import { CLOSE_KINDS, OPENING_PREFIX, REVERSED_AT_OPENING, closeAction, closeSource, openingReversalOf, openingSource, reversalSource } from "@/modules/finance/domain/close";
 import { checkEntry, firstOpenMonth, fiscalYearOf, monthOf, openingLines, reversalOf, type EntryError } from "@/modules/finance/domain/entry";
 import type { Posting } from "@/modules/finance/domain/posting";
+import { ownYearEndBefore, priorYearLines } from "@/modules/finance/domain/prior-year";
 import { onDefaultTreasury, treasuryKindOfAccount, type TreasuryKind } from "@/modules/finance/domain/treasury";
 import type { AccountRow } from "@/modules/finance/schema";
 import {
@@ -74,10 +75,15 @@ export async function postEntry(tx: Tx, ctx: TenantContext, row: EntryRow, books
   if (!entity) return fail("NOT_FOUND");
   if (row.source && (await sourceAlreadyPosted(tx, ctx, row.source))) return ok(undefined);
   const untagged = !row.reversesId && !row.source?.id.startsWith(OPENING_PREFIX) && row.lines.some((l) => !l.treasuryId && treasuryKindOfAccount(l.account));
-  const e = untagged ? { ...row, lines: onDefaultTreasury(row.lines, read?.treasury ?? (await defaultTreasuryAccounts(tx, ctx))) } : row;
-  if ((read?.locked ?? (await lockedMonths(tx, ctx, e.legalEntityId))).has(monthOf(e.day))) return fail("PERIOD_LOCKED");
+  const tagged = untagged ? { ...row, lines: onDefaultTreasury(row.lines, read?.treasury ?? (await defaultTreasuryAccounts(tx, ctx))) } : row;
+  if ((read?.locked ?? (await lockedMonths(tx, ctx, row.legalEntityId))).has(monthOf(row.day))) return fail("PERIOD_LOCKED");
   const { base, overlays } = entity.accountingProfile;
-  const checked = checkEntry(e.lines, read?.chart ?? chartOf(await ledgerAccounts(tx), base, overlays));
+  const chart = read?.chart ?? chartOf(await ledgerAccounts(tx), base, overlays);
+  // T127: moved out of its own fiscal year because that year is closed (FCX6): classes 6–7 on the "exercices
+  // antérieurs" accounts. A ledger's only: a cash_book entity has no year close.
+  const yearEnd = row.ownDay && entity.accountingProfile.books === "ledger" ? ownYearEndBefore(row.ownDay, row.day, entity.fiscalYearStartMonth) : null;
+  const e = yearEnd && (await yearClose(tx, ctx, entity.id, yearEnd)) ? { ...tagged, lines: priorYearLines(tagged.lines, chart) } : tagged;
+  const checked = checkEntry(e.lines, chart);
   if (!checked.ok) return checked;
   if (await entryExists(tx, e.id)) return fail("ALREADY_EXISTS");
   await saveEntry(tx, ctx, e);
@@ -106,6 +112,7 @@ export async function reverseEntry(ctx: TenantContext, entryId: string): Promise
         legalEntityId: original.legalEntityId,
         journal: original.journal,
         day: month === monthOf(original.day) ? original.day : (`${month}-01` as FarmDay),
+        ownDay: original.day,
         label: `Annulation : ${original.label}`,
         reversesId: original.id,
         lines: reversalOf(original.lines),

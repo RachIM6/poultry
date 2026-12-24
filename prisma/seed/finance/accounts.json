@@ -750,6 +750,7 @@
     { "chart": "pca", "number": "7162", "label": "Indemnités reçues de l’exercice", "parent": "716", "fallback": "716" },
     { "chart": "pca", "number": "7163", "label": "Subventions d’exploitation opérations d’agrégation", "parent": "716", "fallback": "716" },
     { "chart": "pca", "number": "7164", "label": "Subventions d’exploitation ou indemnités reçues des exercices antérieurs", "parent": "716", "fallback": "716" },
+    { "chart": "cgnc", "number": "7168", "label": "Subventions d’exploitation reçues des exercices antérieurs", "parent": "716" },
     { "chart": "cgnc", "number": "718", "label": "Autres produits d’exploitation", "parent": "71" },
     { "chart": "cgnc", "number": "7181", "label": "Jetons de présence reçus", "parent": "718" },
     { "chart": "cgnc", "number": "7182", "label": "Revenus des immeubles non affectés à l’exploitation", "parent": "718" },

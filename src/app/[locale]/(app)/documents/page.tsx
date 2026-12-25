@@ -8,7 +8,7 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("Documents.titlePage");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Documents", "Farms.saveFailed", "Farms.saved", "Files", "Nav", "Offline", "Sync.login", "Sync.signedOut", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Documents", "Farms.saveFailed", "Farms.saved", "Files", "Nav", "Offline", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): farms and documents come from IndexedDB (poultry-pwa §0.3).
 export default function DocumentsPage() {

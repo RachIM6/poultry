@@ -18,13 +18,14 @@ import { startSync } from "@/offline/sync";
 import { FileUpload, useOnline } from "@/components/local-screen";
 import { addMonths, MonthSelect } from "@/components/month-select";
 import { useFieldError, useInline } from "@/components/focus";
-import { fields2, formActions, rowTable, sectionHead, sectionTitle, splitAside, splitNarrow } from "@/components/layout";
+import { fields2, formActions, rowTable, sectionHead, sectionTitle, splitAside, splitNarrow, stickyActions } from "@/components/layout";
 import { Pager } from "@/components/pager";
 import { pageOf, TABLE_PAGE } from "@/components/paging";
 import { Sheet } from "@/components/sheet";
 import { cardRow, tightHead } from "@/components/layout-tight";
 import { card, danger, field, ghost, link, primary, secondary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC-finance FX4 on the static /expenses shell, offline: a quick expense (electricity, water, vet, insurance, catching
 // crew, bank fees) paid from a cash box, a bank account or on credit, and the organisation's cash boxes and bank accounts
@@ -61,7 +62,11 @@ export function ExpensesScreen() {
       </p>
     );
   }
-  return <Expenses key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Expenses {...scope} />
+    </FirstPull>
+  );
 }
 
 function Expenses(scope: Scope) {
@@ -316,7 +321,10 @@ function ExpenseForm({
           <button type="button" onClick={editing.onCancel} className={secondary}>{t("Expenses.keep")}</button>
         </div>
       ) : (
-        <button type="submit" className={`${primary} lg:col-span-full`}>{t("Expenses.save")}</button>
+        // Eight fields: on a laptop the Save button would start below the fold. Full width on the phone, as it was.
+        <div className={`flex flex-col ${stickyActions}`}>
+          <button type="submit" className={primary}>{t("Expenses.save")}</button>
+        </div>
       )}
     </form>
   );

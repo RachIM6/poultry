@@ -7,6 +7,7 @@ import { REGISTER_ENTITIES } from "@/components/register-access";
 import { RegisterDocument, Section, Table, WithContents, registerOf } from "@/components/register-document";
 import { Page } from "@/components/page";
 import { danger, done, field, secondarySm } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 import { Link } from "@/i18n/navigation";
 import { formatCount, formatDateTime, formatDay } from "@/lib/format";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
@@ -44,7 +45,11 @@ export function InspectionScreen() {
       </Page>
     );
   }
-  return <Pack key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope} main>
+      <Pack {...scope} />
+    </FirstPull>
+  );
 }
 
 function Pack(scope: Scope) {

@@ -45,10 +45,10 @@ const serwist = new Serwist({
   // open offline, per locale; not home, which redirects. Served before the rules below.
   precacheEntries: self.__SW_MANIFEST,
   // Three downloads at a time (default 10), so the first install doesn't saturate a 3G link. A shell's tab and page
-  // (`?tab=`, `?page=`, tasks/plan-ui-cleanup.md §2.4) are read by the screen, so they open the same precached shell;
-  // utm_ and fbclid are Serwist's defaults, which this list replaces. dpl: Vercel's Skew Protection adds ?dpl=<deployment>
-  // to /_next/static URLs, and the precache keys have none.
-  precacheOptions: { concurrency: 3, ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^tab$/, /^page$/, /^dpl$/] },
+  // (`?tab=`, `?page=`, tasks/plan-ui-cleanup.md §2.4) and the daily entry's day (`?day=`, a missing day's link) are read
+  // by the screen, so they open the same precached shell; utm_ and fbclid are Serwist's defaults, which this list replaces.
+  // dpl: Vercel's Skew Protection adds ?dpl=<deployment> to /_next/static URLs, and the precache keys have none.
+  precacheOptions: { concurrency: 3, ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^tab$/, /^page$/, /^day$/, /^dpl$/] },
   // poultry-pwa §0.6: a new version waits until the user accepts it (PwaProvider's update banner sends SKIP_WAITING).
   skipWaiting: false,
   clientsClaim: true,

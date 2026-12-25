@@ -22,6 +22,7 @@ import { dataTable, dataTableWrap, empty, formActions, sectionHead, sectionTitle
 import { Sheet } from "@/components/sheet";
 import { card, field, ghost, primary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC R2 on the static /protocol shell: the template comes from the cached reference data, the organisation's copies
 // from its own database; both work offline (ADR-003, R4). tasks/plan-ui-cleanup.md: the farm's own programmes first, each
@@ -41,7 +42,11 @@ export function ProtocolScreen() {
       </p>
     );
   }
-  return <Protocols key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Protocols {...scope} />
+    </FirstPull>
+  );
 }
 
 function Protocols(scope: Scope) {

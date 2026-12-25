@@ -128,10 +128,10 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
           </p>
           {typeable(b) ? (
             <>
-              <fieldset className="flex flex-col gap-1">
+              <fieldset className="flex flex-col">
                 <legend className="mb-1 font-medium">{t("Close.sourceQuestion")}</legend>
                 {[...PRICE_SOURCES, ""].map((s) => (
-                  <label key={s} className="flex items-start gap-2">
+                  <label key={s} className="flex min-h-11 items-start gap-2 py-3">
                     <input type="radio" name={`source:${b.id}`} value={s} defaultChecked={(b.basis?.source ?? "") === s} disabled={s === "lastSale" && !b.lastSale} className="mt-1" />
                     {t(`Close.sources.${s || "none"}`)}
                   </label>

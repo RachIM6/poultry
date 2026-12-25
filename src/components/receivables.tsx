@@ -33,6 +33,7 @@ import { cardRow, tightHead } from "@/components/layout-tight";
 import { Sheet } from "@/components/sheet";
 import { danger, field, ghost, link, primary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC V4 on the static /receivables shell, offline: what each buyer owes, their cheques and bills with due dates, and
 // later payments, checked with the same rule as the server. Owners and managers act, the accountant reads (SPEC-m5 PA5);
@@ -54,7 +55,11 @@ export function ReceivablesScreen() {
       </p>
     );
   }
-  return <Receivables key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Receivables {...scope} />
+    </FirstPull>
+  );
 }
 
 function Receivables(scope: Scope) {

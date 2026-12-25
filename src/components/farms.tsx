@@ -17,6 +17,7 @@ import { empty, formActions, rowHead, rowTable, sectionHead, sectionTitle } from
 import { Sheet } from "@/components/sheet";
 import { danger, field, ghost, primary, secondary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { FirstPull } from "@/components/first-pull";
 
 // SPEC F2–F4. Runs on the static /farms shell: everything comes from and goes to the phone's database (ADR-003).
 // tasks/plan-ui-cleanup.md: « Ajouter une ferme » and « Ajouter un bâtiment » open their form in a sheet; the edits stay
@@ -55,7 +56,11 @@ export function FarmsScreen() {
       </p>
     );
   }
-  return <Farms key={scopeKey(scope)} {...scope} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Farms {...scope} />
+    </FirstPull>
+  );
 }
 
 // The open farm lives in the URL hash (#<id>): the path stays the precached /farms shell, offline included.

@@ -8,7 +8,7 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("Receivables.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Farms.saveFailed", "Farms.saved", "Nav", "Receivables", "Sale.instrumentDueOn", "Sale.instrumentNumber", "Sale.methods", "Sync.login", "Sync.signedOut", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Farms.saveFailed", "Farms.saved", "Nav", "Receivables", "Sale.instrumentDueOn", "Sale.instrumentNumber", "Sale.methods", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Ui", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): receivables come from IndexedDB (poultry-pwa §0.3).
 export default function ReceivablesPage() {

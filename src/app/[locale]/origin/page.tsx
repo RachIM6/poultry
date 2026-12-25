@@ -11,7 +11,7 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("Origin.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["App", "LocaleSwitcher", "Origin", "Sale.types", "Sync.login", "Sync.signedOut"];
+const MESSAGES: MessagePath[] = ["App", "LocaleSwitcher", "Origin", "Sale.types", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut"];
 
 // A static shell, precached by the service worker (src/app/serwist): the sale comes from IndexedDB (poultry-pwa §0.3).
 // Only the document prints: the header is for the screen.

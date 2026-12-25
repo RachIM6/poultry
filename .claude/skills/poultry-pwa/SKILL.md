@@ -22,7 +22,9 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
    - `start_url` is `/ar/dashboard` or `/fr/dashboard`: locale-prefixed because the `/` → locale redirect runs on the server and fails offline. Online it opens the dashboard (or the login when signed out); offline the worker answers `/dashboard` with its precached twin `/today` (`src/sw.ts` fallbacks).
    - `id` is `/`, so one app per user whatever the locale. **Never change `id`**: it is the installed app's identity, and a new one is a new app (users must reinstall). With `id` set, a `start_url` change keeps the installed app.
    - Both manifests are prerendered at build time (`generateStaticParams` in the route): they read no request data.
-   - `lang` and `dir` match the locale. Icons: 192 and 512 PNG, plus a 512 maskable.
+   - `lang` and `dir` match the locale. Icons: 192 and 512 PNG, a 512 maskable and a 512 monochrome (the egg alone).
+   - `shortcuts` (long press on the icon) point to precached shells only (`/batches`, `/stock`, `/sync`), so they open offline. `screenshots` (one narrow, one wide, under `public/screenshots/`) are left out of the precache (`globIgnores` in the Serwist route).
+   - `src/app/favicon.ico` answers the browsers' own `/favicon.ico` request. `next.config.ts` caches `/icons/*`, `/screenshots/*`, `/favicon.ico` and `/icon.svg` a day (Next serves them with `max-age=0`); never `/serwist/sw.js`.
    - Installed apps pick up manifest changes late or only after reinstall (iOS: reinstall only). Get names and icons right before the pilot.
 5. **The service worker is first-party and self-contained.** Bundle everything into `/serwist/sw.js` from `src/sw.ts`. No `importScripts()` from a CDN: it is a supply-chain risk, and it breaks the first offline install when the CDN is unreachable.
 6. **Updates must not mix versions silently.** web.dev advises against `skipWaiting()` without the user's consent: a page loaded with old JS can be served the new worker's assets, and old precached chunks are deleted on activation, which breaks lazy loads offline.
@@ -30,9 +32,9 @@ Written from primary sources only (web.dev, MDN, WebKit, Serwist docs), plus wha
    - Every open tab shows the banner. In a tab whose worker another tab's tap already activated, the button just reloads that tab (`waiting.state !== "installed"`); no tab reloads without its own tap.
 7. **Never reload the page on reconnect.** `PwaProvider` sets `reloadOnOnline={false}`: Serwist's default reload wipes a half-filled daily entry. Reconnecting triggers a sync (T9), not a reload.
 8. **Ask for persistent storage and handle full storage.**
-   - `navigator.storage.persist()` runs on start (`PwaProvider`). Chrome grants it silently by heuristics (installed, bookmarked, engagement, notification permission); Firefox asks the user; WebKit uses heuristics, and opening as a Home Screen app counts.
+   - `navigator.storage.persist()` runs on start (`PwaProvider`). Chrome grants it silently by heuristics (installed, bookmarked, engagement, notification permission); Firefox asks the user; WebKit uses heuristics, and opening as a Home Screen app counts. `/sync` says whether the browser keeps the data and, when it may not and the app isn't installed, links to `/install`.
    - Every IndexedDB / Cache API write can fail with `QuotaExceededError`: catch it and tell the user. Never lose a queued entry silently.
-   - **Safari evicts script-writable storage after 7 days without use, unless the app is installed to the Home Screen.** On iPhone, installing is how the 7-day offline goal (SPEC X1) holds. The install guide says so.
+   - **Safari evicts script-writable storage after 7 days without use, unless the app is installed to the Home Screen.** On iPhone, installing is how the 7-day offline goal (SPEC X1) holds. The install guide says so; signed in, « Plus » keeps an « Installer l'application » entry outside the installed app (no popup).
 9. **Know what each platform supports** (full table: `references/platform-support.md`).
    - `beforeinstallprompt` (one-tap install): Chromium only. iOS needs the manual Safari steps.
    - Background Sync / Periodic Background Sync: Chromium on Android and desktop only. On iPhone, sync when the app opens, on `online`, and on `visibilitychange`.
@@ -60,7 +62,7 @@ src/components/pwa-provider.tsx               registration, storage.persist(), n
 src/app/[locale]/manifest.webmanifest/route.ts  per-locale manifest
 src/app/[locale]/offline/page.tsx             fallback for pages never opened online
 src/app/[locale]/install/page.tsx             install guide (+ src/components/install-guide.tsx)
-public/icons/                                 icon.svg (source), 192, 512 (also maskable), apple-touch-icon
+public/icons/                                 icon.svg (source), 192, 512 (also maskable), monochrome, apple-touch-icon
 e2e/pwa.spec.ts                               offline reload, fallback, manifest, install guide
 ```
 

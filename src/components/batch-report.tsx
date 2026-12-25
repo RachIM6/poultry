@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, type ReactNode } from "react";
 import { Scroll } from "@/components/num";
 import { primary } from "@/components/ui";
+import { FirstPull } from "@/components/first-pull";
 import { formatCount, formatDay, formatDecimal, formatKg, formatMoney, formatPercent } from "@/lib/format";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
 import type { HouseDto } from "@/modules/farm-registry/schema";
@@ -22,7 +23,11 @@ const ENTITIES = ["house", "batch", "dailyEntry", "weighing", "soldBirds", "vacc
 export function BatchReportView({ batchId, results }: { batchId: string; results: ResultRow[] }) {
   const scope = useLiveQuery(() => currentScope().then((s) => s ?? null), [], undefined);
   if (!scope) return null; // the server page already checked the session
-  return <Report key={scopeKey(scope)} scope={scope} batchId={batchId} results={results} />;
+  return (
+    <FirstPull key={scopeKey(scope)} scope={scope}>
+      <Report scope={scope} batchId={batchId} results={results} />
+    </FirstPull>
+  );
 }
 
 function Report({ scope, batchId, results }: { scope: Scope; batchId: string; results: ResultRow[] }) {

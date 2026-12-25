@@ -12,13 +12,14 @@ import { payCosts } from "@/modules/workforce";
 import { catchUpBooks } from "@/modules/finance/application/posting";
 import { batchComparison, batchResult, monthPeriod, splitShared, type AllocationKey, type BatchComparison, type BatchResult } from "@/modules/finance/domain/batch";
 import { hensConsumed, hensMethodOf } from "@/modules/finance/domain/hens";
+import { shareWithoutVat } from "@/modules/finance/domain/in-progress";
 import { PRODUCTION_EXPENSE_CATEGORIES } from "@/modules/finance/domain/production-cost";
 import type { BatchResultDto } from "@/modules/finance/shared";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
-// farmId: a cost of one farm only (a pay month), shared over that farm's batches; absent, over all of them.
-type SharedExpense = { id: string; amount: bigint; from: string; to: string; farmId?: string };
+// farmId: a cost of one farm only (a pay month), shared over that farm's batches; absent, over all of them. vat: FN9's, in amount.
+type SharedExpense = { id: string; amount: bigint; vat?: bigint; from: string; to: string; farmId?: string };
 
 /** `asOf` (FC4): an expense dated on or before it, a pay month ended by then. `production` (FQ19): production categories only. */
 const sharedExpenses = async (tx: Tx, ctx: TenantContext, asOf?: string, production = false): Promise<SharedExpense[]> => [
@@ -30,6 +31,7 @@ const sharedExpenses = async (tx: Tx, ctx: TenantContext, asOf?: string, product
   ).map((e) => ({
     id: e.id,
     amount: e.amountCentimes,
+    vat: e.vatCentimes,
     from: day(e.serviceFrom!),
     to: day(e.serviceTo!),
   })),
@@ -150,16 +152,21 @@ export async function batchResultDtos(ctx: TenantContext): Promise<Result<BatchR
 /**
  * FN13 inside the caller's transaction (the close run, FC4), or on `db` for a read. `production` (FC4, FQ19): only the
  * expenses of production categories count, directly or shared (PCA p. 43: no administration, financial or distribution
- * costs); the pay months always do.
+ * costs); the pay months always do. `netOfVat` (FC4, T129; PCA p. 41): every cost less the VAT a registered entity
+ * recovers on it: the placement's, the valued consumptions' purchases', the direct expenses' and, in the expense's
+ * proportion (`shareWithoutVat`), the shares of the shared ones. FN13 itself keeps the VAT (FQ30).
  */
-export async function batchResultsIn(tx: Tx, ctx: TenantContext, asOf?: FarmDay, production = false, clock: Clock = systemClock): Promise<BatchResultRow[]> {
+export async function batchResultsIn(tx: Tx, ctx: TenantContext, asOf?: FarmDay, production = false, clock: Clock = systemClock, netOfVat = false): Promise<BatchResultRow[]> {
   const batches = await batchesForFinance(tx, ctx, asOf);
   const sales = await salesByBatch(tx, ctx, asOf);
   const org = { organizationId: ctx.organizationId };
   const dated = asOf ? { day: { lte: new Date(`${asOf}T00:00:00Z`) } } : {};
   const categories = production ? { category: { in: PRODUCTION_EXPENSE_CATEGORIES } } : {};
   const direct = new Map(
-    (await tx.expense.groupBy({ by: ["batchId"], where: { ...org, ...dated, ...categories, batchId: { not: null } }, _sum: { amountCentimes: true } })).map((d) => [d.batchId!, d._sum.amountCentimes ?? 0n]),
+    (await tx.expense.groupBy({ by: ["batchId"], where: { ...org, ...dated, ...categories, batchId: { not: null } }, _sum: { amountCentimes: true, vatCentimes: true } })).map((d) => [
+      d.batchId!,
+      (d._sum.amountCentimes ?? 0n) - (netOfVat ? (d._sum.vatCentimes ?? 0n) : 0n),
+    ]),
   );
   const expenses = await sharedExpenses(tx, ctx, asOf, production);
   const counted = new Set(expenses.map((e) => e.id));
@@ -169,12 +176,14 @@ export async function batchResultsIn(tx: Tx, ctx: TenantContext, asOf?: FarmDay,
   const frozenRows = allFrozen.filter((f) => frozen.has(f.batchId) && counted.has(f.expenseId));
   const [entity] = await listLegalEntities(ctx); // one per organisation, as keyOf
   const live = liveParts(entity?.allocationKey ?? "birdDays", batches, frozen, expenses, allFrozen);
+  const byId = new Map(expenses.map((e) => [e.id, e]));
+  const net = (expenseId: string, part: bigint) => (netOfVat ? shareWithoutVat(part, byId.get(expenseId)?.amount ?? 0n, byId.get(expenseId)?.vat ?? 0n) : part);
   const allocatedTo = (id: string) =>
     frozen.has(id)
-      ? frozenRows.filter((f) => f.batchId === id).reduce((s, f) => s + f.amountCentimes, 0n)
-      : [...live.values()].reduce((s, split) => s + (split.parts.get(id) ?? 0n), 0n);
+      ? frozenRows.filter((f) => f.batchId === id).reduce((s, f) => s + net(f.expenseId, f.amountCentimes), 0n)
+      : [...live].reduce((s, [expenseId, split]) => s + net(expenseId, split.parts.get(id) ?? 0n), 0n);
 
-  const consumptions = await batchConsumptions(tx, ctx, batches.map((b) => b.id), asOf);
+  const consumptions = await batchConsumptions(tx, ctx, batches.map((b) => b.id), asOf, netOfVat);
   // §9 "Laying hens in the batch result": the laying period and cull value typed, whatever the books
   const classic = !!entity && hensMethodOf(entity.accountingProfile, entity.hensMethod) === "classic";
   const schedules = new Map(entity ? (await tx.hensSchedule.findMany({ where: { ...org, legalEntityId: entity.id } })).map((s) => [s.batchId, s]) : []);
@@ -182,7 +191,7 @@ export async function batchResultsIn(tx: Tx, ctx: TenantContext, asOf?: FarmDay,
   const own = new Map(
     batches.map((b) => {
       const consumption = [...consumptions.get(b.id)!.values()].reduce((s, k) => s + k.centimes, 0n);
-      return [b.id, { chicks: b.chicksCentimes, consumption, other: b.otherCentimes, direct: direct.get(b.id) ?? 0n, allocated: allocatedTo(b.id) }];
+      return [b.id, { chicks: b.chicksCentimes - (netOfVat ? b.chickVatCentimes : 0n), consumption, other: b.otherCentimes, direct: direct.get(b.id) ?? 0n, allocated: allocatedTo(b.id) }];
     }),
   );
   const whole = (id: string) => Object.values(own.get(id) ?? {}).reduce((s, c) => s + c, 0n);

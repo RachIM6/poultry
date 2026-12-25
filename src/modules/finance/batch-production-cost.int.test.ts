@@ -114,7 +114,7 @@ describe("the production cost of a batch in progress at the close (SPEC-finance 
     await batchOfFixtureC(before, b);
   }, 60_000); // two organisations and 30 mutations: above the 10 s hook default on a loaded Windows Docker
 
-  it("§7.1 F: 182 400,00 direct + 5 389,49 depreciation + 600,00 indirect; 149 141,68 at cost, provision 13 481,68; FN13 keeps every charge", async () => {
+  it("§7.1 F: 182 400,00 direct + 5 389,49 depreciation + 600,00 indirect; by weight since T129, 150 636,09 at cost, provision 14 976,09; FN13 keeps every charge", async () => {
     expect(
       await statuses(
         owner,
@@ -132,18 +132,18 @@ describe("the production cost of a batch in progress at the close (SPEC-finance 
     const preview = await closePreview(owner, 2025, clock);
     if (!preview.ok) throw new Error(preview.error);
     const broiler = preview.value.batches.find((x) => x.id === a.broiler);
-    expect(broiler).toMatchObject({ costs: { direct: 18_240_000n, depreciation: 538_949n, indirect: 60_000n }, engaged: 18_838_949n, cost: 14_914_168n, current: 13_566_000n, provision: 1_348_168n });
+    expect(broiler).toMatchObject({ costs: { direct: 18_240_000n, depreciation: 538_949n, indirect: 60_000n }, engaged: 18_838_949n, cost: 15_063_609n, current: 13_566_000n, provision: 1_497_609n });
     expect(preview.value.entries.find((e) => e.kind === "batch")?.lines).toEqual([
-      { account: "31322", label: "Animaux", debit: 14_914_168n, credit: 0n },
-      { account: "71311", label: "Variation des stocks de biens produits en cours", debit: 0n, credit: 14_914_168n },
+      { account: "31322", label: "Animaux", debit: 15_063_609n, credit: 0n },
+      { account: "71311", label: "Variation des stocks de biens produits en cours", debit: 0n, credit: 15_063_609n },
     ]);
     // FN13, the management result, still counts every charge and no depreciation: 182 400 + 500 + 600 + 150.
     const results = await batchResults(owner, "2025-12-31" as FarmDay);
     expect(results.ok && results.value.find((r) => r.id === a.broiler)?.costCentimes).toBe(18_365_000n);
 
     expect(await runClose(owner, { year: 2025 }, clock)).toMatchObject({ ok: true });
-    expect(await linesOf(`close:batch:${entity}:2025`)).toEqual([["2025-12-31", "31322", 14_914_168n, 0n], ["2025-12-31", "71311", 0n, 14_914_168n]]);
-    expect(await linesOf(`close:provision:${entity}:2025`)).toEqual([["2025-12-31", "61961", 1_348_168n, 0n], ["2025-12-31", "3913", 0n, 1_348_168n]]);
+    expect(await linesOf(`close:batch:${entity}:2025`)).toEqual([["2025-12-31", "31322", 15_063_609n, 0n], ["2025-12-31", "71311", 0n, 15_063_609n]]);
+    expect(await linesOf(`close:provision:${entity}:2025`)).toEqual([["2025-12-31", "61961", 1_497_609n, 0n], ["2025-12-31", "3913", 0n, 1_497_609n]]);
     expect(await runClose(owner, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
   });
 
@@ -151,7 +151,7 @@ describe("the production cost of a batch in progress at the close (SPEC-finance 
     // 2025 closed with §7.1 C's figures (no asset, no shared charge: FN13's cost alone, as the earlier rule).
     expect(await runClose(before, { year: 2025 }, clock)).toMatchObject({ ok: true });
     expect(await closeFiscalYear(before, { year: 2025 }, clock)).toMatchObject({ ok: true });
-    expect(await linesOf(`close:batch:${beforeEntity}:2025`)).toEqual([["2025-12-31", "31322", 14_440_000n, 0n], ["2025-12-31", "71311", 0n, 14_440_000n]]);
+    expect(await linesOf(`close:batch:${beforeEntity}:2025`)).toEqual([["2025-12-31", "31322", 14_584_689n, 0n], ["2025-12-31", "71311", 0n, 14_584_689n]]);
     const closed = await allLines(beforeEntity);
 
     // The house's depreciation would now raise the batch's cost (FQ19), and its own charge: the run would repost.
@@ -161,6 +161,6 @@ describe("the production cost of a batch in progress at the close (SPEC-finance 
     expect(await runClose(before, { year: 2025 }, clock)).toEqual({ ok: false, error: "PERIOD_LOCKED" });
     expect(await closeFiscalYear(before, { year: 2025 }, clock)).toEqual({ ok: false, error: "CLOSE_RUN_PENDING" });
     expect(await allLines(beforeEntity)).toEqual(closed);
-    expect(await linesOf(`reversal:close:batch:${beforeEntity}:2025`)).toEqual([["2026-01-01", "71311", 14_440_000n, 0n], ["2026-01-01", "31322", 0n, 14_440_000n]]);
+    expect(await linesOf(`reversal:close:batch:${beforeEntity}:2025`)).toEqual([["2026-01-01", "71311", 14_584_689n, 0n], ["2026-01-01", "31322", 0n, 14_584_689n]]);
   });
 });

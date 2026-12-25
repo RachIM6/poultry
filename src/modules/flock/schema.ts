@@ -74,6 +74,7 @@ export const RecordDay = z.object({
     .object({
       dead: z.int32().min(0),
       deathCause: z.enum(DEATH_CAUSES).nullable(),
+      deathExceptional: z.boolean(), // SPEC-finance FC4 (T129): owner or manager only; an older phone sends none
       culled: z.int32().min(0),
       feed: z.object({ stockItemId: z.uuid(), grams: z.int32().positive() }).nullable(),
       waterMl: z.int32().min(0).nullable(),

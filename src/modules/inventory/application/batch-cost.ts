@@ -18,12 +18,13 @@ export async function batchConsumptionCost(tx: Tx, ctx: TenantContext, batchId: 
  * (grams for kg) and its cost at each item's weighted average cost. `asOf` (FC4): the consumptions dated on or before
  * that day only; the running average makes their cost independent of later movements. `byDay`: that cost by farm day
  * (FN15's weekly cash need of a budget copied from the batch). One query whatever the number of batches: each item's
- * ledger is read and valued once. A batch with no consumption gets an empty map.
+ * ledger is read and valued once. A batch with no consumption gets an empty map. `netOfVat` (SPEC-finance FC4, T129): each
+ * purchase at its amount less its VAT, as `stockValueOnDay` for a VAT-registered entity.
  */
-export async function batchConsumptions(tx: Tx, ctx: TenantContext, batchIds: string[], asOf?: string): Promise<Map<string, BatchConsumption>> {
+export async function batchConsumptions(tx: Tx, ctx: TenantContext, batchIds: string[], asOf?: string, netOfVat = false): Promise<Map<string, BatchConsumption>> {
   // One read: the whole ledger of every item these batches used, with the item's kind and each purchase's amount.
-  const ledger = await tx.$queryRaw<{ id: string; stockItemId: string; batchId: string | null; quantity: number; day: string; createdAt: Date; kind: string | null; paid: bigint | null }[]>`
-    SELECT m.id, m."stockItemId", m."batchId", m.quantity, to_char(m.day, 'YYYY-MM-DD') AS day, m."createdAt", i.kind, p."amountCentimes" AS paid
+  const ledger = await tx.$queryRaw<{ id: string; stockItemId: string; batchId: string | null; quantity: number; day: string; createdAt: Date; kind: string | null; paid: bigint | null; vat: bigint | null }[]>`
+    SELECT m.id, m."stockItemId", m."batchId", m.quantity, to_char(m.day, 'YYYY-MM-DD') AS day, m."createdAt", i.kind, p."amountCentimes" AS paid, p."vatCentimes" AS vat
     FROM "StockMovement" m
     LEFT JOIN "StockItem" i ON i.id = m."stockItemId" AND i."organizationId" = m."organizationId"
     LEFT JOIN "Purchase" p ON p.id = m."purchaseId"
@@ -34,7 +35,7 @@ export async function batchConsumptions(tx: Tx, ctx: TenantContext, batchIds: st
   const kindOf = new Map<string, string>();
   for (const item of new Set(mine.map((m) => m.stockItemId))) {
     const moves = ledger.filter((m) => m.stockItemId === item);
-    costs.set(item, valuate(moves.map((m) => ({ id: m.id, day: m.day, quantity: m.quantity, createdAt: m.createdAt, purchaseAmountCentimes: m.paid ?? undefined }))).costs);
+    costs.set(item, valuate(moves.map((m) => ({ id: m.id, day: m.day, quantity: m.quantity, createdAt: m.createdAt, purchaseAmountCentimes: m.paid === null ? undefined : m.paid - (netOfVat ? (m.vat ?? 0n) : 0n) }))).costs);
     kindOf.set(item, moves[0].kind ?? "other");
   }
 

@@ -26,10 +26,11 @@ export type BatchMoneyFacts = {
   chickVatCentimes: bigint; // SPEC-finance FN9: the placement's VAT, part of chicksCentimes; 0 when none was typed
   otherCentimes: bigint; // M1 T24's "other costs" (B6)
   soldGrams: number; // farm weight of every bird sold
-  sold: number; // birds sold (SPEC-finance FC4's split by head)
+  sold: number; // birds sold (SPEC-finance FC4's split between birds on hand and sold)
   lost: number; // dead and culled, from the daily entries (FN13's mortality)
   feedGrams: number; // feed eaten, from the daily entries (FN13's FCR, as the batch screen's)
   out: { day: string; birds: number }[]; // deaths, culls and sales, by day (for bird-days)
+  exceptional: { day: string; dead: number }[]; // SPEC-finance FC4 (T129): the days whose dead an owner or manager flagged exceptional
   soldOut: { day: string; birds: number; grams: number }[]; // the sales alone, by day (SPEC-finance FC6: a laying flock's culls; FN14: kg sold)
   fromBatchId: string | null; // SPEC-m3 B13: a layer batch transferred from this pullet batch (SPEC-finance FC6)
 };
@@ -43,7 +44,7 @@ export async function batchesForFinance(tx: Tx, ctx: TenantContext, asOf?: strin
   const dated = asOf ? { ...org, day: { lte: new Date(`${asOf}T00:00:00Z`) } } : org;
   const [batches, entries, sold, costs] = await Promise.all([
     tx.batch.findMany({ where: asOf ? { ...org, placedOn: { lte: new Date(`${asOf}T00:00:00Z`) } } : org, orderBy: { placedOn: "asc" } }),
-    tx.dailyEntry.findMany({ where: dated, select: { batchId: true, day: true, dead: true, culled: true, feedGrams: true } }),
+    tx.dailyEntry.findMany({ where: dated, select: { batchId: true, day: true, dead: true, deathExceptional: true, culled: true, feedGrams: true } }),
     tx.soldBirds.findMany({ where: dated, select: { batchId: true, day: true, birds: true, liveWeightGrams: true } }),
     tx.batchCost.groupBy({ by: ["batchId"], where: dated, _sum: { amountCentimes: true } }),
   ]);
@@ -74,6 +75,7 @@ export async function batchesForFinance(tx: Tx, ctx: TenantContext, asOf?: strin
       ...entries.filter((e) => e.batchId === b.id).map((e) => ({ day: day(e.day), birds: e.dead + e.culled })),
       ...sold.filter((s) => s.batchId === b.id).map((s) => ({ day: day(s.day), birds: s.birds })),
     ],
+    exceptional: entries.filter((e) => e.batchId === b.id && e.deathExceptional && e.dead > 0).map((e) => ({ day: day(e.day), dead: e.dead })),
     soldOut: sold.filter((s) => s.batchId === b.id).map((s) => ({ day: day(s.day), birds: s.birds, grams: s.liveWeightGrams })),
     fromBatchId: b.fromBatchId,
   }));

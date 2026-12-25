@@ -35,7 +35,7 @@ export type Write = (mutation: { type: string; payload: unknown }, records: { en
 /** The form's fields as text, as FormData reads them: a draft, or a saved day's (none: an empty day on `feedItem`). */
 export type Fields = Record<string, string>;
 const kg = (g: number) => String(g / 1000).replace(".", ",");
-export const savedFields = (saved: DayFields | null, feedItem: string): Fields => ({
+export const savedFields = (saved: DayFields | null, feedItem: string, flags?: boolean): Fields => ({
   dead: saved?.dead ? String(saved.dead) : "",
   cause: saved?.deathCause ?? "unknown",
   culled: saved?.culled ? String(saved.culled) : "",
@@ -43,10 +43,12 @@ export const savedFields = (saved: DayFields | null, feedItem: string): Fields =
   feedKg: saved?.feed ? kg(saved.feed.grams) : "",
   water: saved?.waterMl ? kg(saved.waterMl) : "",
   note: saved?.note ?? "",
+  ...(flags && { exceptional: saved?.deathExceptional ? "on" : "" }), // the checkbox, only on the form that shows it (T129)
 });
 
-/** `now`, the form's fields, when one differs from the saved day's; else null: nothing typed to keep. */
-export const unsaved = (now: Fields, saved: Fields) => (Object.keys(saved).some((k) => (now[k] ?? "") !== saved[k]) ? now : null);
+/** `now`, the form's fields, when one differs from the saved day's; else null: nothing typed to keep. A field on one
+ * side only counts as empty on the other (an unticked checkbox is not in FormData). */
+export const unsaved = (now: Fields, saved: Fields) => (Object.keys({ ...now, ...saved }).some((k) => (now[k] ?? "") !== (saved[k] ?? "")) ? now : null);
 const fieldsOf = (form: HTMLFormElement): Fields => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)]));
 
 /** The day a link asks for (`?day=`, a missing day), if the batch has it; else today. */
@@ -71,8 +73,9 @@ const writeDraft = (key: string, fields: Fields | null) => {
   } catch {}
 };
 
-/** `draftKey`: the scope's and the batch's, so a draft never shows to another user or on another batch. */
-export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { batch: BatchDto; entries: DailyEntryDto[]; sold: SoldBirdsDto[]; feedItems: StockItemDto[]; write: Write; draftKey: string }) {
+/** `draftKey`: the scope's and the batch's, so a draft never shows to another user or on another batch. `flags`
+ * (SPEC-finance FC4, T129): the owner or the manager may mark the day's dead as an exceptional mortality. */
+export function DayForm({ batch, entries, sold, feedItems, write, draftKey, flags }: { batch: BatchDto; entries: DailyEntryDto[]; sold: SoldBirdsDto[]; feedItems: StockItemDto[]; write: Write; draftKey: string; flags?: boolean }) {
   const t = useTranslations();
   // A missing day's link opens that day; the day stays in the URL, so a reload reopens it with its draft.
   const [day, setDay] = useState(() => openDay(typeof window === "undefined" ? "" : window.location.search, batch.placedOn, today()));
@@ -81,7 +84,7 @@ export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { 
   const [asking, setAsking] = useState<string>(); // another day, asked for while values are typed
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
-  const saved = savedFields(entries.find((e) => e.id === dailyEntryId(batch.id, day)) ?? null, feedItems.find((i) => i.id === lastFeed(entries, day))?.id ?? feedItems[0]?.id ?? "");
+  const saved = savedFields(entries.find((e) => e.id === dailyEntryId(batch.id, day)) ?? null, feedItems.find((i) => i.id === lastFeed(entries, day))?.id ?? feedItems[0]?.id ?? "", flags);
   // What the last save sent. The saved day is read back from the phone's store a moment after the save (a live query),
   // so until then the form would look typed and a quick change of date was held by the question (PR #341, kpi.spec).
   const sent = useRef<Fields | null>(null);
@@ -148,6 +151,7 @@ export function DayForm({ batch, entries, sold, feedItems, write, draftKey }: { 
         sold={sold}
         feedItems={feedItems}
         write={write}
+        flags={flags}
         onSaving={() => (sent.current = form.current && fieldsOf(form.current))}
         onSaved={(ok) => {
           if (!ok) return void (sent.current = null); // not saved: what was typed is still to keep
@@ -168,6 +172,7 @@ function EntryFields({
   sold,
   feedItems,
   write,
+  flags,
   onSaving,
   onSaved,
 }: {
@@ -179,6 +184,7 @@ function EntryFields({
   sold: SoldBirdsDto[];
   feedItems: StockItemDto[];
   write: Write;
+  flags?: boolean;
   onSaving: () => void;
   onSaved: (ok: boolean) => void;
 }) {
@@ -202,6 +208,7 @@ function EntryFields({
     const next: DayFields = {
       dead: count("dead"),
       deathCause: count("dead") > 0 ? ((get("cause") || "unknown") as DeathCause) : null,
+      ...(flags && { deathExceptional: count("dead") > 0 && data.has("exceptional") }), // a worker's phone never sends it
       culled: count("culled"),
       feed: feedItem && grams ? { stockItemId: feedItem.id, grams } : null,
       waterMl: water,
@@ -240,6 +247,12 @@ function EntryFields({
             </label>
           ))}
         </fieldset>
+        {flags && (
+          <label className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" name="exceptional" defaultChecked={initial.exceptional === "on"} className="size-5" />
+            {t("Day.exceptional")}
+          </label>
+        )}
         <div className="border-t border-line pt-2.5">
           <Stepper name="culled" label={t("Day.culled")} defaultValue={initial.culled} step={1} />
         </div>

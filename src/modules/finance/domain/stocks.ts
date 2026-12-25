@@ -1,5 +1,6 @@
 import { divHalfUp } from "@/lib/kernel/money";
 import type { Line } from "@/modules/finance/domain/entry";
+import { carried, exceptionalCost, splitOf, type ExceptionalDay, type Split, type Weighing } from "@/modules/finance/domain/in-progress";
 import type { Posting } from "@/modules/finance/domain/posting";
 import type { ItemKind, Unit } from "@/modules/inventory/shared";
 
@@ -112,8 +113,9 @@ export function yearEndProvision(lines: readonly StockAtClose[], batches: readon
 }
 
 // SPEC-finance FC4 (T109): meat batches still open on the fiscal year's last day, at their production cost engaged to
-// that day (FQ19: direct costs, depreciation and indirect production costs, PCA pp. 42–43), split by head, against a
-// current value from the last weighing and the last sale price (FQ20).
+// that day (FQ19: direct costs, depreciation and indirect production costs, PCA pp. 42–43), against a current value
+// from the last weighing and the last sale price (FQ20). T129 (the accountant's opinion of 2026-12-16): net of the VAT a
+// registered entity recovers, without the cost an exceptional mortality carried, split by weight when part was sold.
 
 export const IN_PROGRESS = "31322"; // Animaux (3132 Encours de Production); 31311 with the PCA off (FQ25)
 export const IN_PROGRESS_VARIATION = "71311"; // Variation des stocks de biens produits en cours (7131 is subdivided, FN4; CGNC scan p. 305)
@@ -123,15 +125,15 @@ export const IN_PROGRESS_PROVISION = "3913"; // Provisions pour dépréciation d
 export const MEAT_TYPES: readonly string[] = ["broiler", "turkey", "beldi", "duck", "quail"];
 
 /**
- * §7 `batchInProgressValue`: cost engaged × on hand ÷ (on hand + sold), half up (the dead are carried by the
- * survivors); the provision is cost − current value when positive. No current value: at cost.
+ * §7 `batchInProgressValue`, by head (the pullets on 23962, FC6): cost engaged × on hand ÷ (on hand + sold), half up
+ * (the dead are carried by the survivors); the provision is cost − current value when positive. No current value: at
+ * cost. A meat batch splits by weight when it can (`carried`, T129).
  */
 export function batchInProgressValue(engaged: bigint, onHand: number, sold: number, current: bigint | null): { cost: bigint; provision: bigint } {
-  const cost = onHand > 0 && engaged > 0n ? divHalfUp(engaged * BigInt(onHand), BigInt(onHand + sold)) : 0n;
+  const cost = carried(engaged, onHand, onHand, { birds: sold, grams: null }, null);
   return { cost, provision: stockAtCloseValue(cost, current).provision };
 }
 
-type Weighing = { count: number; totalGrams: number };
 type Sale = { kind: "live" | "perHead"; pricePerKgCentimes: bigint; amountCentimes: bigint; birds: number };
 
 /**
@@ -151,14 +153,31 @@ export function suggestedValue(onHand: number, weighing: Weighing | null, sale: 
  * (`depreciationShares`); `indirect`: its share of the shared production expenses and pay months (FN14).
  */
 export type EngagedCosts = { direct: bigint; depreciation: bigint; indirect: bigint };
-type BatchIn = { id: string; farmId: string; houseName: string; species: string; onHand: number; sold: number; costs: EngagedCosts };
+/**
+ * `soldGrams`: the farm weight of the birds sold, null when a sale has none; `exceptional`: its days of exceptional
+ * mortality up to the last day (T129). Both absent: no weight, no exceptional mortality.
+ */
+type BatchIn = { id: string; farmId: string; houseName: string; species: string; onHand: number; sold: number; costs: EngagedCosts; soldGrams?: number | null; exceptional?: readonly ExceptionalDay[] };
 
 /**
  * A batch open on the last day. `engaged`: the sum of its `costs`. `valued` false: a pullet or layer batch, listed "non
- * valorisés (FQ7)". `current`: the owner's value, else the suggested one; `missing`: valued at a cost with neither, so
- * the run refuses to post.
+ * valorisés (FQ7)". `excluded` and `exceptionalDead` (T129): the cost the birds of an exceptional mortality carried up
+ * to their death, left in the year's charges, and those birds; `split`: how the rest is split (`splitOf`). `current`:
+ * the owner's value, else the suggested one; `missing`: valued at a cost with neither, so the run refuses to post.
  */
-export type BatchAtClose = BatchIn & { engaged: bigint; valued: boolean; cost: bigint; suggested: bigint | null; typed: bigint | null; current: bigint | null; provision: bigint; missing: boolean };
+export type BatchAtClose = BatchIn & {
+  engaged: bigint;
+  valued: boolean;
+  excluded: bigint;
+  exceptionalDead: number;
+  split: Split;
+  cost: bigint;
+  suggested: bigint | null;
+  typed: bigint | null;
+  current: bigint | null;
+  provision: bigint;
+  missing: boolean;
+};
 
 export function batchesAtClose(batches: readonly BatchIn[], weighings: ReadonlyMap<string, Weighing>, sales: ReadonlyMap<string, Sale>, typed: ReadonlyMap<string, bigint>): BatchAtClose[] {
   return batches.map((b) => {
@@ -167,8 +186,14 @@ export function batchesAtClose(batches: readonly BatchIn[], weighings: ReadonlyM
     const own = valued ? (typed.get(b.id) ?? null) : null;
     const current = own ?? suggested;
     const engaged = b.costs.direct + b.costs.depreciation + b.costs.indirect;
-    const { cost, provision } = valued ? batchInProgressValue(engaged, b.onHand, b.sold, current) : { cost: 0n, provision: 0n };
-    return { ...b, engaged, valued, cost, suggested, typed: own, current, provision, missing: cost > 0n && current === null };
+    // T129: the exceptional mortality's cost out, then the rest between the present and the sold, by weight when it can
+    const excluded = valued ? exceptionalCost(b.exceptional ?? []) : 0n;
+    const sold = { birds: b.sold, grams: b.soldGrams ?? null };
+    const weighing = weighings.get(b.id) ?? null;
+    const cost = valued ? carried(engaged - excluded, b.onHand, b.onHand, sold, weighing) : 0n;
+    const provision = valued ? stockAtCloseValue(cost, current).provision : 0n;
+    const exceptionalDead = (b.exceptional ?? []).reduce((s, d) => s + d.dead, 0);
+    return { ...b, engaged, valued, excluded, exceptionalDead, split: splitOf(sold, weighing), cost, suggested, typed: own, current, provision, missing: cost > 0n && current === null };
   });
 }
 

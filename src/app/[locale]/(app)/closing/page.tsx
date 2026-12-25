@@ -106,8 +106,9 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
       </div>
     </ValuesForm>
   );
-  // FC4 (T109): the meat batches open on the last day, at cost by head, against the suggested or typed current value;
-  // FQ19: the cost engaged split into direct costs, depreciation and indirect production costs.
+  // FC4 (T109): the meat batches open on the last day, at cost, against the suggested or typed current value; FQ19: the
+  // cost engaged split into direct costs, depreciation and indirect production costs; T129: the exceptional mortality
+  // left out and how the cost was split between the birds present and the birds sold.
   const batchLabel = (b: CloseBatchView) => `${b.houseName} · ${t(`Types.${b.species}`)}`;
   const batchTable = batches.length > 0 && (
     <ValuesForm year={year} write={batches.some((b) => b.valued && typeable(b))}>
@@ -132,6 +133,8 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
                   {b.valued && (
                     <span className="block text-sm text-ink-2">
                       {t("Close.engaged", { total: formatMoney(b.engaged), direct: formatMoney(b.costs.direct), depreciation: formatMoney(b.costs.depreciation), indirect: formatMoney(b.costs.indirect) })}
+                      {b.exceptionalDead > 0 && <span className="block">{t("Close.exceptional", { birds: formatCount(b.exceptionalDead), amount: formatMoney(b.excluded) })}</span>}
+                      <span className="block">{t(`Close.split.${b.split}`)}</span>
                     </span>
                   )}
                 </td>

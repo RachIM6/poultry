@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lastFeed, openDay, savedFields, unsaved } from "@/components/daily-entry";
-import type { DailyEntryDto } from "@/modules/flock/shared";
+import type { DailyEntryDto, DayFields } from "@/modules/flock/shared";
 
 // The demo rehearsal: day 24 of a batch on grower opened on the starter, and 850 kg came out of the starter's 258 kg.
 const entry = (day: string, stockItemId: string | null): DailyEntryDto =>
@@ -33,6 +33,17 @@ describe("drafts", () => {
     expect(unsaved({ ...saved }, saved)).toBeNull();
     expect(unsaved({ ...saved, note: "toux" }, saved)).toEqual({ ...saved, note: "toux" });
     expect(unsaved({ ...saved, dead: "" }, saved)).not.toBeNull();
+  });
+
+  // T129: the exceptional-mortality box is a field of the owner's or manager's form; FormData leaves it out unticked.
+  it("counts the exceptional-mortality box as typed, on the form that shows it only", () => {
+    const flagged: DayFields = { dead: 3, deathCause: "heat", deathExceptional: true, culled: 0, feed: null, waterMl: null, note: null };
+    const unticked = { dead: "3", cause: "heat", culled: "", feedItem: "starter", feedKg: "", water: "", note: "" };
+    const ticked = savedFields(flagged, "starter", true);
+    expect(ticked).toEqual({ ...unticked, exceptional: "on" }); // opens ticked, as a draft read from FormData does
+    expect(unsaved(unticked, ticked)).not.toBeNull(); // unticked
+    expect(unsaved(ticked, unticked)).not.toBeNull(); // ticked right after a save that sent it unticked
+    expect(savedFields(flagged, "starter")).toEqual(unticked); // a worker's form has no box: a flagged day isn't typed
   });
 
   it("opens a link's day within the batch, else today", () => {

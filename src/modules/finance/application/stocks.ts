@@ -9,7 +9,7 @@ import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { houseAreas, legalEntityIn, listLegalEntities, type LegalEntityDto } from "@/modules/farm-registry";
 import { eggStockOnDay } from "@/modules/eggs";
-import { batchesForFinance, lastWeighings } from "@/modules/flock";
+import { batchesForFinance, lastWeighings, type BatchMoneyFacts } from "@/modules/flock";
 import { stockOnDay, stockValueOnDay } from "@/modules/inventory";
 import { lastSales } from "@/modules/sales";
 import { placedAssets } from "@/modules/finance/application/assets";
@@ -19,7 +19,8 @@ import { hensAtClose } from "@/modules/finance/application/hens";
 import { countDay } from "@/modules/finance/domain/count";
 import { fiscalYearOf } from "@/modules/finance/domain/entry";
 import { depreciationShares } from "@/modules/finance/domain/production-cost";
-import { batchesAtClose, eggsAtClose, stocksAtClose, yearEndBatches, yearEndProvision, yearEndStock, type BatchAtClose, type EggsAtClose, type StockAtClose } from "@/modules/finance/domain/stocks";
+import type { ExceptionalDay } from "@/modules/finance/domain/in-progress";
+import { batchesAtClose, eggsAtClose, MEAT_TYPES, stocksAtClose, yearEndBatches, yearEndProvision, yearEndStock, type BatchAtClose, type EggsAtClose, type EngagedCosts, type StockAtClose } from "@/modules/finance/domain/stocks";
 import type { Posting } from "@/modules/finance/domain/posting";
 
 // SPEC-finance FC5 (T108): bought stock at the close; FC4 (T109): batches in progress; FC5 (T113): eggs. Reads
@@ -41,15 +42,15 @@ export async function stockLinesAtClose(tx: Tx, ctx: TenantContext, entity: Lega
 
 /**
  * FC4: each batch open at the end of the last day: birds on hand counted (FC3), else from flock; birds sold up to that
- * day; its production cost engaged to that day (FQ19: FN13's costs of production categories, plus its share of the
- * fiscal year's depreciation of the production assets of its house and farm); its last weighing and the farm's last
- * sale of that type (FQ20) up to that day; and the owner's current value.
+ * day, with their weight; its production cost engaged to that day (FQ19: FN13's costs of production categories, plus
+ * its share of the fiscal year's depreciation of the production assets of its house and farm), net of the VAT a
+ * registered entity recovers (T129); its last weighing and the farm's last sale of that type (FQ20) up to that day; the
+ * owner's current value; and, for each of its days of exceptional mortality (T129), the same facts on that day.
  */
 export async function batchLinesAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntityDto, day: FarmDay): Promise<BatchAtClose[]> {
   const where = { organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind: "batch" };
-  const [batches, results, weighings, sales, counted, current, assets, houses] = await Promise.all([
+  const [batches, weighings, sales, counted, current, assets, houses] = await Promise.all([
     batchesForFinance(tx, ctx, day),
-    batchResultsIn(tx, ctx, day, true),
     lastWeighings(tx, ctx, day),
     lastSales(tx, ctx, day),
     tx.yearEndCount.findMany({ where, select: { subjectId: true, quantity: true } }),
@@ -57,8 +58,39 @@ export async function batchLinesAtClose(tx: Tx, ctx: TenantContext, entity: Lega
     placedAssets(tx, ctx, entity.id),
     houseAreas(tx, ctx),
   ]);
-  // a laying flock, listed but valued by FC6: its hens' entry value engaged, not FN13's part used up (§9 "Laying hens in the batch result")
-  const costs = new Map(results.map((r) => [r.id, { ...r.costs, chicks: r.costs.chicks + (r.hens?.entry ?? 0n) }]));
+  const open = batches.filter((b) => b.closedOn === null); // as of the day: placed by then, not closed by then
+  const year = fiscalYearOf(day, entity.fiscalYearStartMonth);
+  // The production cost engaged by a day of the year (the last, or one of exceptional mortality): its depreciation
+  // counted up to that day, so a day before the year begins takes none, as the last day takes none of an earlier year.
+  const engagedOn = async (on: FarmDay) => {
+    const results = await batchResultsIn(tx, ctx, on, true, undefined, entity.vatRegistered);
+    // a laying flock, listed but valued by FC6: its hens' entry value engaged, not FN13's part used up (§9 "Laying hens in the batch result")
+    const costs = new Map(results.map((r) => [r.id, { ...r.costs, chicks: r.costs.chicks + (r.hens?.entry ?? 0n) }]));
+    const depreciation = depreciationShares(assets, houses, open.map((b) => ({ id: b.id, houseId: b.houseId, placedOn: b.placedOn, until: on })), year, entity.fiscalYearStartMonth);
+    return (id: string): EngagedCosts => {
+      const c = costs.get(id);
+      return { direct: c ? c.chicks + c.consumption + c.other + c.direct : 0n, depreciation: depreciation.get(id) ?? 0n, indirect: c?.allocated ?? 0n };
+    };
+  };
+  const sold = (b: BatchMoneyFacts) => ({ birds: b.sold, grams: b.soldOut.every((s) => s.grams > 0) ? b.soldGrams : null }); // a sale by the head may have no weight
+  // ponytail: each flagged day reads its own facts (FN13 as of that day); a long epidemic flagged day by day costs a
+  // dozen queries a day on the close screen. Only the meat batches' days: the others are not valued here (FC6).
+  const exceptionalOf = (b: BatchMoneyFacts) => (MEAT_TYPES.includes(b.species) ? b.exceptional : []);
+  const exceptionalDays = [...new Set(open.flatMap((b) => exceptionalOf(b).map((x) => x.day)))].sort() as FarmDay[];
+  const [engaged, ...onDays] = await Promise.all([
+    engagedOn(day),
+    ...exceptionalDays.map(async (on) => {
+      const [facts, weighed, engagedThen] = await Promise.all([batchesForFinance(tx, ctx, on), lastWeighings(tx, ctx, on), engagedOn(on)]);
+      return { facts: new Map(facts.map((b) => [b.id, b])), weighed, engaged: engagedThen };
+    }),
+  ]);
+  const exceptional = (b: BatchMoneyFacts): ExceptionalDay[] =>
+    exceptionalOf(b).map((x) => {
+      const then = onDays[exceptionalDays.indexOf(x.day as FarmDay)];
+      const facts = then.facts.get(b.id)!;
+      const c = then.engaged(b.id);
+      return { day: x.day, dead: x.dead, onHand: facts.onHand, sold: sold(facts), weighing: then.weighed.get(b.id) ?? null, engaged: c.direct + c.depreciation + c.indirect };
+    });
   const count = new Map(counted.map((c) => [c.subjectId, c.quantity]));
   const typeOf = new Map(batches.map((b) => [b.id, `${b.farmId}:${b.species}`]));
   const last = new Map<string, (typeof sales)[number]>(); // the farm's last sale of each production type
@@ -67,14 +99,8 @@ export async function batchLinesAtClose(tx: Tx, ctx: TenantContext, entity: Lega
     const seen = key && last.get(key);
     if (key && (!seen || sale.day > seen.day || (sale.day === seen.day && sale.id > seen.id))) last.set(key, sale);
   }
-  const open = batches.filter((b) => b.closedOn === null); // as of the day: placed by then, not closed by then
-  const depreciation = depreciationShares(assets, houses, open, fiscalYearOf(day, entity.fiscalYearStartMonth), entity.fiscalYearStartMonth);
-  const engaged = (id: string) => {
-    const c = costs.get(id);
-    return { direct: c ? c.chicks + c.consumption + c.other + c.direct : 0n, depreciation: depreciation.get(id) ?? 0n, indirect: c?.allocated ?? 0n };
-  };
   return batchesAtClose(
-    open.map((b) => ({ id: b.id, farmId: b.farmId, houseName: b.houseName, species: b.species, onHand: count.get(b.id) ?? b.onHand, sold: b.sold, costs: engaged(b.id) })),
+    open.map((b) => ({ id: b.id, farmId: b.farmId, houseName: b.houseName, species: b.species, onHand: count.get(b.id) ?? b.onHand, sold: b.sold, soldGrams: sold(b).grams, costs: engaged(b.id), exceptional: exceptional(b) })),
     weighings,
     last,
     new Map(current.map((c) => [c.subjectId, c.valueCentimes])),

@@ -84,6 +84,7 @@ const FIELDS: Record<string, [label: string, as?: As]> = {
   dead: ["Day.dead"],
   culled: ["Day.culled"],
   deathCause: ["Day.cause", "cause"],
+  deathExceptional: ["Day.exceptional"],
   feed: ["Day.feed", "kg"],
   waterMl: ["Expenses.categories.water", "l"],
   note: ["VetVisit.notes"],

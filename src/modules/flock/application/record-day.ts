@@ -4,6 +4,7 @@ import type { Tx } from "@/lib/db";
 import { systemClock, type Clock } from "@/lib/kernel/clock";
 import { latestRecordableDay, type FarmDay } from "@/lib/kernel/farm-day";
 import { fail, ok } from "@/lib/kernel/result";
+import { can } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { mergeDay } from "@/modules/flock/domain/daily-entry";
@@ -24,6 +25,8 @@ export async function recordDay(
   meta: { mutationId: string; deviceCreatedAt: Date },
   clock: Clock = systemClock,
 ) {
+  // SPEC-finance FC4 (T129): workers record deaths; only an owner or a manager says a mortality is exceptional
+  if ("deathExceptional" in cmd.changes && !can(ctx, "flock.manage")) return fail("FORBIDDEN");
   const batch = await loadBatch(tx, ctx, cmd.batchId);
   if (!batch) return fail("NOT_FOUND");
 

@@ -201,6 +201,7 @@ const ROWS: Row[] = [
   { name: "updateFixedAsset", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.updateFixedAsset(c, { assetId: s.asset, lifeMonths: 60, residualCentimes: "0" }) },
   { name: "payFixedAsset", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.payFixedAsset(c, pay({ assetId: s.asset, treasuryId: s.box }), clock) },
   { name: "attachFixedAssetReceipt", gate: "manage", kind: "write", ours: true, run: (c, s) => finance.attachFixedAssetReceipt(c, s.asset, uuidv7()) },
+  { name: "attachValueProof", gate: "manage", kind: "write", run: (c) => finance.attachValueProof(c, uuidv7(), uuidv7()) },
   {
     name: "createSubsidy",
     gate: "manage",

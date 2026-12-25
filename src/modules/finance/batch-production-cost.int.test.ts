@@ -8,7 +8,7 @@ import type { FarmDay } from "@/lib/kernel/farm-day";
 import { push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { listLegalEntities } from "@/modules/farm-registry";
-import { batchResults, changeAccountingChoices, closeFiscalYear, closePreview, createFixedAsset, runClose, saveYearEndCount } from "@/modules/finance";
+import { batchResults, changeAccountingChoices, closeFiscalYear, closePreview, createFixedAsset, runClose, saveYearEndCount, saveYearEndValues } from "@/modules/finance";
 import { AccountsFile } from "@/modules/finance/schema";
 import { tenant } from "@/test/tenant";
 
@@ -141,6 +141,8 @@ describe("the production cost of a batch in progress at the close (SPEC-finance 
     const results = await batchResults(owner, "2025-12-31" as FarmDay);
     expect(results.ok && results.value.find((r) => r.id === a.broiler)?.costCentimes).toBe(18_365_000n);
 
+    // T130: the provision posts once the owner confirms the last sale price as its source, with the reason
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [a.broiler]: { source: "lastSale", price: "", costs: "", reason: "Prix du vif en baisse en fin d’année" } } })).toEqual({ ok: true, value: 1 });
     expect(await runClose(owner, { year: 2025 }, clock)).toMatchObject({ ok: true });
     expect(await linesOf(`close:batch:${entity}:2025`)).toEqual([["2025-12-31", "31322", 15_063_609n, 0n], ["2025-12-31", "71311", 0n, 15_063_609n]]);
     expect(await linesOf(`close:provision:${entity}:2025`)).toEqual([["2025-12-31", "61961", 1_497_609n, 0n], ["2025-12-31", "3913", 0n, 1_497_609n]]);
@@ -149,6 +151,7 @@ describe("the production cost of a batch in progress at the close (SPEC-finance 
 
   it("never re-posts a year closed before this rule: the run is refused, nothing is written, its lines and the opening stay as they were", async () => {
     // 2025 closed with §7.1 C's figures (no asset, no shared charge: FN13's cost alone, as the earlier rule).
+    expect(await saveYearEndValues(before, { year: 2025, values: {}, batches: { [b.broiler]: { source: "lastSale", price: "", costs: "", reason: "Prix du vif en baisse en fin d’année" } } })).toEqual({ ok: true, value: 1 });
     expect(await runClose(before, { year: 2025 }, clock)).toMatchObject({ ok: true });
     expect(await closeFiscalYear(before, { year: 2025 }, clock)).toMatchObject({ ok: true });
     expect(await linesOf(`close:batch:${beforeEntity}:2025`)).toEqual([["2025-12-31", "31322", 14_584_689n, 0n], ["2025-12-31", "71311", 0n, 14_584_689n]]);

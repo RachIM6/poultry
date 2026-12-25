@@ -1,7 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { fiscalYearAction, openYearAction, runCloseAction, saveHensAction, saveValuesAction } from "./actions";
 import { OfflineHint, useOnline } from "@/components/online";
 import { danger, primary, secondary, secondarySm } from "@/components/ui";
@@ -51,6 +52,35 @@ export function UseSuggested({ name, value, label }: { name: string; value: stri
     <button type="button" onClick={use} aria-label={label} className={`${secondarySm} ms-2`}>
       {t("Close.useSuggested")}
     </button>
+  );
+}
+
+/**
+ * SPEC-finance FC4, FQ20 (T130), ADR-011: sends the proof of a batch's price to POST /api/files (the documents module's
+ * size and type limits), which attaches it to the saved basis; the page then reads it again.
+ */
+export function ProofUpload({ url, label }: { url: string; label: string }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [error, setError] = useState<string>();
+  const [sending, start] = useTransition();
+  const upload = (file: File | undefined) =>
+    file &&
+    start(async () => {
+      const res = await fetch(url, { method: "POST", body: file, headers: { "x-requested-with": "poultry" } }).catch(() => null);
+      if (!res?.ok) return setError(((await res?.json().catch(() => null)) as { messageKey?: string } | null)?.messageKey ?? "Files.failed");
+      setError(undefined);
+      router.refresh();
+    });
+  return (
+    <>
+      {/* The input is sr-only, so the label shows its focus ring (WCAG 2.4.7). */}
+      <label className={`${secondarySm} w-fit cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink`}>
+        {sending ? t("Files.sending") : label}
+        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" disabled={sending} onChange={(e) => upload(e.target.files?.[0])} />
+      </label>
+      {error && <p role="alert" className={danger}>{t(error)}</p>}
+    </>
   );
 }
 

@@ -20,7 +20,24 @@ import { countDay } from "@/modules/finance/domain/count";
 import { fiscalYearOf } from "@/modules/finance/domain/entry";
 import { depreciationShares } from "@/modules/finance/domain/production-cost";
 import type { ExceptionalDay } from "@/modules/finance/domain/in-progress";
-import { batchesAtClose, eggsAtClose, MEAT_TYPES, stocksAtClose, yearEndBatches, yearEndProvision, yearEndStock, type BatchAtClose, type EggsAtClose, type EngagedCosts, type StockAtClose } from "@/modules/finance/domain/stocks";
+import {
+  batchesAtClose,
+  confirmBasis,
+  eggsAtClose,
+  MEAT_TYPES,
+  PRICE_SOURCES,
+  stocksAtClose,
+  yearEndBatches,
+  yearEndProvision,
+  yearEndStock,
+  type BatchAtClose,
+  type ConfirmedBasis,
+  type EggsAtClose,
+  type EngagedCosts,
+  type PriceSource,
+  type StockAtClose,
+  type ValueBasis,
+} from "@/modules/finance/domain/stocks";
 import type { Posting } from "@/modules/finance/domain/posting";
 
 // SPEC-finance FC5 (T108): bought stock at the close; FC4 (T109): batches in progress; FC5 (T113): eggs. Reads
@@ -45,7 +62,8 @@ export async function stockLinesAtClose(tx: Tx, ctx: TenantContext, entity: Lega
  * day, with their weight; its production cost engaged to that day (FQ19: FN13's costs of production categories, plus
  * its share of the fiscal year's depreciation of the production assets of its house and farm), net of the VAT a
  * registered entity recovers (T129); its last weighing and the farm's last sale of that type (FQ20) up to that day; the
- * owner's current value; and, for each of its days of exceptional mortality (T129), the same facts on that day.
+ * owner's confirmed basis of its current value (T130: a row with a source); and, for each of its days of exceptional
+ * mortality (T129), the same facts on that day.
  */
 export async function batchLinesAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntityDto, day: FarmDay): Promise<BatchAtClose[]> {
   const where = { organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind: "batch" };
@@ -54,7 +72,7 @@ export async function batchLinesAtClose(tx: Tx, ctx: TenantContext, entity: Lega
     lastWeighings(tx, ctx, day),
     lastSales(tx, ctx, day),
     tx.yearEndCount.findMany({ where, select: { subjectId: true, quantity: true } }),
-    tx.yearEndValue.findMany({ where, select: { subjectId: true, valueCentimes: true } }),
+    tx.yearEndValue.findMany({ where: { ...where, priceSource: { not: null } } }),
     placedAssets(tx, ctx, entity.id),
     houseAreas(tx, ctx),
   ]);
@@ -103,9 +121,40 @@ export async function batchLinesAtClose(tx: Tx, ctx: TenantContext, entity: Lega
     open.map((b) => ({ id: b.id, farmId: b.farmId, houseName: b.houseName, species: b.species, onHand: count.get(b.id) ?? b.onHand, sold: b.sold, soldGrams: sold(b).grams, costs: engaged(b.id), exceptional: exceptional(b) })),
     weighings,
     last,
-    new Map(current.map((c) => [c.subjectId, c.valueCentimes])),
+    new Map(current.map((c) => [c.subjectId, basisOf(c)])),
   );
 }
+
+type ValueRow = { id: string; priceSource: string | null; valueCentimes: bigint; pointOfSaleCentimes: bigint | null; reason: string | null; weighingDay: Date | null; weighingCount: number | null; weighingGrams: number | null; proofFileId: string | null };
+const basisOf = (r: ValueRow): ValueBasis => ({
+  id: r.id,
+  source: r.priceSource as PriceSource,
+  price: r.valueCentimes,
+  costs: r.pointOfSaleCentimes ?? 0n,
+  reason: r.reason,
+  weighing: r.weighingDay && r.weighingCount !== null && r.weighingGrams !== null ? { day: r.weighingDay.toISOString().slice(0, 10), count: r.weighingCount, totalGrams: r.weighingGrams } : null,
+  proofFileId: r.proofFileId,
+});
+const basisColumns = (b: ConfirmedBasis) => ({
+  valueCentimes: b.price,
+  priceSource: b.source,
+  pointOfSaleCentimes: b.costs,
+  reason: b.reason,
+  weighingDay: b.weighing ? date(b.weighing.day) : null,
+  weighingCount: b.weighing?.count ?? null,
+  weighingGrams: b.weighing?.totalGrams ?? null,
+});
+/** What the audit keeps of a basis: every figure, as text. */
+const basisAudit = (day: string, subjectId: string, b: ConfirmedBasis) => ({
+  day,
+  subjectId,
+  priceSource: b.source,
+  priceCentimes: String(b.price),
+  pointOfSaleCentimes: String(b.costs),
+  reason: b.reason,
+  weighing: b.weighing && { day: b.weighing.day, count: b.weighing.count, totalGrams: b.weighing.totalGrams },
+});
+const sameBasis = (a: ConfirmedBasis | null, b: ValueBasis | null) => JSON.stringify(a && basisAudit("", "", a)) === JSON.stringify(b && basisAudit("", "", b));
 
 /** FC5 (T113): each farm's eggs on the count day, book (eggs' E2) and counted quantities, and the owner's value per egg. */
 export async function eggLinesAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntityDto, day: FarmDay): Promise<EggsAtClose[]> {
@@ -131,44 +180,62 @@ export const closeProvision = async (tx: Tx, ctx: TenantContext, entity: LegalEn
 
 const yearIn = (y: number) => Number.isInteger(y) && y >= 2000 && y <= 2100;
 
-export const SaveValues = z.object({ year: z.number().int(), values: z.record(z.string(), z.string().trim().max(20)) });
+const BatchBasis = z.object({ source: z.union([z.enum(PRICE_SOURCES), z.literal("")]), price: z.string().trim().max(20), costs: z.string().trim().max(20), reason: z.string().trim().max(500) });
+export const SaveValues = z.object({ year: z.number().int(), values: z.record(z.string(), z.string().trim().max(20)), batches: z.record(z.string(), BatchBasis).default({}) });
 
 /**
  * FC5, FQ20: saves the owner's current value of stock lines (the whole line, in dirhams); an empty one removes it, so
- * the line is at cost again. Only a line valued at cost takes one. FC4: the same for a meat batch open on the last
- * day (empty: back to the suggested value). FC5, FQ18 (T113): a farm's value per egg (in dirhams, to the centime), for
- * eggs that post (with the PCA). FC6 (T114): a layer or pullet batch's current value of one bird, under the simplified
+ * the line is at cost again. Only a line valued at cost takes one. FC4, FQ20 (T130): a meat batch open on the last day
+ * takes a basis in `batches` (`confirmBasis`: the price's source, its price per kg or per head, the point-of-sale
+ * costs, the reason; no source: back to the suggestion), never a whole value. FC5, FQ18 (T113): a farm's value per egg
+ * (in dirhams, to the centime), for eggs that post (with the PCA). FC6 (T114): a layer or pullet batch's current value of one bird, under the simplified
  * method. Owner only, audited per line. Once the year's close run has posted, frozen as the
  * count (FCX4), except a value given to a line the run now refuses without one (a batch or eggs of the last day
- * synced after it). Returns how many lines changed.
+ * synced after it, a batch's provision still to confirm). Returns how many lines changed.
  */
-export async function saveYearEndValues(ctx: TenantContext, input: unknown): Promise<Result<number, "FORBIDDEN" | "INVALID_INPUT" | "NOT_FOUND" | "COUNT_FROZEN">> {
+export async function saveYearEndValues(
+  ctx: TenantContext,
+  input: unknown,
+): Promise<Result<number, "FORBIDDEN" | "INVALID_INPUT" | "NOT_FOUND" | "COUNT_FROZEN" | "LAST_SALE_PRICE_DIFFERS" | "PROVISION_REASON_REQUIRED">> {
   if (!can(ctx, "finance.manage")) return fail("FORBIDDEN");
   const parsed = SaveValues.safeParse(input);
   if (!parsed.success || !yearIn(parsed.data.year)) return fail("INVALID_INPUT");
   const [first] = await listLegalEntities(ctx);
   if (!first) return fail("NOT_FOUND");
-  return db.$transaction(async (tx): Promise<Result<number, "INVALID_INPUT" | "NOT_FOUND" | "COUNT_FROZEN">> => {
+  return db.$transaction(async (tx): Promise<Result<number, "INVALID_INPUT" | "NOT_FOUND" | "COUNT_FROZEN" | "LAST_SALE_PRICE_DIFFERS" | "PROVISION_REASON_REQUIRED">> => {
     const entity = await legalEntityIn(tx, ctx, first.id); // row-locked, as the close run: no run posts meanwhile
     if (!entity) return fail("NOT_FOUND");
     const frozen = await closePosted(tx, ctx, entity.id, parsed.data.year);
     const day = countDay(parsed.data.year, entity.fiscalYearStartMonth);
     const hens = await hensAtClose(tx, ctx, entity, fiscalYearOf(day, entity.fiscalYearStartMonth));
-    const lines = new Map<string, { kind: "stock" | "batch" | "eggs" | "hens"; current: bigint | null; missing?: boolean }>([
+    const batches = new Map((await batchLinesAtClose(tx, ctx, entity, day)).filter((b) => b.valued).map((b) => [b.id, b]));
+    const lines = new Map<string, { kind: "stock" | "eggs" | "hens"; current: bigint | null; missing?: boolean }>([
       ...(await stockLinesAtClose(tx, ctx, entity, day)).flatMap((l) => (l.cost === null ? [] : [[l.id, { kind: "stock" as const, current: l.current }] as const])),
-      ...(await batchLinesAtClose(tx, ctx, entity, day)).flatMap((b) => (b.valued ? [[b.id, { kind: "batch" as const, current: b.typed, missing: b.missing }] as const] : [])),
       ...(await eggLinesAtClose(tx, ctx, entity, day)).flatMap((e) => (e.posted ? [[e.farmId, { kind: "eggs" as const, current: e.perEgg, missing: e.missing }] as const] : [])),
       ...(hens.method === "simplified" ? hens.lines.map((h) => [h.id, { kind: "hens" as const, current: h.perBird, missing: h.missing }] as const) : []),
     ]);
-    const changes: { id: string; kind: "stock" | "batch" | "eggs" | "hens"; value: bigint | null }[] = [];
+    const changes: { id: string; kind: "stock" | "eggs" | "hens"; value: bigint | null }[] = [];
     for (const [id, text] of Object.entries(parsed.data.values)) {
       const line = lines.get(id);
-      if (!line) return fail("INVALID_INPUT"); // not a valued stock line, meat batch, farm with eggs or flock of this organisation
+      if (!line) return fail("INVALID_INPUT"); // not a valued stock line, farm with eggs or flock of this organisation
       const value = text === "" ? null : parseCentimes(text);
       if (text !== "" && value === null) return fail("INVALID_INPUT");
       if (value === line.current) continue;
       if (frozen && !(line.missing && value !== null)) return fail("COUNT_FROZEN"); // after the run: a missing value only
       changes.push({ id, kind: line.kind, value });
+    }
+    const confirmed: { line: BatchAtClose; basis: ConfirmedBasis | null }[] = [];
+    for (const [id, typed] of Object.entries(parsed.data.batches)) {
+      const line = batches.get(id);
+      if (!line) return fail("INVALID_INPUT"); // not a meat batch of this organisation open on the last day
+      const price = typed.price === "" ? null : parseCentimes(typed.price);
+      const costs = typed.costs === "" ? 0n : parseCentimes(typed.costs);
+      if ((typed.price !== "" && price === null) || costs === null) return fail("INVALID_INPUT");
+      const basis = confirmBasis(line, { source: typed.source || null, price, costs, reason: typed.reason || null });
+      if (!basis.ok) return basis;
+      if (sameBasis(basis.value, line.basis)) continue;
+      if (frozen && !((line.missing || line.toConfirm) && basis.value !== null)) return fail("COUNT_FROZEN"); // after the run: what it refuses only
+      confirmed.push({ line, basis: basis.value });
     }
     for (const { id, kind, value } of changes) {
       const key = { legalEntityId_day_subjectId: { legalEntityId: entity.id, day: date(day), subjectId: id } };
@@ -189,6 +256,44 @@ export async function saveYearEndValues(ctx: TenantContext, input: unknown): Pro
         after: value === null ? null : { day, subjectId: id, valueCentimes: String(value) },
       }); // a web action, not a sync mutation: no mutation id
     }
-    return ok(changes.length);
+    for (const { line, basis } of confirmed) {
+      const key = { legalEntityId_day_subjectId: { legalEntityId: entity.id, day: date(day), subjectId: line.id } };
+      const before = line.basis;
+      // The proof is of a source and a price: a new one of either drops it (the file stays, its id in the audit's before).
+      const proofFileId = before && basis && before.source === basis.source && before.price === basis.price ? before.proofFileId : null;
+      const row =
+        basis === null
+          ? await tx.yearEndValue.delete({ where: key }) // back to the suggestion: it was there (basis ≠ before)
+          : await tx.yearEndValue.upsert({
+              where: key, // a row typed before T130 (no source) is replaced
+              create: { id: uuidv7(), organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind: "batch", subjectId: line.id, ...basisColumns(basis), updatedBy: ctx.userId },
+              update: { ...basisColumns(basis), proofFileId, updatedBy: ctx.userId },
+            });
+      await audit(tx, ctx, {
+        entity: "YearEndValue",
+        entityId: row.id,
+        action: basis === null ? "delete" : before ? "update" : "create",
+        before: before ? { ...basisAudit(day, line.id, before), proofFileId: before.proofFileId } : null,
+        after: basis === null ? null : { ...basisAudit(day, line.id, basis), proofFileId },
+      });
+    }
+    return ok(changes.length + confirmed.length);
   });
+}
+
+/**
+ * FC4, FQ20 (T130), ADR-011: the proof of a batch's price (an invoice, a price list) the upload route has just stored,
+ * attached once to the owner's confirmed basis. Optional: the accountant asks for it. Owner only, audited.
+ */
+export async function attachValueProof(ctx: TenantContext, valueId: string, fileId: string, inTx?: Tx): Promise<Result<void>> {
+  if (!can(ctx, "finance.manage")) return fail("FORBIDDEN");
+  const attach = async (tx: Tx) => {
+    const mine = { id: valueId, organizationId: ctx.organizationId, kind: "batch", priceSource: { not: null } };
+    // Conditional update: of two uploads at once, only the first attaches.
+    const { count } = await tx.yearEndValue.updateMany({ where: { ...mine, proofFileId: null }, data: { proofFileId: fileId } });
+    if (count === 0) return (await tx.yearEndValue.count({ where: mine })) ? fail("FILE_ALREADY_ATTACHED") : fail("NOT_FOUND");
+    await audit(tx, ctx, { entity: "YearEndValue", entityId: valueId, action: "update", before: { proofFileId: null }, after: { proofFileId: fileId } });
+    return ok(undefined);
+  };
+  return inTx ? attach(inTx) : db.$transaction(attach); // inTx: the upload's own transaction
 }

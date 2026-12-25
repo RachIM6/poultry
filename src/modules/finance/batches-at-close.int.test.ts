@@ -130,6 +130,11 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
     ]);
 
     expect(preview.value.entries[2]).toMatchObject({ kind: "stock", lines: [{ account: "3121", debit: 2_400_000n }, {}] }); // the 5 t of feed left (T108)
+    // T130: the suggestion is not confirmed by itself; its provision posts once the owner confirms the source, with the reason
+    expect(preview.value.batches[2]).toMatchObject({ unit: "kg", lastSale: { price: 850n, day: "2025-12-10" }, basis: null, confirmed: false, toConfirm: true });
+    expect(await runClose(owner, { year: 2025 }, clock)).toEqual({ ok: false, error: "BATCH_VALUE_UNCONFIRMED" });
+    const confirmed = { source: "lastSale", price: "", costs: "", reason: "Prix du vif en baisse en fin d’année" };
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.broiler]: confirmed } })).toEqual({ ok: true, value: 1 });
     expect(await runClose(owner, { year: 2025 }, clock)).toEqual({ ok: true, value: 4 });
     expect(await linesOf(`close:batch:${entity}:2025`)).toEqual([["2025-12-31", "31322", 14_584_689n, 0n], ["2025-12-31", "71311", 0n, 14_584_689n]]);
     expect(await linesOf(`close:provision:${entity}:2025`)).toEqual([["2025-12-31", "61961", 1_018_689n, 0n], ["2025-12-31", "3913", 0n, 1_018_689n]]);
@@ -140,7 +145,7 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
   it("posts nothing when the close runs again with the same facts; the values are frozen with the count", async () => {
     expect(await runClose(owner, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
     expect(await closePreview(owner, 2025, clock)).toMatchObject({ ok: true, value: { frozen: true, entries: [{}, {}, {}, { action: "unchanged" }, { action: "unchanged" }, { action: "unchanged" }, { action: "none" }] } });
-    expect(await saveYearEndValues(owner, { year: 2025, values: { [ids.broiler]: "140 000" } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.broiler]: { source: "similar", price: "8", costs: "", reason: "Référence du secteur" } } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
   });
 
   it("reverses both on the next year's first day with the year close (FCX5): D 71311 / C 31322 and D 3913 / C 7196", async () => {
@@ -152,21 +157,31 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
     expect(await closeFiscalYear(owner, { year: 2025 }, clock)).toEqual({ ok: true, value: 0 });
   });
 
-  it("refuses the run while a batch with no weighing or no sale has no value; the owner's value lets it post, on 31311 with the PCA off (FQ25)", async () => {
+  it("refuses the run while a batch with no weighing or no sale has no value; the owner's price per head lets it post, on 31311 with the PCA off (FQ25)", async () => {
     const preview = await closePreview(other, 2025, clock);
     expect(preview.ok && preview.value.batches.map((b) => [b.species, b.cost, b.suggested, b.current, b.missing])).toEqual([["turkey", 2_500_000n, null, null, true]]);
     expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: false, error: "BATCH_VALUE_MISSING" });
     expect(await db.journalEntry.count({ where: { legalEntityId: otherEntity } })).toBe(0); // nothing posted
     expect(await closeFiscalYear(other, { year: 2025 }, clock)).toEqual({ ok: false, error: "CLOSE_RUN_PENDING" });
 
-    // The owner's value: owner only, a meat batch of this organisation only, audited.
+    // The owner's basis (T130): owner only, a meat batch of this organisation only, audited. Never weighed and no
+    // turkey sold: a price per head, from a sector reference, 1 000 × 24,00 = 24 000,00 against 25 000,00 at cost.
+    const reference = { source: "similar", price: "24", costs: "", reason: "Référence du secteur : dindes de cet âge" };
     for (const role of ["manager", "accountant", "worker"] as const) {
-      expect(await saveYearEndValues({ ...other, role }, { year: 2025, values: { [ids.turkey]: "24 000" } }), role).toEqual({ ok: false, error: "FORBIDDEN" });
+      expect(await saveYearEndValues({ ...other, role }, { year: 2025, values: {}, batches: { [ids.turkey]: reference } }), role).toEqual({ ok: false, error: "FORBIDDEN" });
     }
-    expect(await saveYearEndValues(other, { year: 2025, values: { [ids.broiler]: "24 000" } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // not its batch
+    expect(await saveYearEndValues(other, { year: 2025, values: {}, batches: { [ids.broiler]: reference } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // not its batch
+    expect(await saveYearEndValues(other, { year: 2025, values: { [ids.turkey]: "24 000" } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // a whole value: no longer typed (one way, T130)
     expect(await saveYearEndValues(owner, { year: 2026, values: { [ids.pullet]: "24 000" } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // not a meat batch; classic hens take no value
-    expect(await saveYearEndValues(other, { year: 2025, values: { [ids.turkey]: "24 000" } })).toEqual({ ok: true, value: 1 });
-    expect(await db.yearEndValue.findFirst({ where: { organizationId: other.organizationId }, select: { kind: true, subjectId: true, valueCentimes: true } })).toEqual({ kind: "batch", subjectId: ids.turkey, valueCentimes: 2_400_000n });
+    expect(await saveYearEndValues(other, { year: 2025, values: {}, batches: { [ids.turkey]: { ...reference, reason: "" } } })).toEqual({ ok: false, error: "PROVISION_REASON_REQUIRED" });
+    expect(await saveYearEndValues(other, { year: 2025, values: {}, batches: { [ids.turkey]: reference } })).toEqual({ ok: true, value: 1 });
+    expect(await db.yearEndValue.findFirst({ where: { organizationId: other.organizationId }, select: { kind: true, subjectId: true, valueCentimes: true, priceSource: true, weighingDay: true } })).toEqual({
+      kind: "batch",
+      subjectId: ids.turkey,
+      valueCentimes: 2_400n, // the price per head
+      priceSource: "similar",
+      weighingDay: null, // no weighing behind a price per head
+    });
     expect(await db.auditEvent.count({ where: { entity: "YearEndValue", organizationId: other.organizationId, action: "create" } })).toBe(1);
 
     expect(await runClose(other, { year: 2025 }, clock)).toEqual({ ok: true, value: 2 });

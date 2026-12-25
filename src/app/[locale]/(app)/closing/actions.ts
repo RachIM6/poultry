@@ -17,12 +17,19 @@ export async function runCloseAction(_: CloseState, form: FormData): Promise<Clo
   return run.value === 0 ? { ok: true, messageKey: "Close.nothingPosted" } : { ok: true, messageKey: "Close.posted", posted: run.value };
 }
 
-/** FC5, FQ20: the owner's current values of the stock lines (`value:<item>`); an empty one puts the line back at cost. */
+/**
+ * FC5, FQ20: the owner's current values of the stock lines (`value:<item>`); an empty one puts the line back at cost.
+ * FC4 (T130): each meat batch's basis, `source:`, `price:`, `costs:` and `reason:<batch>` (no source checked: none).
+ */
 export async function saveValuesAction(_: CloseState, form: FormData): Promise<CloseState> {
   const ctx = await getWriteContext(await headers());
   if (!ctx.ok) return { messageKey: `errors.${ctx.error}` };
   const values = Object.fromEntries([...form].flatMap(([k, v]) => (k.startsWith("value:") ? [[k.slice(6), String(v)]] : [])));
-  const saved = await saveYearEndValues(ctx.value, { year: Number(form.get("year")), values });
+  const text = (key: string) => String(form.get(key) ?? "");
+  const batches = Object.fromEntries(
+    [...form.keys()].flatMap((k) => (k.startsWith("price:") ? [k.slice(6)] : [])).map((id) => [id, { source: text(`source:${id}`), price: text(`price:${id}`), costs: text(`costs:${id}`), reason: text(`reason:${id}`) }]),
+  );
+  const saved = await saveYearEndValues(ctx.value, { year: Number(form.get("year")), values, batches });
   if (!saved.ok) return { messageKey: `errors.${saved.error}` };
   refresh();
   return { ok: true, messageKey: "Close.valuesSaved" };

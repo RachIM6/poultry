@@ -5,7 +5,7 @@ import { z } from "zod";
 import { attachRodentProof } from "@/modules/biosecurity";
 import { attachDocumentFile, storeFile } from "@/modules/documents";
 import { FILE_PURPOSES, MAX_FILE_BYTES, type FilePurpose } from "@/modules/documents/shared";
-import { attachExpenseReceipt, attachFixedAssetReceipt, attachManualEntryReceipt } from "@/modules/finance";
+import { attachExpenseReceipt, attachFixedAssetReceipt, attachManualEntryReceipt, attachValueProof } from "@/modules/finance";
 import { getWriteContext } from "@/modules/identity";
 
 // STORAGE_FULL is 413, not 507: the organisation's quota refuses this content, the server isn't failing. A 5xx would
@@ -20,10 +20,11 @@ const TARGET = {
   receipt: ["expense", attachExpenseReceipt],
 } as const satisfies Record<FilePurpose, readonly [string, unknown]>;
 // Receipts of other finance records, named by their query parameter.
-const OTHER_RECEIPTS = { manualEntry: attachManualEntryReceipt, fixedAsset: attachFixedAssetReceipt } as const;
+const OTHER_RECEIPTS = { manualEntry: attachManualEntryReceipt, fixedAsset: attachFixedAssetReceipt, yearEndValue: attachValueProof } as const;
 
 // SPEC-m2-compliance DC2, ADR-011: POST ?purpose=document&document=<id> (DC1), ?purpose=proof&rodentCheck=<id> (BS8)
-// or ?purpose=receipt&expense=<id> (SPEC-finance FN10), &manualEntry=<id> (FCX3) or &fixedAsset=<id> (FC1), with the file
+// or ?purpose=receipt&expense=<id> (SPEC-finance FN10), &manualEntry=<id> (FCX3), &fixedAsset=<id> (FC1) or
+// &yearEndValue=<id> (FC4, FQ20: a batch's price proof at the close, T130), with the file
 // itself as the body (no multipart), so the size is capped while reading. The type comes from the bytes
 // (documents/domain/file.ts), not from the request. The file is attached to its record in the transaction that stores
 // it, so a record only ever points at a file this organisation has just uploaded, and a refused attach keeps no bytes.
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   const query = new URL(req.url).searchParams;
   const purpose = query.get("purpose");
   if (!FILE_PURPOSES.includes(purpose as FilePurpose)) return error("errors.INVALID_INPUT", 400);
-  const owner = purpose === "receipt" ? (["manualEntry", "fixedAsset"] as const).find((k) => query.has(k)) : undefined;
+  const owner = purpose === "receipt" ? (["manualEntry", "fixedAsset", "yearEndValue"] as const).find((k) => query.has(k)) : undefined;
   const [param, attach] = owner ? ([owner, OTHER_RECEIPTS[owner]] as const) : TARGET[purpose as FilePurpose];
   const target = z.uuid().safeParse(query.get(param));
   if (!target.success) return error("errors.INVALID_INPUT", 400);

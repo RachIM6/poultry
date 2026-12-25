@@ -9,7 +9,7 @@ import { batchesAtClose, yearEndBatches, yearEndProvision } from "@/modules/fina
 // 240,00 of VAT on 15 Dec; 1 320,00 of electricity with 220,00 of VAT shared over December with the pullets of B2 (660,00
 // each). 400 dead on 20 Nov (normal), 1 000 on 5 Dec flagged exceptional (an epidemic), 2 000 sold on 10 Dec for
 // 4 000 kg, 6 600 on hand on 31 Dec, weighed at 2 100 g on 28 Dec; the farm's last price 8,50 DH/kg.
-const weighing = { count: 50, totalGrams: 105_000 }; // 2 100 g
+const weighing = { day: "2025-12-28", count: 50, totalGrams: 105_000 }; // 2 100 g
 const sale = { kind: "live" as const, pricePerKgCentimes: 850n, amountCentimes: 0n, birds: 0 };
 const gross = { chicks: 6_600_000n, feed: 13_200_000n, vet: 264_000n, electricity: 66_000n }; // 201 300,00
 const net = { chicks: 6_000_000n, feed: 12_000_000n, vet: 240_000n, electricity: 55_000n }; // 182 950,00

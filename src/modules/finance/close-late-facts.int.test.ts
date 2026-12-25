@@ -72,15 +72,18 @@ describe("a line with no value appearing after the close run posted (SPEC-financ
     expect(await closeFiscalYear(owner, { year: 2025 }, clock)).toEqual({ ok: false, error: "CLOSE_RUN_PENDING" });
 
     // Still frozen: a line that isn't missing, a mix with one (nothing saved), and the count.
-    expect(await saveYearEndValues(owner, { year: 2025, values: { [ids.broiler]: "12 000" } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
-    expect(await saveYearEndValues(owner, { year: 2025, values: { [ids.turkey]: "2 000", [ids.broiler]: "12 000" } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
+    // T130: a batch takes a basis, here a sector reference per head (no weighing, no sale): 100 × 20,00 = 2 000,00.
+    const turkey = { source: "similar", price: "20", costs: "", reason: "Référence du secteur : dindonneaux d’un jour" };
+    const broiler = { source: "similar", price: "7,50", costs: "", reason: "Référence du secteur" };
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.broiler]: broiler } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.turkey]: turkey, [ids.broiler]: broiler } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
     expect(await saveYearEndCount(owner, { year: 2025, counts: { [ids.turkey]: "90" } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
     expect(await db.yearEndValue.count({ where: { organizationId: owner.organizationId } })).toBe(0);
 
     // The batch's value: taken once, then frozen like the others.
-    expect(await saveYearEndValues(owner, { year: 2025, values: { [ids.turkey]: "2 000" } })).toEqual({ ok: true, value: 1 });
-    expect(await saveYearEndValues(owner, { year: 2025, values: { [ids.turkey]: "2 100" } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
-    expect(await saveYearEndValues(owner, { year: 2025, values: { [ids.turkey]: "" } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.turkey]: turkey } })).toEqual({ ok: true, value: 1 });
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.turkey]: { ...turkey, price: "21" } } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.turkey]: { ...turkey, source: "" } } })).toEqual({ ok: false, error: "COUNT_FROZEN" });
     expect(await runClose(owner, { year: 2025 }, clock)).toEqual({ ok: false, error: "EGG_VALUE_MISSING" });
 
     // The eggs' value per egg: the same.

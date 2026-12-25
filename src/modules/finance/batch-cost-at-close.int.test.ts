@@ -8,7 +8,7 @@ import type { FarmDay } from "@/lib/kernel/farm-day";
 import { push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { listLegalEntities } from "@/modules/farm-registry";
-import { batchResults, changeAccountingChoices, closePreview, runClose, saveYearEndCount } from "@/modules/finance";
+import { batchResults, changeAccountingChoices, closePreview, runClose, saveYearEndCount, saveYearEndValues } from "@/modules/finance";
 import { AccountsFile } from "@/modules/finance/schema";
 import { tenant } from "@/test/tenant";
 
@@ -110,6 +110,9 @@ describe("a batch's cost at the close: exceptional mortality, recoverable VAT, b
     const results = await batchResults(owner, "2025-12-31" as FarmDay);
     expect(results.ok && results.value.find((r) => r.id === ids.broiler)?.costCentimes).toBe(20_130_000n);
 
+    // T130: the provision posts once the owner confirms the last sale price as its source, with the reason
+    const basis = { source: "lastSale", price: "", costs: "", reason: "Épidémie de décembre, prix du vif en baisse" };
+    expect(await saveYearEndValues(owner, { year: 2025, values: {}, batches: { [ids.broiler]: basis } })).toEqual({ ok: true, value: 1 });
     expect(await runClose(owner, { year: 2025 }, clock)).toMatchObject({ ok: true });
     expect(await linesOf(`close:batch:${entity}:2025`)).toEqual([["2025-12-31", "31322", 13_227_531n, 0n], ["2025-12-31", "71311", 0n, 13_227_531n]]);
     expect(await linesOf(`close:provision:${entity}:2025`)).toEqual([["2025-12-31", "61961", 1_446_531n, 0n], ["2025-12-31", "3913", 0n, 1_446_531n]]);

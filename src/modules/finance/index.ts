@@ -34,7 +34,8 @@ export { assetRegister, attachFixedAssetReceipt, createFixedAsset, disposeFixedA
 export { ASSET_CATEGORIES, ASSET_ACCOUNTS, type AssetCategory, type ScheduleYear } from "./domain/assets";
 export type { EggCostView } from "./application/egg-cost";
 export { closeFiscalYear, closePreview, openFiscalYear, reopenFiscalYear, runClose, type CloseBatchView, type CloseEggsView, type CloseEntryView, type CloseHensView, type ClosePreview, type CloseStockView, type YearCloseError } from "./application/close";
-export { saveYearEndValues } from "./application/stocks";
+export { attachValueProof, saveYearEndValues } from "./application/stocks";
+export { PRICE_SOURCES } from "./domain/stocks";
 export { saveHensSchedules, saveLayerSchedule } from "./application/hens";
 export { createSubsidy, receiveSubsidy, subsidyRegister, type SubsidyRegister, type SubsidyView, type SubsidyWriteError } from "./application/subsidies";
 export type { ReleaseYear } from "./domain/subsidies";

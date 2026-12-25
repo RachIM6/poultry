@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { openingReversalOf } from "@/modules/finance/domain/close";
-import { batchInProgressValue, batchesAtClose, eggsAtClose, stockAtCloseValue, stocksAtClose, suggestedValue, yearEndBatches, yearEndProvision, yearEndStock } from "@/modules/finance/domain/stocks";
+import {
+  batchInProgressValue,
+  batchesAtClose,
+  confirmBasis,
+  currentValue,
+  eggsAtClose,
+  stockAtCloseValue,
+  stocksAtClose,
+  suggestedValue,
+  yearEndBatches,
+  yearEndProvision,
+  yearEndStock,
+  type BatchAtClose,
+  type TypedBasis,
+  type ValueBasis,
+} from "@/modules/finance/domain/stocks";
 
 const item = (id: string, kind: "feed" | "vaccine" | "litter" | "gas" | "other" | "packaging_lost" | "packaging_returnable", onHand: number) => ({ id, farmId: "f1", kind, name: id, unit: "kg" as const, lot: null, onHand });
 
@@ -70,14 +85,14 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
 describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)", () => {
   // §7.1 C: 10 000 placed, 2 000 sold, 400 dead, 7 600 on hand; 182 400,00 engaged; 2 100 g; 8,50 DH/kg.
   const c = { id: "c", farmId: "f1", houseName: "B1", species: "broiler", onHand: 7600, sold: 2000, costs: { direct: 18_240_000n, depreciation: 0n, indirect: 0n } };
-  const weighing = { count: 50, totalGrams: 105_000 }; // 2 100 g on average
+  const weighing = { day: "2025-12-28", count: 50, totalGrams: 105_000 }; // 2 100 g on average
   const sale = { kind: "live" as const, pricePerKgCentimes: 850n, amountCentimes: 0n, birds: 0 };
 
   it("§7.1 C: 144 400,00 at cost, current value 135 660,00, provision 8 740,00; reversed on 1 January", () => {
     expect(batchInProgressValue(18_240_000n, 7600, 2000, 13_566_000n)).toEqual({ cost: 14_440_000n, provision: 874_000n });
     expect(suggestedValue(7600, weighing, sale)).toBe(13_566_000n); // 15 960 kg × 8,50
     const [line] = batchesAtClose([c], new Map([["c", weighing]]), new Map([["f1:broiler", sale]]), new Map());
-    expect(line).toMatchObject({ valued: true, cost: 14_440_000n, suggested: 13_566_000n, typed: null, current: 13_566_000n, provision: 874_000n, missing: false });
+    expect(line).toMatchObject({ valued: true, cost: 14_440_000n, unit: "kg", suggested: 13_566_000n, basis: null, confirmed: false, current: 13_566_000n, provision: 874_000n, missing: false, toConfirm: true });
     const entry = yearEndBatches([line]);
     expect(entry).toEqual({ journal: "OD", label: "Encours de production : animaux", lines: [{ account: "31322", debit: 14_440_000n, credit: 0n }, { account: "71311", debit: 0n, credit: 14_440_000n }] });
     const provision = yearEndProvision([], [line]);
@@ -93,10 +108,11 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
     expect(yearEndProvision(stock, [line])?.lines).toEqual([{ account: "61961", debit: 984_000n, credit: 0n }, { account: "3912", debit: 0n, credit: 110_000n }, { account: "3913", debit: 0n, credit: 874_000n }]);
   });
 
-  it("takes the owner's value over the suggested one; a value above cost leaves the batch at cost; a sale by the head needs no weighing", () => {
-    const typed = (v: bigint) => batchesAtClose([c], new Map([["c", weighing]]), new Map([["f1:broiler", sale]]), new Map([["c", v]]))[0];
-    expect(typed(14_000_000n)).toMatchObject({ typed: 14_000_000n, current: 14_000_000n, provision: 440_000n });
-    expect(typed(20_000_000n)).toMatchObject({ provision: 0n });
+  it("takes the owner's confirmed basis over the suggested value; a value above cost leaves the batch at cost; a sale by the head needs no weighing", () => {
+    const basis = (price: bigint): ValueBasis => ({ id: "v", source: "similar", price, costs: 0n, reason: "cours en baisse", weighing, proofFileId: null });
+    const typed = (price: bigint) => batchesAtClose([c], new Map([["c", weighing]]), new Map([["f1:broiler", sale]]), new Map([["c", basis(price)]]))[0];
+    expect(typed(800n)).toMatchObject({ confirmed: true, current: 12_768_000n, provision: 1_672_000n, toConfirm: false }); // 15 960 kg × 8,00
+    expect(typed(1000n)).toMatchObject({ provision: 0n, toConfirm: false });
     expect(suggestedValue(7600, null, { kind: "perHead", pricePerKgCentimes: 0n, amountCentimes: 300_000n, birds: 100 })).toBe(22_800_000n); // 30,00 a head
     expect(suggestedValue(7600, null, sale)).toBeNull(); // by the kg, no weighing
     expect(suggestedValue(7600, weighing, null)).toBeNull(); // no sale
@@ -109,16 +125,90 @@ describe("batches in progress at the close (SPEC-finance FC4, FQ19, FQ20, T109)"
       new Map([["f1:broiler", sale]]),
       new Map(),
     );
-    expect(lines.map((l) => [l.id, l.valued, l.cost, l.current, l.missing])).toEqual([
-      ["c", true, 14_440_000n, null, true], // sold, never weighed
-      ["p", false, 0n, null, false],
-      ["l", false, 0n, null, false],
-      ["t", true, 14_440_000n, null, true], // no turkey sold on the farm
+    expect(lines.map((l) => [l.id, l.valued, l.cost, l.unit, l.current, l.missing])).toEqual([
+      ["c", true, 14_440_000n, "head", null, true], // sold by the kg, never weighed: no price per head to suggest
+      ["p", false, 0n, "head", null, false],
+      ["l", false, 0n, "head", null, false],
+      ["t", true, 14_440_000n, "head", null, true], // no turkey sold on the farm
     ]);
     expect(yearEndBatches(lines)?.lines[0]).toEqual({ account: "31322", debit: 28_880_000n, credit: 0n }); // pullets and layers left out
     expect(batchInProgressValue(18_240_000n, 0, 2000, null)).toEqual({ cost: 0n, provision: 0n }); // all sold: nothing in progress
     expect(batchesAtClose([{ ...c, onHand: 0 }], new Map(), new Map(), new Map())[0].missing).toBe(false);
     expect(yearEndBatches([])).toBeNull();
+  });
+});
+
+describe("a batch's current value at the close: price source, point-of-sale costs, justification (SPEC-finance FC4, FQ20, §7.1 M, T130)", () => {
+  // §7.1 M: fixture C, per head (2 000 sold without a weight): 144 400,00 at cost, 7 600 on hand, weighed at 2 100 g
+  // (105 000 g for 50) on 28 Dec, the farm's last sale 8,50 DH/kg on 10 Dec.
+  const c = { id: "c", farmId: "f1", houseName: "B1", species: "broiler", onHand: 7600, sold: 2000, costs: { direct: 18_240_000n, depreciation: 0n, indirect: 0n } };
+  const weighing = { day: "2025-12-28", count: 50, totalGrams: 105_000 };
+  const sale = { kind: "live" as const, pricePerKgCentimes: 850n, amountCentimes: 0n, birds: 0, day: "2025-12-10" };
+  const lineOf = (basis?: ValueBasis, w = weighing, s: typeof sale | { kind: "perHead"; pricePerKgCentimes: bigint; amountCentimes: bigint; birds: number; day: string } = sale): BatchAtClose =>
+    batchesAtClose([c], new Map([["c", w]]), new Map([["f1:broiler", s]]), new Map(basis ? [["c", basis]] : []))[0];
+  const confirm = (typed: Partial<TypedBasis>, line = lineOf()) => confirmBasis(line, { source: "lastSale", price: null, costs: 0n, reason: null, ...typed });
+  /** The basis the owner saves, as the close reads it back. */
+  const saved = (typed: Partial<TypedBasis>, line = lineOf()): ValueBasis => {
+    const b = confirm(typed, line);
+    if (!b.ok || !b.value) throw new Error(JSON.stringify(b));
+    return { id: "v", proofFileId: null, ...b.value };
+  };
+
+  it("§7.1 M 1: the suggestion is the last sale price, labelled so, never confirmed by itself: its provision is refused until confirmed", () => {
+    const line = lineOf();
+    expect(line).toMatchObject({ unit: "kg", weighing, lastSale: { price: 850n, day: "2025-12-10" }, suggested: 13_566_000n, current: 13_566_000n, confirmed: false, provision: 874_000n, toConfirm: true, missing: false });
+  });
+
+  it("§7.1 M 2: the last sale price confirmed, 2 000,00 of point-of-sale costs: 133 660,00, provision 10 740,00, with its reason", () => {
+    expect(currentValue(7600, weighing, 850n, 200_000n)).toBe(13_366_000n);
+    expect(confirm({ costs: 200_000n })).toEqual({ ok: false, error: "PROVISION_REASON_REQUIRED" });
+    const basis = saved({ costs: 200_000n, reason: "Prix du vif en baisse en décembre" });
+    expect(basis).toMatchObject({ source: "lastSale", price: 850n, costs: 200_000n, weighing }); // the weighing kept with the figures
+    expect(lineOf(basis)).toMatchObject({ confirmed: true, current: 13_366_000n, provision: 1_074_000n, toConfirm: false });
+    expect(yearEndProvision([], [lineOf(basis)])?.lines).toEqual([{ account: "61961", debit: 1_074_000n, credit: 0n }, { account: "3913", debit: 0n, credit: 1_074_000n }]);
+    // the last sale price is the sale's: the field left empty or equal, never another price
+    expect(confirm({ price: 850n, costs: 200_000n, reason: "x" })).toMatchObject({ ok: true });
+    expect(confirm({ price: 900n, costs: 200_000n, reason: "x" })).toEqual({ ok: false, error: "LAST_SALE_PRICE_DIFFERS" });
+  });
+
+  it("§7.1 M 3: a published market price, 9,20 DH/kg, takes precedence: 146 832,00 − 2 000,00 = 144 832,00, above cost, so no provision and no reason needed", () => {
+    expect(currentValue(7600, weighing, 920n, 200_000n)).toBe(14_483_200n);
+    const basis = saved({ source: "market", price: 920n, costs: 200_000n });
+    expect(basis.reason).toBeNull();
+    expect(lineOf(basis)).toMatchObject({ confirmed: true, current: 14_483_200n, provision: 0n, toConfirm: false });
+    expect(confirm({ source: "market", price: null })).toEqual({ ok: false, error: "INVALID_INPUT" }); // typed, never invented
+    expect(confirm({ source: "market", price: 0n })).toEqual({ ok: false, error: "INVALID_INPUT" });
+  });
+
+  it("§7.1 M 4: similar assets or a sector reference, 8,00 DH/kg: 127 680,00 − 2 000,00 = 125 680,00, provision 18 720,00", () => {
+    const basis = saved({ source: "similar", price: 800n, costs: 200_000n, reason: "Référence du secteur, cours en baisse" });
+    expect(lineOf(basis)).toMatchObject({ current: 12_568_000n, provision: 1_872_000n, toConfirm: false });
+    // confirmed without the reason (the cost rose since): the run refuses the provision
+    expect(lineOf({ ...basis, reason: null })).toMatchObject({ confirmed: true, provision: 1_872_000n, toConfirm: true });
+  });
+
+  it("§7.1 M 5: point-of-sale costs above the value bring it to 0, never below: the whole cost provisioned", () => {
+    expect(currentValue(7600, weighing, 850n, 14_000_000n)).toBe(0n);
+    const basis = saved({ costs: 14_000_000n, reason: "Commissions et droits de marché supérieurs au prix" });
+    expect(lineOf(basis)).toMatchObject({ current: 0n, provision: 14_440_000n, toConfirm: false });
+    expect(stockAtCloseValue(14_440_000n, 0n)).toEqual({ value: 0n, provision: 14_440_000n }); // the provision rule unchanged
+  });
+
+  it("§7.1 M 6: a type sold by the head is valued per head, without a weighing: 7 600 × 30,00 = 228 000,00, no provision", () => {
+    const byHead = { kind: "perHead" as const, pricePerKgCentimes: 0n, amountCentimes: 300_000n, birds: 100, day: "2025-12-10" };
+    const line = lineOf(undefined, weighing, byHead);
+    expect(line).toMatchObject({ unit: "head", lastSale: { price: 3000n }, suggested: 22_800_000n, provision: 0n, toConfirm: false });
+    expect(saved({}, line).weighing).toBeNull(); // no weighing kept for a price per head
+  });
+
+  it("§7.1 M 7: a weighing recorded after the confirmation puts the batch back on the suggestion, to confirm again", () => {
+    const basis = saved({ costs: 200_000n, reason: "Prix du vif en baisse" });
+    const later = { day: "2025-12-30", count: 50, totalGrams: 100_000 }; // 2 000 g
+    expect(lineOf(basis, later)).toMatchObject({ confirmed: false, current: 12_920_000n, provision: 1_520_000n, toConfirm: true }); // 15 200 kg × 8,50
+    // so does a newer sale at another price, for the last sale price
+    expect(lineOf(basis, weighing, { ...sale, pricePerKgCentimes: 800n })).toMatchObject({ confirmed: false, toConfirm: true });
+    // no source: back to the suggestion
+    expect(confirm({ source: null })).toEqual({ ok: true, value: null });
   });
 });
 

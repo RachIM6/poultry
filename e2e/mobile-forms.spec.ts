@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { farmDaysAgo, farmWithBatch, ownerWithFarm, queuedWrites, scopeRemembered } from "./auth";
+import { farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, queuedWrites, scopeRemembered } from "./auth";
 
 // Mobile review: forms on a phone. A sheet doesn't open the keyboard over its own Save button; a typed sheet asks before
 // Escape (Android's back) throws it away; an Arabic keyboard's digits are numbers. The sheet is the e2e-only /ui-kit's.
@@ -100,6 +100,7 @@ test("a routine's interval and the downtime take Arabic digits; out of range, th
   await rule.getByLabel("Source (document, date, page)").fill("Test E2E");
   await rule.getByLabel("En vigueur à partir du").fill(farmDaysAgo(0));
   const save = rule.getByRole("button", { name: "Enregistrer le minimum" });
+  await outboxEmpty(page); // the routine saved above may still be on its way to the server: count once it has left
   const before = await queuedWrites(page);
   for (const [typed, said] of [
     ["٤٠٠", "Le vide sanitaire minimum ne peut pas dépasser 365 jours."],

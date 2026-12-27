@@ -18,6 +18,9 @@ test("the owner invites a vet with an end day; the vet signs in and is listed un
   await page.getByLabel("Accès jusqu’au (facultatif)").fill(until);
   await page.getByRole("button", { name: "Inviter", exact: true }).click();
   await expect(page.getByText("Invitation enregistrée.")).toBeVisible();
+  // ready for the next invitation: back on « Ouvrier » with no end day (the list showed its first role, « Propriétaire »)
+  await expect(page.getByLabel("Rôle", { exact: true })).toHaveValue("worker");
+  await expect(page.getByLabel("Accès jusqu’au (facultatif)")).toHaveCount(0);
   const code = await inviteCode(page);
   await expect(page.getByRole("listitem").filter({ hasText: "Vétérinaire" })).toContainText("jusqu’au");
 

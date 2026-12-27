@@ -10,10 +10,15 @@ const WIDE = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 915 };
 const tile = (page: Page, label: string) => page.locator("dl > div").filter({ has: page.getByRole("term").filter({ hasText: label }) });
 const box = async (l: Locator) => (await l.boundingBox())!;
+// A layout is read once it has settled: right after a tab or a viewport change the two boxes, each read in its own
+// round trip, can belong to two different layouts. Both are read again until they agree with the rule.
+type Box = { x: number; y: number; width: number; height: number };
+const settled = (rule: (a: Box, b: Box) => void, a: Locator, b: Locator) =>
+  expect(async () => rule(await box(a), await box(b))).toPass({ timeout: 10_000 });
 /** b starts after a ends, on the reading side: left to right in French, right to left in Arabic. */
-const beside = async (a: Locator, b: Locator, rtl = false) =>
-  rtl ? expect((await box(b)).x + (await box(b)).width).toBeLessThanOrEqual((await box(a)).x + 1) : expect((await box(b)).x).toBeGreaterThanOrEqual((await box(a)).x + (await box(a)).width - 1);
-const below = async (a: Locator, b: Locator) => expect((await box(b)).y).toBeGreaterThanOrEqual((await box(a)).y + (await box(a)).height - 1);
+const beside = (a: Locator, b: Locator, rtl = false) =>
+  settled((A, B) => (rtl ? expect(B.x + B.width).toBeLessThanOrEqual(A.x + 1) : expect(B.x).toBeGreaterThanOrEqual(A.x + A.width - 1)), a, b);
+const below = (a: Locator, b: Locator) => settled((A, B) => expect(B.y).toBeGreaterThanOrEqual(A.y + A.height - 1), a, b);
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("WebBatch: the chart beside the tiles, the sections in two columns, and the live cost per kg for money roles", async ({ page }) => {

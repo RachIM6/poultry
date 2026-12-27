@@ -1,8 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { v7 as uuidv7 } from "uuid";
 import { closeRun, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
+
+// On the phone a block under a table row is read without scrolling the table sideways: all of it inside the screen.
+const inScreen = async (page: Page, block: Locator) => {
+  const box = (await block.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+};
 
 // T108 (SPEC-finance FC5, FQ20): 20 t of feed bought in 2026 for §7's 98 400,00, counted at the year end; the close
 // preview values it on 3121 / 612412, the owner lowers it to 97 300,00 for a provision of 1 100,00 (T131: refused
@@ -48,6 +55,7 @@ test("the owner counts a stock item, reads its value at cost in the close previe
 
   // §7 stockAtCloseValue: the owner's 97 300,00, a provision of 1 100,00 (D 61961 / C 3912). T131: its reason required.
   const reason = stock.getByRole("group", { name: "Aliment · Croissance", exact: true });
+  await inScreen(page, reason);
   const lower = async (why: string) => {
     await stock.getByRole("textbox", { name: "Valeur actuelle : Aliment · Croissance" }).fill("97 300");
     await reason.getByRole("textbox", { name: /^Motif de la provision/ }).fill(why);
@@ -92,5 +100,6 @@ test("the owner counts a stock item, reads its value at cost in the close previe
   await page.goto("/ar/closing?year=2026");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("region", { name: "المخزونات", exact: true })).toContainText("3121");
+  await inScreen(page, page.getByRole("region", { name: "المخزونات", exact: true }).getByRole("group", { name: "علف · Croissance", exact: true }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

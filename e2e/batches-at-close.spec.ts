@@ -1,8 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closeRun, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
+
+// On the phone a block under a table row is read without scrolling the table sideways: all of it inside the screen.
+const inScreen = async (page: Page, block: Locator) => {
+  const box = (await block.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+};
 
 // T109 (SPEC-finance FC4, FQ19, FQ20): a broiler batch still open on 31 December 2025 (flock refuses days not yet
 // come): 10 000 chicks at 6,00, 2 000 sold, 400 dead, 7 600 on hand. At cost by head: 60 000,00 × 7 600 ÷ 9 600 =
@@ -48,6 +55,7 @@ test("the owner reads an open batch at cost in the close preview, gives its pric
   await expect(line).not.toContainText("Mortalité exceptionnelle exclue");
   await expect(line).toContainText("Source et prix à saisir : aucune vente pour proposer un prix.");
   const basis = section.getByRole("group", { name: "Valeur actuelle : B1 · Poulet de chair" });
+  await inScreen(page, basis);
   await expect(basis).toContainText("Valeur par tête : sans pesée, ou dernière vente à la tête · Aucune vente de ce type dans cette unité : pas de prix proposé");
   await expect(basis.getByRole("radio", { name: /^Non : le dernier prix de vente/ })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // fits the phone

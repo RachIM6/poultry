@@ -75,11 +75,15 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
     </details>
   );
   const input = "min-h-11 rounded-lg border border-muted bg-card px-2 lg:min-h-9";
+  // A block of text and fields under a table row: as wide as what the phone shows of the table (its scroll container,
+  // `fitted`, less the cell's padding), and in place while the table scrolls sideways, so nothing is read by scrolling.
+  const under = "sticky start-0 flex w-[calc(100cqi-1rem)] max-w-prose flex-col gap-2 text-sm";
+  const fitted = `${tableScroll} @container`;
   // T131: the reason for a stock line's provision, typed by the owner, read by the manager and the accountant.
   const reasonRow = (l: CloseStockView) => (
     <tr className="border-t border-line/50">
       <td colSpan={5} className="p-2 pt-0">
-        <div role="group" aria-label={label(l)} className="flex max-w-prose flex-col gap-2 text-sm">
+        <div role="group" aria-label={label(l)} className={under}>
           {typeable(l) ? (
             <label className="flex flex-col gap-1">
               {t("Close.reason")}
@@ -96,7 +100,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const stockTable = stocks.length > 0 && (
     <ValuesForm year={year} write={stocks.some((l) => l.cost !== null && typeable(l))}>
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
-      <div className={tableScroll}>
+      <div className={fitted}>
         <table className={dataTable} aria-label={t("Close.stocks")}>
           <thead>
             <tr>
@@ -140,7 +144,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const basisRow = (b: CloseBatchView) => (
     <tr className="border-t border-line/50">
       <td colSpan={5} className="p-2 pt-0">
-        <div role="group" aria-label={t("Close.currentValueOf", { line: batchLabel(b) })} className="flex max-w-prose flex-col gap-2 text-sm">
+        <div role="group" aria-label={t("Close.currentValueOf", { line: batchLabel(b) })} className={under}>
           <p className="text-ink-2">
             {b.unit === "kg" && b.weighing
               ? t("Close.weighingUsed", { day: formatDay(b.weighing.day as FarmDay, lang), birds: formatCount(b.weighing.count), average: formatKg(Math.round(b.weighing.totalGrams / b.weighing.count), true) })
@@ -198,7 +202,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const batchTable = batches.length > 0 && (
     <ValuesForm year={year} write={batches.some((b) => b.valued && typeable(b))}>
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
-      <div className={tableScroll}>
+      <div className={fitted}>
         <table className={dataTable} aria-label={t("Close.batches")}>
           <thead>
             <tr>

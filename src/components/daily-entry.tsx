@@ -11,6 +11,7 @@ import {
   birdsStarted,
   changedFields,
   dailyEntryId,
+  mergeDay,
   type BatchDto,
   type DailyEntryDto,
   type DayFields,
@@ -222,7 +223,7 @@ function EntryFields({
     if (Object.keys(changes).length === 0) return setError("Day.nothing");
     setError(undefined);
 
-    const entry: DailyEntryDto = { id: entryId, batchId: batch.id, day, ...next };
+    const entry: DailyEntryDto = { ...mergeDay(saved, next), id: entryId, batchId: batch.id, day }; // as the server merges: a worker's save keeps the owner's flag (T129)
     const movement = next.feed
       ? { id: entryId, farmId: batch.farmId, stockItemId: next.feed.stockItemId, kind: "consumption", quantity: -next.feed.grams, day, reason: null, purchaseId: null }
       : null; // S4: the phone's stock shows the consumption at once

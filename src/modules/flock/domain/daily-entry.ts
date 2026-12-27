@@ -25,7 +25,8 @@ export const mergeDay = (previous: DayFields | null, changes: Partial<DayFields>
 
 /** The fields of `next` that differ from `previous`: what a phone sends, so it never overwrites another's fields. */
 export function changedFields(previous: DayFields | null, next: DayFields): Partial<DayFields> {
-  const base = previous ?? EMPTY_DAY;
+  // unflagged is false, also on a day saved before the flag existed or by a phone that doesn't send it (T129)
+  const base: DayFields = { ...(previous ?? EMPTY_DAY), deathExceptional: previous?.deathExceptional ?? false };
   return Object.fromEntries(
     (Object.keys(next) as (keyof DayFields)[]).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(base[k])).map((k) => [k, next[k]]),
   ) as Partial<DayFields>;

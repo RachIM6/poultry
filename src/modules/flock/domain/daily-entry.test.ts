@@ -26,6 +26,18 @@ describe("daily entry merge (SPEC B2, ADR-003 §5)", () => {
     expect(changedFields(saved, { ...saved, note: null })).toEqual({ note: null });
     expect(changedFields(saved, saved)).toEqual({});
   });
+
+  it("the exceptional-mortality flag (T129): unflagged changes nothing on a day saved before it existed, and a phone that doesn't send it keeps the one saved", () => {
+    const before: DayFields = { ...EMPTY_DAY, dead: 2, deathCause: "heat" }; // no deathExceptional key
+    expect(changedFields(before, { ...before, deathExceptional: false })).toEqual({});
+    expect(changedFields(before, { ...before, deathExceptional: true })).toEqual({ deathExceptional: true });
+    expect(changedFields(null, { ...EMPTY_DAY, deathExceptional: false })).toEqual({});
+    const flagged: DayFields = { ...before, deathExceptional: true };
+    expect(changedFields(flagged, { ...before, deathExceptional: false })).toEqual({ deathExceptional: false });
+    const worker = changedFields(flagged, { ...before, dead: 3 }); // a worker's form has no flag
+    expect(worker).toEqual({ dead: 3 });
+    expect(mergeDay(flagged, worker)).toEqual({ ...flagged, dead: 3 });
+  });
 });
 
 describe("Batch.checkDay (SPEC B2)", () => {

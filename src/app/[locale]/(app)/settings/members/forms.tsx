@@ -27,11 +27,13 @@ export function InviteForm({ roles, partners }: { roles: readonly string[]; part
   const [role, setRole] = useState("worker");
   const online = useOnline();
   return (
-    <form action={action} className="flex flex-col gap-3">
+    // After an invitation React resets the form: the role list goes back to its default, « Ouvrier » (a controlled list
+    // fell on its first role, « Propriétaire »), and `role`, which shows the end day, follows it.
+    <form action={action} onReset={() => setRole("worker")} className="flex flex-col gap-3">
       <label htmlFor="phone">{t("phoneLabel")}</label>
       <input id="phone" name="phone" type="tel" inputMode="tel" dir="ltr" required placeholder="06 12 34 56 78" className={field} />
       <label htmlFor="role">{t("roleLabel")}</label>
-      <select id="role" name="role" value={role} onChange={(e) => setRole(e.target.value)} className={field}>
+      <select id="role" name="role" defaultValue="worker" onChange={(e) => setRole(e.target.value)} className={field}>
         {roles.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
       </select>
       {partners.includes(role) && (

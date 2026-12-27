@@ -5,9 +5,10 @@ import { closeRun, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth"
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
 
 // T108 (SPEC-finance FC5, FQ20): 20 t of feed bought in 2026 for §7's 98 400,00, counted at the year end; the close
-// preview values it on 3121 / 612412, the owner lowers it to 97 300,00 for a provision of 1 100,00, posts both, and
-// finds them in the journal on 31 December. The last day's cost, the PCA off, the reversals and the roles in detail:
-// src/modules/finance/stocks.int.test.ts.
+// preview values it on 3121 / 612412, the owner lowers it to 97 300,00 for a provision of 1 100,00 (T131: refused
+// until its reason is typed), posts both, and finds them in the journal on 31 December. The last day's cost, the PCA
+// off, the reversals and the roles in detail: src/modules/finance/stocks.int.test.ts; the reason in detail:
+// src/modules/finance/stock-provision-reason.int.test.ts.
 test("the owner counts a stock item, reads its value at cost in the close preview, lowers it for a provision, and posts both", async ({ page }) => {
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage des Stocks de clôture");
@@ -45,9 +46,17 @@ test("the owner counts a stock item, reads its value at cost in the close previe
   await expect(page.getByRole("region", { name: "Provisions pour dépréciation" })).toContainText("Rien à passer pour cet exercice.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // fits the phone
 
-  // §7 stockAtCloseValue: the owner's 97 300,00, a provision of 1 100,00 (D 61961 / C 3912).
-  await stock.getByRole("textbox", { name: "Valeur actuelle : Aliment · Croissance" }).fill("97 300");
-  await stock.getByRole("button", { name: "Enregistrer les valeurs actuelles" }).click();
+  // §7 stockAtCloseValue: the owner's 97 300,00, a provision of 1 100,00 (D 61961 / C 3912). T131: its reason required.
+  const reason = stock.getByRole("group", { name: "Aliment · Croissance", exact: true });
+  const lower = async (why: string) => {
+    await stock.getByRole("textbox", { name: "Valeur actuelle : Aliment · Croissance" }).fill("97 300");
+    await reason.getByRole("textbox", { name: /^Motif de la provision/ }).fill(why);
+    await stock.getByRole("button", { name: "Enregistrer les valeurs actuelles" }).click();
+  };
+  await lower("");
+  await expect(stock.getByRole("alert")).toHaveText("Une provision en résulte : donnez son motif (ce qui perd de la valeur, et pourquoi).");
+  await expect(line).not.toContainText(/1\s100,00/); // nothing saved
+  await lower("Sacs mouillés, aliment moisi");
   await expect(stock.getByRole("status")).toHaveText("Valeurs actuelles enregistrées.");
   await expect(line).toContainText(/1\s100,00\sDH$/);
   const provision = page.getByRole("region", { name: "Provisions pour dépréciation" });
@@ -63,6 +72,7 @@ test("the owner counts a stock item, reads its value at cost in the close previe
   await expect(stock.getByText("Valeurs figées : les écritures de clôture de cet exercice sont comptabilisées.")).toBeVisible();
   await expect(stock.getByRole("textbox")).toHaveCount(0);
   await expect(line).toContainText(/97\s300,00\sDH/);
+  await expect(reason).toContainText("Motif de la provision : ce qui perd de la valeur, et pourquoi (requis si une provision en résulte) Sacs mouillés, aliment moisi");
 
   await page.goto("/fr/books?view=journals&month=2026-12");
   const posted = page.getByRole("table").filter({ hasText: "31 décembre 2026 · Stocks de fin d’exercice" });
@@ -75,6 +85,7 @@ test("the owner counts a stock item, reads its value at cost in the close previe
   await query(`UPDATE "Membership" SET role = 'accountant' WHERE "organizationId" = ${orgOf}`, [e164]);
   await page.goto("/fr/closing?year=2026");
   await expect(page.getByRole("region", { name: "Stocks", exact: true }).getByRole("row").filter({ hasText: "Croissance" })).toContainText(/97\s300,00\sDH/);
+  await expect(page.getByRole("group", { name: "Aliment · Croissance", exact: true })).toContainText("Sacs mouillés, aliment moisi");
   await expect(page.getByRole("button", { name: "Enregistrer les valeurs actuelles" })).toHaveCount(0);
 
   // Arabic, right to left: the tables scroll, not the page.

@@ -8,6 +8,7 @@ import {
   eggsAtClose,
   stockAtCloseValue,
   stocksAtClose,
+  stockValueReason,
   suggestedValue,
   yearEndBatches,
   yearEndProvision,
@@ -65,6 +66,28 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
     expect(yearEndStock([])).toBeNull();
     expect(yearEndProvision(stocksAtClose([item("feed", "feed", 1)], new Map([["feed", 5n]]), new Map(), new Map()))).toBeNull();
   });
+  // T131 (the accountant's opinion of 2026-12-16, CGI art. 10-I-F-2°): a bought stock's provision carries its reason.
+  it("T131: a value below cost needs the provision's reason; at or above cost, or none, needs none and keeps none", () => {
+    expect(stockValueReason(9_840_000n, 9_730_000n, null)).toEqual({ ok: false, error: "PROVISION_REASON_REQUIRED" });
+    expect(stockValueReason(9_840_000n, 9_730_000n, "Sacs mouillés")).toEqual({ ok: true, value: "Sacs mouillés" });
+    expect(stockValueReason(9_840_000n, 9_840_000n, "Sacs mouillés")).toEqual({ ok: true, value: null }); // no provision: not kept
+    expect(stockValueReason(9_840_000n, 10_000_000n, null)).toEqual({ ok: true, value: null });
+    expect(stockValueReason(9_840_000n, null, "Sacs mouillés")).toEqual({ ok: true, value: null }); // at cost
+  });
+
+  it("T131: a line's provision without a reason (typed before T131) is to confirm; with one, or without a provision, it is not", () => {
+    const items = [item("feed", "feed", 1000), item("gas", "gas", 1000), item("litter", "litter", 1000)];
+    const values = new Map([["feed", 9_840_000n], ["gas", 30_000n], ["litter", 20_000n]]);
+    const current = new Map([["feed", 9_730_000n], ["gas", 10_000n], ["litter", 25_000n]]);
+    const lines = stocksAtClose(items, values, new Map(), current, new Map([["gas", "Bouteilles percées"]]));
+    expect(lines.map((l) => [l.id, l.provision, l.reason, l.toConfirm])).toEqual([
+      ["feed", 110_000n, null, true],
+      ["gas", 20_000n, "Bouteilles percées", false],
+      ["litter", 0n, null, false], // above cost: at cost
+    ]);
+    expect(stocksAtClose(items, values, new Map(), new Map()).some((l) => l.toConfirm)).toBe(false); // at cost
+  });
+
   // FQ26 (the accountant's opinion of 2026-12-16): packaging in stock by its use, against 61243, reversed at the opening.
   it("posts packaging left at the close on 31231 (lost) or 31232 (recoverable non identifiable) / C 61243", () => {
     const lines = stocksAtClose([item("trays", "packaging_lost", 1000), item("crates", "packaging_returnable", 100)], new Map([["trays", 60_000n], ["crates", 250_000n]]), new Map([["trays", 400]]), new Map());

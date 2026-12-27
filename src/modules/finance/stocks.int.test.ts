@@ -73,7 +73,7 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
   });
 
   it("§7 stockAtCloseValue: 98 400,00 at cost, the owner's 97 300,00, a provision of 1 100,00; the 2 January purchase changes nothing", async () => {
-    expect(await saveYearEndValues(owner, { year: 2026, values: { [ids.feed]: "97 300" } })).toEqual({ ok: true, value: 1 });
+    expect(await saveYearEndValues(owner, { year: 2026, values: { [ids.feed]: "97 300" }, reasons: { [ids.feed]: "Sacs mouillés" } })).toEqual({ ok: true, value: 1 }); // T131: with its reason
     const preview = await closePreview(owner, 2026, clock);
     if (!preview.ok) throw new Error(preview.error);
     expect(preview.value.entries.slice(2, 6)).toEqual([ // stock to provision (the accrued interest comes after: FQ16)
@@ -125,12 +125,13 @@ describe("stocks at the close (SPEC-finance FC5, FQ20, T108)", () => {
     expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed]: "4 000" } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // not its stock
     expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed2]: "4 000,123" } })).toEqual({ ok: false, error: "INVALID_INPUT" });
     expect(await saveYearEndValues(owner, { year: 2027, values: { [ids.found]: "10" } })).toEqual({ ok: false, error: "INVALID_INPUT" }); // not valued: no cost to lower
-    expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed2]: "4 000" } })).toEqual({ ok: true, value: 1 });
-    expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed2]: "4 000,00" } })).toEqual({ ok: true, value: 0 }); // the same value
+    const reasons = { [ids.feed2]: "Aliment périmé" }; // T131
+    expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed2]: "4 000" }, reasons })).toEqual({ ok: true, value: 1 });
+    expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed2]: "4 000,00" }, reasons })).toEqual({ ok: true, value: 0 }); // the same value
     expect(await saveYearEndValues(other, { year: 2026, values: { [ids.feed2]: "" } })).toEqual({ ok: true, value: 1 }); // back at cost
     const audits = await db.auditEvent.findMany({ where: { entity: "YearEndValue", organizationId: other.organizationId }, orderBy: { id: "asc" }, select: { action: true, before: true, after: true } });
     expect(audits.map((a) => a.action)).toEqual(["create", "delete"]);
-    expect(audits[0].after).toEqual({ day: "2026-12-31", subjectId: ids.feed2, valueCentimes: "400000" });
+    expect(audits[0].after).toEqual({ day: "2026-12-31", subjectId: ids.feed2, valueCentimes: "400000", reason: "Aliment périmé" });
     expect(await db.yearEndValue.count({ where: { organizationId: other.organizationId } })).toBe(0);
     expect(await db.auditEvent.count({ where: { entity: "YearEndValue", organizationId: owner.organizationId } })).toBe(1);
   });

@@ -27,6 +27,7 @@ import {
   MEAT_TYPES,
   PRICE_SOURCES,
   stocksAtClose,
+  stockValueReason,
   yearEndBatches,
   yearEndProvision,
   yearEndStock,
@@ -45,16 +46,17 @@ import type { Posting } from "@/modules/finance/domain/posting";
 
 const date = (day: string) => new Date(`${day}T00:00:00Z`);
 
-/** Each stock item on the count day: counted (else book) quantity, its cost on that day, the owner's current value. */
+/** Each stock item on the count day: counted (else book) quantity, its cost that day, the owner's current value and reason (T131). */
 export async function stockLinesAtClose(tx: Tx, ctx: TenantContext, entity: LegalEntityDto, day: FarmDay): Promise<StockAtClose[]> {
   const where = { organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind: "stock" };
   const [items, values, counted, current] = await Promise.all([
     stockOnDay(tx, ctx, day),
     stockValueOnDay(tx, ctx, day, entity.vatRegistered),
     tx.yearEndCount.findMany({ where, select: { subjectId: true, quantity: true } }),
-    tx.yearEndValue.findMany({ where, select: { subjectId: true, valueCentimes: true } }),
+    tx.yearEndValue.findMany({ where, select: { subjectId: true, valueCentimes: true, reason: true } }),
   ]);
-  return stocksAtClose(items, values, new Map(counted.map((c) => [c.subjectId, c.quantity])), new Map(current.map((c) => [c.subjectId, c.valueCentimes])));
+  const reasons = new Map(current.flatMap((c) => (c.reason ? [[c.subjectId, c.reason] as const] : [])));
+  return stocksAtClose(items, values, new Map(counted.map((c) => [c.subjectId, c.quantity])), new Map(current.map((c) => [c.subjectId, c.valueCentimes])), reasons);
 }
 
 /**
@@ -181,17 +183,24 @@ export const closeProvision = async (tx: Tx, ctx: TenantContext, entity: LegalEn
 const yearIn = (y: number) => Number.isInteger(y) && y >= 2000 && y <= 2100;
 
 const BatchBasis = z.object({ source: z.union([z.enum(PRICE_SOURCES), z.literal("")]), price: z.string().trim().max(20), costs: z.string().trim().max(20), reason: z.string().trim().max(500) });
-export const SaveValues = z.object({ year: z.number().int(), values: z.record(z.string(), z.string().trim().max(20)), batches: z.record(z.string(), BatchBasis).default({}) });
+export const SaveValues = z.object({
+  year: z.number().int(),
+  values: z.record(z.string(), z.string().trim().max(20)),
+  reasons: z.record(z.string(), z.string().trim().max(500)).default({}), // T131: a stock line's, read with its value
+  batches: z.record(z.string(), BatchBasis).default({}),
+});
 
 /**
  * FC5, FQ20: saves the owner's current value of stock lines (the whole line, in dirhams); an empty one removes it, so
- * the line is at cost again. Only a line valued at cost takes one. FC4, FQ20 (T130): a meat batch open on the last day
- * takes a basis in `batches` (`confirmBasis`: the price's source, its price per kg or per head, the point-of-sale
+ * the line is at cost again. Only a line valued at cost takes one. T131: a value below cost needs its reason in
+ * `reasons` (`stockValueReason`); a reason without a provision is not kept. FC4, FQ20 (T130): a meat batch open on
+ * the last day takes a basis in `batches` (`confirmBasis`: the price's source, its price per kg or per head, the point-of-sale
  * costs, the reason; no source: back to the suggestion), never a whole value. FC5, FQ18 (T113): a farm's value per egg
  * (in dirhams, to the centime), for eggs that post (with the PCA). FC6 (T114): a layer or pullet batch's current value of one bird, under the simplified
  * method. Owner only, audited per line. Once the year's close run has posted, frozen as the
  * count (FCX4), except a value given to a line the run now refuses without one (a batch or eggs of the last day
- * synced after it, a batch's provision still to confirm). Returns how many lines changed.
+ * synced after it, a batch's provision still to confirm, a stock's provision without its reason). Returns how many
+ * lines changed.
  */
 export async function saveYearEndValues(
   ctx: TenantContext,
@@ -209,20 +218,24 @@ export async function saveYearEndValues(
     const day = countDay(parsed.data.year, entity.fiscalYearStartMonth);
     const hens = await hensAtClose(tx, ctx, entity, fiscalYearOf(day, entity.fiscalYearStartMonth));
     const batches = new Map((await batchLinesAtClose(tx, ctx, entity, day)).filter((b) => b.valued).map((b) => [b.id, b]));
-    const lines = new Map<string, { kind: "stock" | "eggs" | "hens"; current: bigint | null; missing?: boolean }>([
-      ...(await stockLinesAtClose(tx, ctx, entity, day)).flatMap((l) => (l.cost === null ? [] : [[l.id, { kind: "stock" as const, current: l.current }] as const])),
+    const lines = new Map<string, { kind: "stock" | "eggs" | "hens"; current: bigint | null; missing?: boolean; toConfirm?: boolean; cost?: bigint; reason?: string | null }>([
+      ...(await stockLinesAtClose(tx, ctx, entity, day)).flatMap((l) =>
+        l.cost === null ? [] : [[l.id, { kind: "stock" as const, current: l.current, cost: l.cost, reason: l.reason, toConfirm: l.toConfirm }] as const],
+      ),
       ...(await eggLinesAtClose(tx, ctx, entity, day)).flatMap((e) => (e.posted ? [[e.farmId, { kind: "eggs" as const, current: e.perEgg, missing: e.missing }] as const] : [])),
       ...(hens.method === "simplified" ? hens.lines.map((h) => [h.id, { kind: "hens" as const, current: h.perBird, missing: h.missing }] as const) : []),
     ]);
-    const changes: { id: string; kind: "stock" | "eggs" | "hens"; value: bigint | null }[] = [];
+    const changes: { id: string; kind: "stock" | "eggs" | "hens"; value: bigint | null; reason: string | null }[] = [];
     for (const [id, text] of Object.entries(parsed.data.values)) {
       const line = lines.get(id);
       if (!line) return fail("INVALID_INPUT"); // not a valued stock line, farm with eggs or flock of this organisation
       const value = text === "" ? null : parseCentimes(text);
       if (text !== "" && value === null) return fail("INVALID_INPUT");
-      if (value === line.current) continue;
-      if (frozen && !(line.missing && value !== null)) return fail("COUNT_FROZEN"); // after the run: a missing value only
-      changes.push({ id, kind: line.kind, value });
+      const reason = line.cost === undefined ? ok(null) : stockValueReason(line.cost, value, parsed.data.reasons[id] || null); // T131
+      if (value === line.current && reason.ok && reason.value === (line.reason ?? null)) continue;
+      if (frozen && !((line.missing || line.toConfirm) && value !== null)) return fail("COUNT_FROZEN"); // after the run: what it refuses only
+      if (!reason.ok) return reason; // also an unchanged value typed before T131: its reason first
+      changes.push({ id, kind: line.kind, value, reason: reason.value });
     }
     const confirmed: { line: BatchAtClose; basis: ConfirmedBasis | null }[] = [];
     for (const [id, typed] of Object.entries(parsed.data.batches)) {
@@ -237,7 +250,7 @@ export async function saveYearEndValues(
       if (frozen && !((line.missing || line.toConfirm) && basis.value !== null)) return fail("COUNT_FROZEN"); // after the run: what it refuses only
       confirmed.push({ line, basis: basis.value });
     }
-    for (const { id, kind, value } of changes) {
+    for (const { id, kind, value, reason } of changes) {
       const key = { legalEntityId_day_subjectId: { legalEntityId: entity.id, day: date(day), subjectId: id } };
       const before = await tx.yearEndValue.findUnique({ where: key });
       const row =
@@ -245,15 +258,16 @@ export async function saveYearEndValues(
           ? await tx.yearEndValue.delete({ where: key }) // removed: it was there (value ≠ current)
           : await tx.yearEndValue.upsert({
               where: key,
-              create: { id: uuidv7(), organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind, subjectId: id, valueCentimes: value, updatedBy: ctx.userId },
-              update: { valueCentimes: value, updatedBy: ctx.userId },
+              create: { id: uuidv7(), organizationId: ctx.organizationId, legalEntityId: entity.id, day: date(day), kind, subjectId: id, valueCentimes: value, reason, updatedBy: ctx.userId },
+              update: { valueCentimes: value, reason, updatedBy: ctx.userId },
             });
+      const stock = kind === "stock"; // T131: a stock line's reason in the audit
       await audit(tx, ctx, {
         entity: "YearEndValue",
         entityId: row.id,
         action: value === null ? "delete" : before ? "update" : "create",
-        before: before ? { day, subjectId: id, valueCentimes: String(before.valueCentimes) } : null,
-        after: value === null ? null : { day, subjectId: id, valueCentimes: String(value) },
+        before: before ? { day, subjectId: id, valueCentimes: String(before.valueCentimes), ...(stock && { reason: before.reason }) } : null,
+        after: value === null ? null : { day, subjectId: id, valueCentimes: String(value), ...(stock && { reason }) },
       }); // a web action, not a sync mutation: no mutation id
     }
     for (const { line, basis } of confirmed) {

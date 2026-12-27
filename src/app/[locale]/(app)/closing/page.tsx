@@ -27,7 +27,8 @@ const MESSAGES: MessagePath[] = ["Close", "Files", "Nav", "Offline", "Sync.refus
 // SPEC-finance FCX4 (T103), FCX2: "Préparer la clôture", online like /books. Each kind's year-end entry, OD on the
 // fiscal year's last day, as the run would post it; the owner posts it, the manager and the accountant read it.
 // FCX6 (T104): whether the year is closed, for everyone who reads it; the owner closes or reopens it.
-// FC5 (T108): the stock lines the "stock" entry values, where the owner types a lower current value until the run posts.
+// FC5 (T108): the stock lines the "stock" entry values, where the owner types a lower current value until the run posts;
+// T131: under each, the reason for its provision.
 // FC4 (T109): the batches the "batch" entry values, the same way; the run refuses while one has no current value.
 // FC4, FQ20 (T130): under each meat batch, the weighing and last sale used, then its price source in the PCA's order
 // (a published market price first), the price, the point-of-sale costs, the reason and the price's proof.
@@ -62,7 +63,7 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   const money = (c: bigint) => (c === 0n ? "" : formatMoney(c));
   const manage = can(ctx.value, "finance.manage");
   const owner = manage && !frozen; // the manager and the accountant read (FCX1)
-  const typeable = (l: { missing: boolean; toConfirm?: boolean }) => owner || (manage && (l.missing || l.toConfirm === true)); // after the run: what it still refuses (FCX4)
+  const typeable = (l: { missing?: boolean; toConfirm?: boolean }) => owner || (manage && (l.missing === true || l.toConfirm === true)); // after the run: what it still refuses (FCX4)
   const quantity = (l: CloseStockView) => (l.unit === "kg" ? formatKg(l.quantity, true) : `${formatCount(l.quantity)} ${t(`Stock.units.${l.unit}`)}`);
   const label = (l: CloseStockView) => `${t(`Stock.kinds.${l.kind}`)} · ${l.name}${l.lot ? ` · ${l.lot}` : ""}`;
   const typed = (c: bigint | null) => (c === null ? "" : typedCentimes(c));
@@ -73,8 +74,27 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
       <p className="max-w-prose pb-2">{text}</p>
     </details>
   );
+  const input = "min-h-11 rounded-lg border border-muted bg-card px-2 lg:min-h-9";
+  // T131: the reason for a stock line's provision, typed by the owner, read by the manager and the accountant.
+  const reasonRow = (l: CloseStockView) => (
+    <tr className="border-t border-line/50">
+      <td colSpan={5} className="p-2 pt-0">
+        <div role="group" aria-label={label(l)} className="flex max-w-prose flex-col gap-2 text-sm">
+          {typeable(l) ? (
+            <label className="flex flex-col gap-1">
+              {t("Close.reason")}
+              <input key={`r:${l.id}:${l.reason}`} name={`reason:${l.id}`} defaultValue={l.reason ?? ""} maxLength={500} dir="auto" className={input} />
+            </label>
+          ) : (
+            l.reason && <p>{t("Close.reason")} {l.reason}</p>
+          )}
+          {l.toConfirm && <p className="font-medium text-alert-fg">{t("Close.stockToConfirm")}</p>}
+        </div>
+      </td>
+    </tr>
+  );
   const stockTable = stocks.length > 0 && (
-    <ValuesForm year={year} write={owner}>
+    <ValuesForm year={year} write={stocks.some((l) => l.cost !== null && typeable(l))}>
       {frozen && <p className="text-sm font-semibold">{t("Close.valuesFrozen")}</p>}
       <div className={tableScroll}>
         <table className={dataTable} aria-label={t("Close.stocks")}>
@@ -89,12 +109,13 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
           </thead>
           <tbody>
             {stocks.map((l) => (
-              <tr key={l.id} className="border-t border-line">
+              <Fragment key={l.id}>
+              <tr className="border-t border-line">
                 <td className="p-2">{label(l)}<span className="block text-sm text-ink-2">{l.farm}</span></td>
                 <Num className="whitespace-nowrap">{quantity(l)}</Num>
                 <Num className="whitespace-nowrap">{l.cost === null ? <span dir="auto">{t("Close.notValued")}</span> : formatMoney(l.cost)}</Num>
                 <td className="p-2 text-end tabular-nums whitespace-nowrap">
-                  {owner && l.cost !== null ? (
+                  {typeable(l) && l.cost !== null ? (
                     <input key={`${l.id}:${l.current}`} name={`value:${l.id}`} defaultValue={typed(l.current)} inputMode="decimal" dir="ltr" aria-label={t("Close.currentValueOf", { line: label(l) })} className="w-32 min-h-11 rounded-lg border border-muted bg-card px-2 text-end lg:min-h-9" />
                   ) : (
                     <bdi dir="ltr">{l.current === null ? "" : formatMoney(l.current)}</bdi>
@@ -102,6 +123,8 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
                 </td>
                 <Num className="whitespace-nowrap">{money(l.provision)}</Num>
               </tr>
+              {l.cost !== null && (typeable(l) || l.reason || l.toConfirm) && reasonRow(l)}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -113,7 +136,6 @@ async function CloseView({ searchParams }: { searchParams: Search }) {
   // left out and how the cost was split between the birds present and the birds sold.
   const batchLabel = (b: CloseBatchView) => `${b.houseName} · ${t(`Types.${b.species}`)}`;
   const perUnit = (b: CloseBatchView) => t(`Close.per.${b.unit}`);
-  const input = "min-h-11 rounded-lg border border-muted bg-card px-2 lg:min-h-9";
   // T130: what the current value rests on, typed by the owner, read by the manager and the accountant.
   const basisRow = (b: CloseBatchView) => (
     <tr className="border-t border-line/50">

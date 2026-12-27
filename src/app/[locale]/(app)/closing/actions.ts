@@ -19,6 +19,7 @@ export async function runCloseAction(_: CloseState, form: FormData): Promise<Clo
 
 /**
  * FC5, FQ20: the owner's current values of the stock lines (`value:<item>`); an empty one puts the line back at cost.
+ * T131: a stock line's reason for its provision (`reason:<item>`).
  * FC4 (T130): each meat batch's basis, `source:`, `price:`, `costs:` and `reason:<batch>` (no source checked: none).
  */
 export async function saveValuesAction(_: CloseState, form: FormData): Promise<CloseState> {
@@ -29,7 +30,8 @@ export async function saveValuesAction(_: CloseState, form: FormData): Promise<C
   const batches = Object.fromEntries(
     [...form.keys()].flatMap((k) => (k.startsWith("price:") ? [k.slice(6)] : [])).map((id) => [id, { source: text(`source:${id}`), price: text(`price:${id}`), costs: text(`costs:${id}`), reason: text(`reason:${id}`) }]),
   );
-  const saved = await saveYearEndValues(ctx.value, { year: Number(form.get("year")), values, batches });
+  const reasons = Object.fromEntries(Object.keys(values).flatMap((id) => (form.has(`reason:${id}`) ? [[id, text(`reason:${id}`)]] : [])));
+  const saved = await saveYearEndValues(ctx.value, { year: Number(form.get("year")), values, reasons, batches });
   if (!saved.ok) return { messageKey: `errors.${saved.error}` };
   refresh();
   return { ok: true, messageKey: "Close.valuesSaved" };

@@ -6,7 +6,7 @@ import type { Posting } from "@/modules/finance/domain/posting";
 import type { ItemKind, Unit } from "@/modules/inventory/shared";
 
 // SPEC-finance FC5 (T108): bought stock at the close, counted (else book) quantity × the weighted average cost on the
-// fiscal year's last day (S5), and a provision where the owner typed a lower current value (FQ20).
+// fiscal year's last day (S5), and a provision where the owner typed a lower current value (FQ20), with its reason (T131).
 
 /**
  * §5 "Bought stock by kind": the stock account follows the purchase's family (FN6, `CHARGE_BY_ITEM` in posting.ts) and
@@ -36,21 +36,36 @@ export function stockAtCloseValue(cost: bigint, current: bigint | null): { value
 
 type ItemIn = { id: string; farmId: string; kind: ItemKind; name: string; unit: Unit; lot: string | null; onHand: number };
 
-/** A stock line at the close. `cost` null: not valued (nothing left, or no purchase cost to value it at). */
-export type StockAtClose = ItemIn & { quantity: number; cost: bigint | null; current: bigint | null; value: bigint; provision: bigint };
+/**
+ * A stock line at the close. `cost` null: not valued (nothing left, or no purchase cost to value it at). T131:
+ * `reason` the owner's for a provision; `toConfirm`: a provision without one (a value typed before T131), which the
+ * run refuses to post.
+ */
+export type StockAtClose = ItemIn & { quantity: number; cost: bigint | null; current: bigint | null; reason: string | null; value: bigint; provision: bigint; toConfirm: boolean };
 
 /**
  * Each item on the count day: the quantity counted (FC3), else the book one, × the item's average cost that day (its
- * value ÷ its book quantity), half up to the centime; with the owner's current value, if any.
+ * value ÷ its book quantity), half up to the centime; with the owner's current value and its reason, if any.
  */
-export function stocksAtClose(items: readonly ItemIn[], values: ReadonlyMap<string, bigint>, counted: ReadonlyMap<string, number>, current: ReadonlyMap<string, bigint>): StockAtClose[] {
+export function stocksAtClose(items: readonly ItemIn[], values: ReadonlyMap<string, bigint>, counted: ReadonlyMap<string, number>, current: ReadonlyMap<string, bigint>, reasons: ReadonlyMap<string, string> = new Map()): StockAtClose[] {
   return items.map((i) => {
     const quantity = counted.get(i.id) ?? i.onHand;
     const worth = values.get(i.id) ?? 0n;
     const cost = quantity > 0 && i.onHand > 0 && worth > 0n ? divHalfUp(worth * BigInt(quantity), BigInt(i.onHand)) : null;
     const typed = current.get(i.id) ?? null;
-    return { ...i, quantity, cost, current: typed, ...(cost === null ? { value: 0n, provision: 0n } : stockAtCloseValue(cost, typed)) };
+    const reason = reasons.get(i.id) ?? null;
+    const at = cost === null ? { value: 0n, provision: 0n } : stockAtCloseValue(cost, typed);
+    return { ...i, quantity, cost, current: typed, reason, ...at, toConfirm: at.provision > 0n && !reason };
   });
+}
+
+/**
+ * T131 (the accountant's opinion of 2026-12-16, CGI art. 10-I-F-2°): a current value below a bought stock's cost needs
+ * the reason for its provision, what loses value and why. The reason kept: the one typed for a provision, none without.
+ */
+export function stockValueReason(cost: bigint, current: bigint | null, reason: string | null): Result<string | null, "PROVISION_REASON_REQUIRED"> {
+  if (stockAtCloseValue(cost, current).provision === 0n) return ok(null);
+  return reason ? ok(reason) : fail("PROVISION_REASON_REQUIRED");
 }
 
 const sum = (into: Map<string, bigint>, account: string, amount: bigint) => into.set(account, (into.get(account) ?? 0n) + amount);

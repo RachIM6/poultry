@@ -477,6 +477,16 @@ Decisions (2026-11-09, taken without asking): only the sale of the last birds cl
 **Files:** depends on findings
 **Size:** M
 
+### T139: Dependency advisories
+**Description:** Clear the advisories `pnpm audit` reports, all in transitive dependencies, with the smallest safe change: a patch or minor upgrade of the direct dependency first, otherwise an override inside the major the parent asks for.
+
+**AC:**
+- [x] `pnpm audit` reports none, 2026-12-28 (branch `chore/t139-dependency-advisories`). Before: `8 vulnerabilities found`, `Severity: 1 low | 2 moderate | 3 high | 2 critical`. After: `No known vulnerabilities found`. No direct upgrade inside the current majors fixes any of them, so seven new overrides in `pnpm-workspace.yaml` and one raised (typescript-estree's minimatch): cross-spawn 7.1.2, mysql2 3.27.0, vite 7.3.8, semver 6.3.2 and 7.8.6, minimatch 11.0.28. None is loaded by the running server with outside input. Table, paths and when each override can go: [docs/dependencies.md](../docs/dependencies.md).
+- [ ] The full CI (build, service-worker and PWA e2e) on the change; `pnpm audit` is not a CI step.
+
+**Files:** `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `docs/dependencies.md`
+**Size:** S
+
 ### T26: Pilot deployment
 **Description:** Deploy staging and pilot environments with the hosting chosen in OQ1 (ADR-007 superseded). Plug in the production OTP provider (OQ2), set up backups, add a demo-farm seed, and write a one-page quick guide in AR and FR. Since 2026-11-24 the client demo runs on Vercel + Supabase with synthetic data and password login (ADR-015, ADR-016); the AC below that are still open are the owner's or the real host's.
 **AC:**

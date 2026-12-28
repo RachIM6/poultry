@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { v7 as uuidv7 } from "uuid";
-import { farmDaysAgo, ownerWithFarm, pushAs, scopeRemembered } from "./auth";
+import { farmDaysAgo, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
+import { orgOf } from "./screens";
 
 // SPEC-finance §9 "Default cash box and bank account" (browser part): a sale paid in cash and a purchase paid by
 // transfer name no account; they land on the farm's cash box and bank account, so /treasury shows a balance per account
@@ -90,4 +91,48 @@ test("« Payer » and « Apport ou retrait » open their forms in a sheet", asyn
   await apport.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("status")).toHaveText("Opération enregistrée.");
   await expect(page.getByRole("list", { name: "Soldes" }).getByRole("listitem").filter({ hasText: "Caisse ferme" })).toContainText(/200,00\sDH/);
+});
+
+// T137 (SPEC-finance FN6): the owner takes cash to the bank with « Virement entre comptes », in a sheet; both balances
+// move and the transfer is listed. The accountant reads the list without the form (SPEC-m5 PA5); a worker gets nothing.
+// Rules: finance/treasury.int.test.ts "records a transfer from /treasury's form…".
+test("the owner records a transfer between two accounts; the accountant only reads it", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage des Virements");
+  await scopeRemembered(page);
+  await pushAs(page, [
+    { type: "finance.createTreasuryAccount", payload: { id: crypto.randomUUID(), kind: "cash", name: "Caisse ferme" } },
+    { type: "finance.createTreasuryAccount", payload: { id: crypto.randomUUID(), kind: "bank", name: "Banque Populaire" } },
+  ]);
+
+  await page.goto("/fr/treasury");
+  const transfers = page.getByRole("table", { name: "Virements récents" });
+  await expect(transfers).toHaveCount(0); // none yet: no list
+  await page.getByRole("button", { name: "Virement entre comptes" }).click();
+  const sheet = page.getByRole("dialog", { name: "Virement entre comptes" });
+  await sheet.getByRole("combobox", { name: /^Depuis/ }).selectOption({ label: "Caisse · Caisse ferme" });
+  await sheet.getByRole("combobox", { name: /^Vers/ }).selectOption({ label: "Banque · Banque Populaire" });
+  await sheet.getByLabel("Montant (DH)").fill("1 500");
+  await sheet.getByRole("button", { name: "Enregistrer le virement" }).click();
+  await expect(page.getByRole("status")).toHaveText("Virement enregistré.");
+  await expect(sheet).toHaveCount(0);
+  const balances = page.getByRole("list", { name: "Soldes" }).getByRole("listitem");
+  await expect(balances).toHaveText([/^Banque · Banque Populaire\s*1.500,00\sDH$/, /^Caisse · Caisse ferme\s*−1.500,00\sDH$/, /^Total disponible\s*0,00\sDH$/]);
+  const row = transfers.getByRole("row").nth(1);
+  await expect(row).toContainText("Caisse ferme");
+  await expect(row).toContainText("Banque Populaire");
+  await expect(row).toContainText(/1.500,00\sDH/);
+
+  await page.goto("/ar/treasury");
+  await expect(page.getByRole("button", { name: "تحويل بين الحسابات" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "آخر التحويلات" })).toBeVisible();
+
+  await query(`UPDATE "Membership" SET role = 'accountant' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto("/fr/treasury");
+  await expect(transfers.getByRole("row").nth(1)).toContainText("Banque Populaire");
+  await expect(page.getByRole("button", { name: "Virement entre comptes" })).toHaveCount(0);
+  await query(`UPDATE "Membership" SET role = 'worker' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.reload();
+  await expect(page.getByText("La trésorerie est réservée au propriétaire, au gérant et au comptable.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Virement entre comptes" })).toHaveCount(0);
 });

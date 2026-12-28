@@ -1568,7 +1568,12 @@
     "associateOpen": "Apport ou retrait",
     "month": "Mois",
     "previousMonth": "Mois précédent",
-    "nextMonth": "Mois suivant"
+    "nextMonth": "Mois suivant",
+    "transferFrom": "Depuis",
+    "transferTo": "Vers",
+    "transferSave": "Enregistrer le virement",
+    "transferSaved": "Virement enregistré.",
+    "transfers": "Virements récents"
   },
   "Bank": {
     "forbidden": "Le rapprochement bancaire est réservé au propriétaire, au gérant et au comptable.",

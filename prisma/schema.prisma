@@ -528,7 +528,7 @@ model StockItem {
   organizationId    String    @db.Uuid
   farmId            String    @db.Uuid
   productId         String? // reference-data catalogue, when the item is one of its products
-  kind              String // feed | vaccine | medicine | litter | gas | other | packaging_lost | packaging_returnable
+  kind              String // feed | vaccine | medicine | disinfectant | litter | gas | other | packaging_lost | packaging_returnable
   name              String
   unit              String // kg (stored in grams) | dose | ml | unit
   lot               String?

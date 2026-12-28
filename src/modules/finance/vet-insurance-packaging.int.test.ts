@@ -30,12 +30,13 @@ describe("vet fees, insurance, packaging and vaccines on their accounts (T128)",
       m("inventory.createStockItem", { id: ids.trays, farmId: ids.farm, productId: null, kind: "packaging_lost", name: "Alvéoles 30 œufs", unit: "unit", lot: null, expiresOn: null }),
       m("inventory.createStockItem", { id: ids.crates, farmId: ids.farm, productId: null, kind: "packaging_returnable", name: "Caisses consignées", unit: "unit", lot: null, expiresOn: null }),
       m("inventory.createStockItem", { id: ids.vaccine, farmId: ids.farm, productId: null, kind: "vaccine", name: "HB1", unit: "dose", lot: "L7", expiresOn: "2027-06-30" }),
+      m("inventory.createStockItem", { id: ids.disinfectant, farmId: ids.farm, productId: null, kind: "disinfectant", name: "Désinfectant", unit: "unit", lot: null, expiresOn: null }),
     );
   const purchase = (stockItemId: string, supplierId: string, quantity: number, unitPriceCentimes: string) =>
     m("inventory.recordPurchase", { id: uuidv7(), movementId: uuidv7(), supplierId, stockItemId, day: "2026-03-02", quantity, unitPriceCentimes, paidCentimes: "0", dueOn: null });
   const expense = (box: string, category: string, amountCentimes: string) => ({ id: uuidv7(), day: "2026-03-03", category, amountCentimes, vatCentimes: "0", paidFrom: "cash", treasuryId: box, note: null, batchId: null, serviceMonth: null });
-  const a = { box: uuidv7(), farm: uuidv7(), supplier: uuidv7(), trays: uuidv7(), crates: uuidv7(), vaccine: uuidv7() };
-  const b = { box: uuidv7(), farm: uuidv7(), supplier: uuidv7(), trays: uuidv7(), crates: uuidv7(), vaccine: uuidv7() };
+  const a = { box: uuidv7(), farm: uuidv7(), supplier: uuidv7(), trays: uuidv7(), crates: uuidv7(), vaccine: uuidv7(), disinfectant: uuidv7() };
+  const b = { box: uuidv7(), farm: uuidv7(), supplier: uuidv7(), trays: uuidv7(), crates: uuidv7(), vaccine: uuidv7(), disinfectant: uuidv7() };
 
   beforeAll(async () => {
     const { accounts } = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
@@ -43,8 +44,8 @@ describe("vet fees, insurance, packaging and vaccines on their accounts (T128)",
     [withPca, noPca] = await twoTenants();
     expect(await changeAccountingChoices(withPca, (await listLegalEntities(withPca))[0].id, { books: "ledger", pcaOverlay: true, fiscalYearStartMonth: 1 })).toMatchObject({ ok: true });
     expect(await changeAccountingChoices(noPca, (await listLegalEntities(noPca))[0].id, { books: "ledger", pcaOverlay: false, fiscalYearStartMonth: 1 })).toMatchObject({ ok: true });
-    expect(await setUp(withPca, a)).toEqual(Array(6).fill("applied"));
-    expect(await setUp(noPca, b)).toEqual(Array(6).fill("applied"));
+    expect(await setUp(withPca, a)).toEqual(Array(7).fill("applied"));
+    expect(await setUp(noPca, b)).toEqual(Array(7).fill("applied"));
   });
 
   it("posts a packaging purchase by its use, 61231 lost or 61232 recoverable non identifiable, in both charts (FQ26)", async () => {
@@ -67,6 +68,18 @@ describe("vet fees, insurance, packaging and vaccines on their accounts (T128)",
     await postPending(withPca);
     expect(await linesOf("inventory", (off.payload as { id: string }).id)).toEqual([["6121", 240_000n, 0n], ["4411", 0n, 240_000n]]);
     expect(await linesOf("inventory", (on.payload as { id: string }).id)).toEqual([["612123", 240_000n, 0n], ["4411", 0n, 240_000n]]);
+  });
+
+  // T143: FN6's « Vaccine / medicine / disinfectant purchase | 612123 », its own kind, no lot needed
+  it("posts a disinfectant purchase on 612123 with the PCA, on 6121 without it, as the vaccines", async () => {
+    const on = purchase(a.disinfectant, a.supplier, 4, "35000"); // 4 cans at 350,00
+    const off = purchase(b.disinfectant, b.supplier, 4, "35000");
+    expect(await statuses(withPca, on)).toEqual(["applied"]);
+    expect(await statuses(noPca, off)).toEqual(["applied"]);
+    await postPending(withPca);
+    await postPending(noPca);
+    expect(await linesOf("inventory", (on.payload as { id: string }).id)).toEqual([["612123", 140_000n, 0n], ["4411", 0n, 140_000n]]);
+    expect(await linesOf("inventory", (off.payload as { id: string }).id)).toEqual([["6121", 140_000n, 0n], ["4411", 0n, 140_000n]]);
   });
 
   it("posts an insured expense on its contract's 6134 leaf, 61348 without one, and the vet's fee on 613651 / 61365 (FQ24)", async () => {

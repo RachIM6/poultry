@@ -48,6 +48,18 @@ describe("default posting rules (SPEC-finance FN6)", () => {
     }
   });
 
+  // FN6 (T143): « Vaccine / medicine / disinfectant purchase | 612123 »; "other" stays on 61221
+  it("posts a disinfectant purchase on 612123, as vaccines and medicines; other on 61221", () => {
+    const charged = (itemKind: string) => postingOf({ type: "purchase", id: "p", day, itemKind, amount: 50_000n, paid: 0n })?.lines;
+    for (const [itemKind, account] of [["disinfectant", "612123"], ["vaccine", "612123"], ["medicine", "612123"], ["other", "61221"]]) {
+      expect(charged(itemKind), itemKind).toEqual([
+        { account, debit: 50_000n, credit: 0n },
+        { account: "4411", debit: 0n, credit: 50_000n },
+      ]);
+    }
+    expect(inChart(postingOf({ type: "purchase", id: "p", day, itemKind: "disinfectant", amount: 100n, paid: 0n })!, everything, cgncOnly)?.lines[0].account).toBe("6121"); // FQ29
+  });
+
   it("posts the chicks bought at placement: D 612121 / C 4411", () => {
     expect(postingOf({ type: "chicks", id: "b", day, amount: 4_400_000n })?.lines.map((l) => l.account)).toEqual(["612121", "4411"]);
   });

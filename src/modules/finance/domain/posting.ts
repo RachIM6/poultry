@@ -37,6 +37,7 @@ const CHARGE_BY_ITEM: Record<string, string> = {
   feed: "612122", // Aliments de bétail
   vaccine: "612123", // Produits vétérinaires et autres produits de défense des animaux; 6121 with the PCA off (FQ29)
   medicine: "612123",
+  disinfectant: "612123", // FN6 « Vaccine / medicine / disinfectant purchase » (T143): a « produit de défense des animaux », as vaccines
   litter: "61221", // Achats de matières et fournitures
   gas: "61223", // Combustibles
   other: "61221", // FN6 has no rule for "other": matières et fournitures until the accountant says otherwise

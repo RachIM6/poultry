@@ -223,6 +223,21 @@ Notes: the screens are one static, precached page (`/[locale]/farms`, a farm ope
 **Files:** `src/modules/farm-registry/{schema,service,index}.ts`, `src/app/[locale]/farms/*`, `prisma/schema.prisma`
 **Size:** M
 
+### T141: A refused mutation keeps nothing (X1, FN6)
+**Description:** `decide` recorded a handler's `fail` as rejected in the same transaction, which then committed: a row written before the refusal stayed on the server while the phone was told it was refused. Branch `fix/t141-refusal-after-write`.
+**AC:**
+- [x] A handler that writes then returns `fail` with message values: after the push nothing of it is kept, the result is `rejected` with its code and values, the same mutation id replays the rejection without applying, and the next mutation of the push applies. (`src/lib/sync/server.int.test.ts` "keeps nothing a handler wrote before refusing".)
+- [x] A real case: a quick expense whose VAT equals its amount, for a VAT-registered entity, and a transfer with no legal entity to post into, leave no expense, transfer, journal entry, audit or change row. (`src/modules/finance/treasury.int.test.ts` "keeps no expense or transfer whose posting is refused".)
+
+Audit of every registered mutation (registry, wrappers included). Paths that wrote, then could return a refusal:
+- `finance.recordExpense`: `tx.expense.create` (`finance/application/treasury.ts:180`), then `postNow`'s refusal (`:182`, from `postEntry`). Reachable: VAT equal to the amount on a VAT-registered entity passes `checkedExpense` (it refuses only VAT above the amount), the charge line is then 0 and `checkEntry` refuses it (`ONE_SIDE_PER_LINE`); the expense stayed, unposted, and the phone's retry got `ALREADY_EXISTS`. Also a month locked between `postNow`'s and `postEntry`'s reads (`PERIOD_LOCKED`).
+- `finance.recordTransfer`: `tx.treasuryTransfer.create` (`treasury.ts:283`), and the first entry's `saveEntry` and audit when the second posting fails, then `postNow`'s refusal (`:285`). Reachable only through the same month-lock race; `NOT_FOUND` (no legal entity) is a state the app never makes. `recordTransferOnline` was already safe (`atomically`).
+- `flock.transferToLaying`: the culled birds' entry, change and audit (`flock/application/transfer.ts:67-69`), then `closeBatch`'s refusal (`:72`). Not reachable: `close()` repeats the day check `checkTransfer` passed, on the same batch, with a clock that only moves forward.
+- Every other mutation refuses before its first write, or throws (`correctPlacement`'s and `reopenBatch`'s second module throw `Rejection`). None relies on a write kept behind a refusal.
+
+Decided: one change in `src/lib/sync/server.ts` rather than one per handler. Push turns every rejected outcome into a thrown `Rejection` (now carrying the message values), so the transaction, the claim of the mutation id included, rolls back, and the rejection is recorded in a fresh transaction, as a thrown `Rejection` already was: a replay of the id returns it, a concurrent push of the same id waits on the claim as before. Cost: a refused mutation takes a second transaction. `decide` itself is unchanged, so `src/ops/demo`, which batches many mutations to one transaction and stops at any refusal, is unaffected.
+**Size:** S
+
 ### ✅ Checkpoint C (high risk)
 - [ ] Real Android phone + installed iPhone: offline for a day, edit, reload, go online, converge. No loss, no duplicates.
 - [ ] **ADR-003 set to Accepted, or revised.**

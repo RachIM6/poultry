@@ -12,6 +12,7 @@ import { defineMutation, pull, push, recordChange, type SyncRegistry } from "./s
 // Test-only entity until farms arrive (T10): a note with a money field.
 type Note = { text: string; priceCentimes?: string };
 let failNext = false;
+let refusals = 0;
 const registry: SyncRegistry = {
   mutations: {
     "test.saveNote": defineMutation({
@@ -33,6 +34,18 @@ const registry: SyncRegistry = {
       async apply(tx, ctx, { id }) {
         await recordChange(tx, ctx, "note", id, null);
         return ok(undefined);
+      },
+    }),
+    "test.refuseAfterWriting": defineMutation({
+      schema: z.object({ id: z.uuid() }),
+      action: "organization.read",
+      async apply(tx, ctx, { id }, meta) {
+        // A refusal found once the handler has written (T141): the note, its change and its audit.
+        refusals++;
+        await recordChange(tx, ctx, "note", id, { text: "half written" });
+        await tx.auditEvent.create({ data: { organizationId: ctx.organizationId, userId: ctx.userId, entity: "note", entityId: id, action: "save", mutationId: meta.mutationId } });
+        const refused = { ok: false as const, error: "STOCK_SHORT", available: 3, days: ["2026-10-01", "2026-10-02"] };
+        return refused;
       },
     }),
     "test.takenId": defineMutation({
@@ -118,6 +131,18 @@ describe("sync push (ADR-003)", () => {
     expect(results.map((r) => (r.status === "rejected" ? r.messageKey : r.status))).toEqual(["applied", "errors.ALREADY_EXISTS", "applied"]);
     expect(await db.mutation.findUniqueOrThrow({ where: { id: dup.id } })).toMatchObject({ organizationId: a.organizationId, result: { status: "rejected" } });
     expect(await push(a, [dup], registry)).toEqual({ results: [{ id: dup.id, status: "rejected", messageKey: "errors.ALREADY_EXISTS" }] }); // replayed, not retried
+  });
+
+  it("keeps nothing a handler wrote before refusing, records the refusal with its values, replays it and applies what follows (T141)", async () => {
+    const note = uuid();
+    const [refused, after] = [mutation("test.refuseAfterWriting", { id: note }), save(uuid(), "after")];
+    const rejection = { id: refused.id, status: "rejected", messageKey: "errors.STOCK_SHORT", messageValues: { available: 3, days: "2026-10-01,2026-10-02" } };
+    expect((await push(a, [refused, after], registry)).results).toEqual([rejection, { id: after.id, status: "applied" }]);
+    expect(await db.change.count({ where: { entityId: note } })).toBe(0);
+    expect(await db.auditEvent.count({ where: { mutationId: refused.id } })).toBe(0);
+    expect(refusals).toBe(1);
+    expect(await push(a, [refused], registry)).toEqual({ results: [rejection] }); // replayed, not applied again
+    expect(refusals).toBe(1);
   });
 
   it("applies a mutation that runs longer than Prisma's default 5 s transaction timeout", async () => {

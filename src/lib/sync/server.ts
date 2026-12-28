@@ -7,9 +7,9 @@ import type { TenantContext } from "@/lib/tenant";
 import { PULL_PAGE, SCOPE_HEADER, type MutationResult, type PullResponse, type PushedMutation, type PushResponse } from "./protocol";
 
 /**
- * One offline write, declared by its module (poultry-ddd §5). `apply` validates and decides before it writes: a
- * rejection is recorded in the same transaction, so writes made before returning `fail` would be kept. A refusal that
- * comes after writes (two modules chained in the app layer) throws `Rejection` instead.
+ * One offline write, declared by its module (poultry-ddd §5). `apply` returns `fail` to refuse it, before or after it
+ * has written: push rolls the transaction back, then records the rejection on its own (T141), so nothing is kept.
+ * Throwing `Rejection` does the same.
  */
 export type MutationHandler<P> = {
   schema: z.ZodType<P>;
@@ -31,9 +31,9 @@ export type SyncRegistry = {
 
 export const scopeMatches = (req: Request, ctx: TenantContext) => req.headers.get(SCOPE_HEADER) === `${ctx.userId}:${ctx.organizationId}`;
 
-/** A business refusal after writes: its transaction rolls back, then it is recorded as rejected, so a replay gives it again. */
+/** A business refusal: its transaction rolls back, then it is recorded as rejected, so a replay gives it again. */
 export class Rejection extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly values: Record<string, string | number> = {}) {
     super(code);
   }
 }
@@ -75,11 +75,17 @@ export async function push(ctx: TenantContext, mutations: PushedMutation[], regi
  * so it is recorded as rejected instead of holding the phone's outbox forever.
  */
 function applyOnce(ctx: TenantContext, m: PushedMutation, registry: SyncRegistry): Promise<MutationResult> {
-  const attempt = () => claimed(ctx, m, (tx) => decide(tx, ctx, m, registry));
+  const attempt = () =>
+    claimed(ctx, m, async (tx) => {
+      const result = await decide(tx, ctx, m, registry);
+      // T141: any refusal rolls back what its handler wrote before it, then is recorded on its own (the last catch).
+      if (result.status === "rejected") throw new Rejection(result.messageKey.slice("errors.".length), result.messageValues);
+      return result;
+    });
   return attempt()
     .catch((error) => (isTakenKey(error) ? attempt() : Promise.reject(error)))
     .catch((error) => (isTakenKey(error) ? claimed(ctx, m, async () => rejected("ALREADY_EXISTS")) : Promise.reject(error)))
-    .catch((error) => (error instanceof Rejection ? claimed(ctx, m, async () => rejected(error.code)) : Promise.reject(error)));
+    .catch((error) => (error instanceof Rejection ? claimed(ctx, m, async () => rejected(error.code, error.values)) : Promise.reject(error)));
 }
 
 const isTakenKey = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";

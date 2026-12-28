@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { controlled, farmDaysAgo, farmWithBatch, ownerWithFarm, query, referenceCached, scopeRemembered } from "./auth";
+import { controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, query, referenceCached, scopeRemembered } from "./auth";
 
 // T72 (SPEC-m4 WF4, WF5): the day's tasks computed on the phone, and a routine and a one-off task added offline.
 test("a routine and a one-off task added offline join today's tasks, survive a reload and sync once", async ({ page, context }) => {
@@ -53,4 +53,27 @@ test("a routine and a one-off task added offline join today's tasks, survive a r
       [e164],
     );
   await expect.poll(server).toEqual([{ routines: 1, tasks: 1 }]);
+
+  // T142 (SPEC-m4 WF5): the routine renamed then stopped from today, the one-off task cancelled after a confirmation;
+  // both leave today's list. Rules: workforce tasks.int.test.ts.
+  await page.getByRole("button", { name: "Modifier « Contrôle des abreuvoirs »" }).click();
+  const edit = page.getByRole("form", { name: "Modifier « Contrôle des abreuvoirs »" });
+  await edit.getByLabel("Tâche").fill("Contrôle des pipettes");
+  await edit.getByRole("button", { name: "Enregistrer la tâche régulière" }).click();
+  await expect(today.nth(1)).toContainText("Contrôle des pipettes");
+  await page.getByRole("button", { name: "Arrêter « Contrôle des pipettes »" }).click();
+  await expect(page.getByText("Aucune tâche régulière pour l’instant.")).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Annuler « Recevoir le camion d’aliment »" }).click();
+  await expect(today).toHaveText([/Saisie du jour · Bâtiment 1/]);
+  await outboxEmpty(page);
+  const changed = () =>
+    query<{ title: string; stopOn: string; cancelled: boolean }>(
+      `SELECT r.title, to_char(r."stopOn", 'YYYY-MM-DD') AS "stopOn", o.cancelled FROM "Routine" r JOIN "OneOffTask" o ON o."organizationId" = r."organizationId"
+       JOIN "Membership" m ON m."organizationId" = r."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
+      [e164],
+    );
+  await expect.poll(changed).toEqual([{ title: "Contrôle des pipettes", stopOn: farmDaysAgo(0), cancelled: true }]);
+  await page.goto("/ar/tasks");
+  await expect(page.getByText("لا توجد مهام متكررة حاليا.")).toBeVisible();
 });

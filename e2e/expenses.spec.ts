@@ -142,6 +142,7 @@ test("a quick expense is cancelled; one in a locked month is refused and /sync s
   await page.goto("/fr/sync");
   await expect(page.getByRole("heading", { name: "À vérifier" })).toBeVisible();
   await expect(page.getByText("Cette période est clôturée : aucune écriture ne peut y être ajoutée.")).toBeVisible();
+  await expect(page.getByText(/^Dernière synchronisation : .*\d/)).toBeVisible(); // SPEC X1: the last sync, not « Pas encore synchronisé »
   await page.goto("/ar/sync");
   await expect(page.getByText("هذه الفترة مغلقة: لا يمكن إضافة أي قيد إليها.")).toBeVisible();
   await expect.poll(server).toEqual([{ category: "electricity" }, { category: "insurance" }]);

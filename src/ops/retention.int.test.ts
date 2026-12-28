@@ -78,6 +78,7 @@ describe("retention purge (ADR-007, docs/data-requests.md)", () => {
     ids.visitNew = await audit(a, "Visit", 4 * 365);
     ids.visitOtherOrg = await audit(b, "Visit", 30);
     ids.saleOld = await audit(a, "Sale", 20 * 365); // a supporting document's audit: kept with the books
+    ids.manureOld = await audit(a, "ManureRemoval", 20 * 365); // T135: a sale's money is an input to the postings
     ids.unknownOld = await audit(a, "sale", 20 * 365); // an entity not on the farm list: kept
   });
 
@@ -101,7 +102,7 @@ describe("retention purge (ADR-007, docs/data-requests.md)", () => {
     expect(await left(db.invitation.findMany())).toEqual([ids.invitationNew]);
     expect(await left(db.notification.findMany())).toEqual(sorted(ids.readNew, ids.unreadNew, ids.otherOrgRecent));
     expect(await db.auditEvent.findUnique({ where: { id: ids.visitOld } })).toBeNull();
-    for (const kept of [ids.visitNew, ids.visitOtherOrg, ids.saleOld, ids.unknownOld]) expect(await db.auditEvent.findUnique({ where: { id: kept } })).not.toBeNull();
+    for (const kept of [ids.visitNew, ids.visitOtherOrg, ids.saleOld, ids.manureOld, ids.unknownOld]) expect(await db.auditEvent.findUnique({ where: { id: kept } })).not.toBeNull();
 
     // The books: entries, lines and their audit untouched.
     expect({ entries: await db.journalEntry.count(), lines: await db.journalLine.count() }).toEqual(journal);

@@ -27,8 +27,8 @@ describe("can (SPEC I5)", () => {
 describe("partners (SPEC-m5 §5, ADR-013)", () => {
   const ACTIONS: Action[] = [
     "organization.read", "organization.manage", "members.manage", "farms.manage", "protocols.manage", "stock.manage", "flock.manage", "flock.record",
-    "health.manage", "health.record", "sales.manage", "money.read", "finance.record", "finance.manage", "workforce.manage", "workforce.record",
-    "workforce.validatePay", "labour.manage", "climate.record", "climate.manage", "prices.record",
+    "eggs.record", "health.manage", "health.record", "biosecurity.record", "sales.manage", "documents.manage", "money.read", "finance.record",
+    "finance.manage", "workforce.manage", "workforce.record", "workforce.validatePay", "labour.manage", "climate.record", "climate.manage", "prices.record",
   ];
   const allowed = (role: Role) => ACTIONS.filter((a) => can(as(role), a));
 

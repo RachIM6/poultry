@@ -2999,6 +2999,8 @@
     "saveManure": "Enregistrer la sortie de fumier",
     "recentManure": "Dernières sorties de fumier",
     "manureLine": "{date} : {kg} kg, {destination}",
+    "saleAmount": "Montant reçu (DH, facultatif)",
+    "amountMissing": "montant à ajouter",
     "rodentAction": "Action",
     "rodentActions": {
       "baitPlaced": "Appâts posés",
@@ -3427,6 +3429,7 @@
       "packagingReturnable": "Emballages récupérables non identifiables",
       "birdsSold": "Vente de volailles",
       "eggsSold": "Vente d’œufs",
+      "manureSold": "Vente de fumier",
       "buyers": "Ce que doivent les acheteurs",
       "doubtful": "Chèques et effets impayés",
       "suppliers": "Achats à crédit (fournisseurs)",

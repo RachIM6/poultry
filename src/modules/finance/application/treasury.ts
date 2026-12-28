@@ -122,7 +122,7 @@ async function checkedExpense(tx: Tx, ctx: TenantContext, cmd: z.output<typeof R
     if (t.kind !== cmd.paidFrom) return fail("INVALID_INPUT"); // a cash box for cash, a bank account for the bank
   }
   if (cmd.batchId && !(await batchFacts(tx, ctx, cmd.batchId))) return fail("NOT_FOUND"); // another organisation's batch
-  if (BigInt(cmd.vatCentimes) > BigInt(cmd.amountCentimes)) return fail("VAT_MORE_THAN_AMOUNT");
+  if (BigInt(cmd.vatCentimes) >= BigInt(cmd.amountCentimes)) return fail("VAT_MORE_THAN_AMOUNT"); // all VAT: a charge of 0, no entry
   return ok({
     ...cmd,
     category: cmd.category as ExpenseDto["category"],
@@ -205,10 +205,13 @@ async function changeable(tx: Tx, ctx: TenantContext, row: ExpenseRow, newDay: s
   return ok({ entity, standing });
 }
 
-/** Reverses an expense's standing entry on its own day (its month is open: checked first). */
-async function reverseStanding(tx: Tx, ctx: TenantContext, legalEntityId: string, standing: NonNullable<Awaited<ReturnType<typeof standingEntryFor>>>) {
-  const posted = await postEntry(tx, ctx, { id: uuidv7(), legalEntityId, journal: standing.journal, day: standing.day as FarmDay, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
-  if (!posted.ok) throw new Error(`expense reversal: ${posted.error}`); // the checks passed: a bug; the push retries it
+/**
+ * Reverses an expense's standing entry, if it has one, on its own day (its month is open: checked first). A month
+ * locked since is refused, and the push rolls back what was written before (T141).
+ */
+async function reverseStanding(tx: Tx, ctx: TenantContext, legalEntityId: string, standing: Awaited<ReturnType<typeof standingEntryFor>>): Promise<Result<void, PostError>> {
+  if (!standing) return ok(undefined);
+  return postEntry(tx, ctx, { id: uuidv7(), legalEntityId, journal: standing.journal, day: standing.day as FarmDay, label: "Annulation", reversesId: standing.id, lines: reversalOf(standing.lines) });
 }
 
 /**
@@ -227,10 +230,11 @@ export async function correctExpense(tx: Tx, ctx: TenantContext, cmd: z.output<t
   const after: ExpenseDto = { ...checked.value, receiptFileId: row.receiptFileId };
 
   await tx.expense.update({ where: { id: row.id }, data: expenseRow(after) });
-  if (allowed.value.standing) await reverseStanding(tx, ctx, allowed.value.entity.id, allowed.value.standing);
+  const reversed = await reverseStanding(tx, ctx, allowed.value.entity.id, allowed.value.standing);
+  if (!reversed.ok) return reversed;
   const version = (await lastSourceVersion(tx, ctx, "finance", after.id)) + 1;
   const posted = await postNow(tx, ctx, after.id, after.day, postingOfExpense(after), version, await firstPostedAt(tx, ctx, "finance", after.id));
-  if (!posted.ok) throw new Error(`expense ${after.id}: ${posted.error}`); // as above
+  if (!posted.ok) return posted; // as the reversal's refusal
   await recordChange(tx, ctx, "expense", after.id, after);
   await audit(tx, ctx, { entity: "Expense", entityId: after.id, action: "correct", before, after, ...meta });
   return ok(undefined);
@@ -244,7 +248,8 @@ export async function cancelExpense(tx: Tx, ctx: TenantContext, cmd: z.output<ty
   if (!allowed.ok) return allowed;
 
   await tx.expense.delete({ where: { id: row.id } });
-  if (allowed.value.standing) await reverseStanding(tx, ctx, allowed.value.entity.id, allowed.value.standing);
+  const reversed = await reverseStanding(tx, ctx, allowed.value.entity.id, allowed.value.standing);
+  if (!reversed.ok) return reversed;
   await recordChange(tx, ctx, "expense", row.id, null);
   await audit(tx, ctx, { entity: "Expense", entityId: row.id, action: "cancel", before: expenseDtoOf(row), ...meta });
   return ok(undefined);

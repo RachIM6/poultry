@@ -127,6 +127,7 @@ Turn what the farm already records (purchases, consumption, sales, payments) int
 - **FX2.** Workers never receive finance data from any endpoint (SPEC I5). Manager: records expenses, payments, cheques; sees all finance screens. Owner: also periods, profile, overrides, credit limits and approvals.
 - **FX3.** Finance tables are tenant-scoped and isolation-tested like every M1 table (SPEC X3).
 - **FX4.** Quick expenses can be recorded offline on the phone (they are farm events); their entry is posted after sync.
+  - Its VAT (FN9) must be below its amount: VAT equal to or above it is refused `VAT_MORE_THAN_AMOUNT`, on the form and on the server, on record and on correction (T141: VAT equal to the amount left a charge of 0, which no entry can post).
 - **FX5.** All finance strings exist in `fr.json` and `ar.json`. Account labels are French in M2; Arabic labels are added with the official translation (FQ12).
 
 ## 5. M6 requirements: accounting close

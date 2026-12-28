@@ -231,6 +231,23 @@ Done 2026-11-17 (branch `feat/t84-climate-history`), decisions taken without ask
 - A chart of the day's readings is left for later: the list answers "was it too hot this week", and a chart library would cost JS.
 **Size:** S
 
+### T133: The worker's tasks on the home (WF8)
+**Description:** the owner's decision of 2026-12-28: the tasks of the day are on "Aujourd'hui" itself, not only on `/tasks`. The read, the rule and the list with its tick move from `tasks.tsx` to `components/day-tasks.tsx` (`useDay`, `farmTasks`, `TaskList`), used by `/tasks` as before and by `MyTasks`, a section of the home (`today.tsx`: `/dashboard` and its offline shell `/today`). No new mutation, table, migration or permission.
+**AC:**
+- [x] A worker linked to an employee sees their own routine on the home ("Mes tâches du jour"), not another employee's, ticks it there offline; after a reload still offline it is still ticked; online it reaches the server once, the tasks screen shows it done ("1 faites sur 2"), and a second sync adds nothing (Playwright). (`e2e/my-tasks.spec.ts` "a worker ticks their own task on the home offline…")
+- [x] A worker who is staff but has no routine or one-off task of their own today sees no section (Playwright). (same test, before the routine is added)
+- [x] The section links to `/tasks` ("Tout voir") (same test). The list and the tick are `/tasks`' own component (`TaskList`), so the same labels, `aria-pressed` and 44 px tick button; `e2e/my-tasks.spec.ts`' first test still covers `/tasks` (the 44 px size is not measured by a test).
+- [x] Messages in French and Arabic (`Today.myTasks`); `src/i18n` tests pass.
+
+Done 2026-12-28 (branch `feat/t133-tasks-on-home`). Decided defaults, to review:
+- **Only the member's own routines and one-off tasks** are on the home: the day's entry and the vaccines are already the home's cards (one per house, for every member who records), so they are not listed a second time.
+- **Own tasks only, for every role:** a member linked to an active employee sees the tasks assigned to that employee, owner and manager included; a member who is not staff (most owners) sees nothing new, though `/tasks` shows them the whole farm's list. The roles whose phone has no routine (vet, accountant) get no section and no read.
+- **Every farm where the member is staff,** in one list (each task keeps its farm for the tick); `/tasks` shows one farm at a time.
+- **No progress card, check-in or greeting on the home:** those stay on `/tasks`, one tap away.
+- **The home reads only what the ticked tasks need** (farms, houses, batches, employees, routines, one-off tasks, ticks, reassignments), not the entry, vaccination and attendance history `/tasks` reads. `useDay` reads through `recordsOf` (one read per entity) instead of `anyOf`, for `/tasks` too: the same records.
+- Bundle sizes not measured here: `/dashboard` and `/today` have no budget test (`e2e/budget.spec.ts` covers `/login` and `/batches`, which this does not touch).
+**Size:** S
+
 ### ✅ Checkpoint M4
 - [ ] The owner gave the sources for MQ1 and MQ2 and entered them; the pilot farm's manager used routines for a week.
 - [ ] SPEC-m4 §9 criteria met. (§9.1 is `e2e/m4-journey.spec.ts`: one worker, offline, checks in, ticks a task, two readings, a power cut, synced once and not duplicated by a second sync. §9.2–9.4 are each task's tests.)
@@ -242,4 +259,4 @@ Done 2026-11-17 (branch `feat/t84-climate-history`), decisions taken without ask
 - ~~Targets per production type.~~ Done 2026-11-20 (branch `feat/climate-per-type`): a target set may name a production type; a batch is judged by the newest set for its type, else by the sets for every type (the existing ones). Ages are the birds' (`ageOfBatch`: hens placed at 18 weeks are 126 days old that day), on the server and the phone; `/climate/targets` lists the general set, then each type with its own. Routines' age windows and the task cards' ages came the same day (branch `fix/routine-age`): the birds' age too, on the phone (`dayTasks`) and the server (`batchInHouseOn`).
 - sensors and controllers (`iot`), escalation chain (MQ5, OQ2), weather alerts (external service: ask first).
 - ~~Pay posted to finance.~~ Done 2026-11-20 (branch `feat/pay-postings`), accounts confirmed by the accountant's opinion of 2026-12-16 (FQ14): an advance posts D 3431 / C 5161 (CA: M4 records no payment method, so the cash box); a validated pay month posts on its last day in OD: D 6171 gross, C 3431 the advances taken back, C 4441 the employee's CNSS share and D 6174 / C 4441 the employer's (only once the rates are entered, MQ3), C 4432 the net. Labels from the PCA text. Advances beyond a worker's pay stay owed on 3431 (only what the pay covers is taken back, so the entry always balances); with the employee contribution entered that already meant gross − contribution, since the net it clamps is after the contribution, and since T124 `payFor` itself stops at gross − deductions. Wages paid came the same day (branch `feat/wages-paid`): once a month is validated, the owner records it paid on `/staff`, from the cash box or the bank, once per farm and month (`workforce.payWages`, `PayPayment`); finance posts D 4432 / C 5161 or 5141, and until then the treasury schedule counts the net as due at the month's end. Pay is also shared over batches in the results (branch `feat/pay-allocation`): a validated month's gross plus the employer's CNSS share (when entered) is spread by bird-days over that farm's batches of the month, like a common charge, and frozen with them at closing.
-- Workforce tasks on the "Aujourd'hui" home itself (UI session).
+- ~~Workforce tasks on the "Aujourd'hui" home itself (UI session).~~ Done 2026-12-28 (branch `feat/t133-tasks-on-home`, T133): the member's own routines and one-off tasks of the day, ticked on the home offline as on `/tasks`.

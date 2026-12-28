@@ -2357,7 +2357,8 @@
     "fcrShort": "IC",
     "fcrName": "Indice de consommation",
     "entryDoneShort": "Faite",
-    "seeAll": "Tout voir"
+    "seeAll": "Tout voir",
+    "myTasks": "Mes tâches du jour"
   },
   "Staff": {
     "title": "Personnel",

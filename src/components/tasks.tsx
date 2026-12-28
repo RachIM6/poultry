@@ -1,25 +1,21 @@
 "use client";
 
-import { useLiveQuery } from "dexie-react-hooks";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { v7 as uuidv7 } from "uuid";
+import { farmTasks, TaskList, useDay } from "@/components/day-tasks";
 import { useInline } from "@/components/focus";
 import { empty, formActions, sectionHead, sectionTitle, split } from "@/components/layout";
 import { Scoped } from "@/components/scoped";
 import { Sheet } from "@/components/sheet";
 import { card, danger, field, ghost, primary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
-import { Link } from "@/i18n/navigation";
 import { formatDay } from "@/lib/format";
 import { farmDayOf, farmMinutesOf, type FarmDay } from "@/lib/kernel/farm-day";
 import { can } from "@/lib/permissions";
 import type { FarmDto, HouseDto } from "@/modules/farm-registry/schema";
-import type { BatchDto, DailyEntryDto } from "@/modules/flock/shared";
-import type { VaccinationDto } from "@/modules/health/shared";
-import { attendanceId, dayTasks, taskAssignmentId, taskDoneId, tickable, WORKFORCE_MUTATIONS as W, type AttendanceDto, type DayTask, type EmployeeDto, type OneOffTask, type Routine, type TaskAssignmentDto, type TaskDoneDto } from "@/modules/workforce/shared";
-import { cachedReference, localDb, type Scope } from "@/offline/db";
-import { writeLocal } from "@/offline/outbox";
+import { attendanceId, WORKFORCE_MUTATIONS as W, type AttendanceDto, type EmployeeDto, type OneOffTask, type Routine } from "@/modules/workforce/shared";
+import type { Scope } from "@/offline/db";
 
 // SPEC-m4 WF4–WF8 on the static /tasks shell (W-Tasks), offline. The day's list is computed on the phone by the same
 // rule as the server (workforce/domain/tasks.ts); the owner and managers add routines and one-off tasks here.
@@ -30,15 +26,11 @@ const ENTITIES = ["farm", "house", "batch", "dailyEntry", "vaccination", "employ
 
 function Tasks(scope: Scope) {
   const t = useTranslations();
-  const locale = useLocale();
-  const db = localDb(scope);
-  const records = useLiveQuery(() => db.records.where("entity").anyOf(ENTITIES).toArray(), [scope.userId, scope.organizationId]);
-  const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
+  const day = useDay(scope, ENTITIES);
   const [farmId, setFarmId] = useState<string>();
-  const [message, setMessage] = useState<string>();
-  if (!records || reference === undefined) return null;
+  if (!day) return null;
 
-  const of = <T,>(entity: string) => records.filter((r) => r.entity === entity).map((r) => r.data as T);
+  const { of, reference, message, write } = day;
   const farms = of<FarmDto>("farm");
   if (farms.length === 0) return <p>{t("Farms.none")}</p>;
   const farm = farms.find((f) => f.id === farmId) ?? farms[0];
@@ -47,18 +39,8 @@ function Tasks(scope: Scope) {
   const routines = of<Routine>("routine");
   const today = farmDayOf(new Date());
   const manage = can(scope, "workforce.manage");
-  const tasks = dayTasks(farm.id, today, {
-    batches: of<BatchDto>("batch"),
-    entries: of<DailyEntryDto>("dailyEntry"),
-    vaccinations: of<VaccinationDto>("vaccination"),
-    employees,
-    routines,
-    oneOffs: of<OneOffTask>("oneOffTask"),
-    done: of<TaskDoneDto>("taskDone"),
-    assignments: of<TaskAssignmentDto>("taskAssignment"),
-  });
   // WF8: a worker sees their own tasks; owners and managers see the farm's, with who does each.
-  const me = employees.find((e) => e.userId === scope.userId && e.farmId === farm.id && !e.leftOn);
+  const { tasks, me } = farmTasks(of, farm.id, today, scope.userId);
   const shown = manage || !me ? tasks : tasks.filter((x) => x.assignees.includes(me.id));
   const doneCount = shown.filter((x) => x.done).length;
   const staff = employees.filter((e) => e.farmId === farm.id && e.startedOn <= today && (!e.leftOn || today < e.leftOn));
@@ -67,31 +49,6 @@ function Tasks(scope: Scope) {
   const arrived = mine?.status === "present" ? (mine.arrivedAt ?? "") : null;
 
   const house = (id: string | null) => (id === null ? t("Staff.wholeFarm") : (houses.find((h) => h.id === id)?.name ?? ""));
-  const product = (id: string | null) => reference?.data.products.find((p) => p.id === id);
-  const label = (task: DayTask) =>
-    task.kind === "entry"
-      ? t("Tasks.entry", { house: house(task.houseId) })
-      : task.kind === "vaccine"
-        ? `${(locale === "ar" ? product(task.productId)?.nameAr : product(task.productId)?.nameFr) ?? task.productId} · ${house(task.houseId)}`
-        : `${task.title} · ${house(task.houseId)}`;
-  const why = (task: DayTask) =>
-    [
-      task.kind === "vaccine" ? t(task.late ? "Tasks.late" : "Tasks.vaccine") : task.kind === "oneoff" ? t("Tasks.oneOff") : null,
-      task.everyDays !== null ? t("Tasks.every", { count: task.everyDays }) : null,
-      task.age !== null ? t("Tasks.age", { day: String(task.age) }) : null,
-    ].filter(Boolean).join(" · ");
-  const names = (ids: string[]) => ids.map((id) => employees.find((e) => e.id === id)?.name).filter(Boolean).join(", ") || t("Tasks.nobody");
-
-  const write = async (mutation: { type: string; payload: unknown }, entity: string, id: string, data: object | null) => {
-    try {
-      await writeLocal(db, mutation, { entity, id, data });
-      setMessage("Farms.saved");
-      return true;
-    } catch {
-      setMessage("Farms.saveFailed"); // QuotaExceededError: never pretend it was saved
-      return false;
-    }
-  };
   const checkIn = () => {
     if (!me) return;
     const m = farmMinutesOf(new Date());
@@ -137,64 +94,7 @@ function Tasks(scope: Scope) {
           {shown.length === 0 ? (
             <p className={card}>{t("Tasks.none")}</p>
           ) : (
-            <ol aria-label={t("Tasks.today")} className="flex flex-col rounded-[18px] bg-card px-3.5 py-1">
-              {shown.map((task) => {
-                const body = (
-                  <>
-                    <span className="w-11 shrink-0 text-[13px] text-ink-2">{task.time ?? ""}</span>
-                    <span className="flex flex-1 flex-col">
-                      <b className={`text-[15px] font-semibold ${task.done ? "text-ink-2" : ""}`}>{label(task)}</b>
-                      <span className="text-xs text-muted">{why(task)}</span>
-                      {manage && <span className="text-xs text-muted">{t("Tasks.for", { names: names(task.assignees) })}</span>}
-                    </span>
-                  </>
-                );
-                const mark = `grid size-[34px] shrink-0 place-items-center rounded-full text-sm font-bold ${task.done ? "bg-ink-2 text-shell" : "bg-line"}`;
-                const id = taskDoneId(task.key, today);
-                const tick = { id, farmId: farm.id, key: task.key, day: today };
-                const toggle = () =>
-                  task.done
-                    ? write({ type: W.untickTask, payload: { id } }, "taskDone", id, null)
-                    : write({ type: W.tickTask, payload: tick }, "taskDone", id, { ...tick, byUserId: scope.userId });
-                // WF6: routines and one-off tasks are ticked here; an entry or a vaccine is done by recording it on its batch.
-                const assign = (employeeId: string) => {
-                  const a: TaskAssignmentDto = { id: taskAssignmentId(scope.organizationId, task.key, today), farmId: farm.id, key: task.key, day: today, employeeId };
-                  return write({ type: W.assignTask, payload: a }, "taskAssignment", a.id, a);
-                };
-                return (
-                  // From lg the assignee select sits at the row's end, compact (tasks/plan-ui-cleanup.md §4).
-                  <li key={task.key} className="flex flex-col border-t border-line py-1 first:border-t-0 lg:flex-row lg:items-center lg:gap-4">
-                    <span className="flex min-h-[62px] items-center gap-3 lg:min-h-12 lg:flex-1">
-                    {tickable(task.key) ? (
-                      <>
-                        <span className="flex flex-1 items-center gap-3">{body}</span>
-                        <button type="button" onClick={toggle} aria-pressed={task.done} aria-label={t("Tasks.tick", { task: label(task) })} className={`${mark} min-h-11 min-w-11`}>
-                          {task.done ? "✓" : ""}
-                        </button>
-                      </>
-                    ) : (
-                      <Link href={{ pathname: "/batches", hash: task.batchId ?? "" }} className="flex flex-1 items-center gap-3">
-                        {body}
-                        <span className={mark} aria-label={t(task.done ? "Tasks.done" : "Tasks.todo")}>{task.done ? "✓" : ""}</span>
-                      </Link>
-                    )}
-                    </span>
-                    {/* WF7: today's task given to someone else; the list below "Pour" follows. */}
-                    {manage && staff.length > 0 && (
-                      <select
-                        aria-label={t("Tasks.assign", { task: label(task) })}
-                        value={task.assignees.length === 1 ? task.assignees[0] : ""}
-                        onChange={(e) => e.target.value && assign(e.target.value)}
-                        className={`${field} mb-2 min-h-11 text-base lg:mb-0 lg:w-40 lg:shrink-0`}
-                      >
-                        <option value="">{t("Tasks.assignTo")}</option>
-                        {staff.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-                      </select>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+            <TaskList tasks={shown} today={today} scope={scope} houses={houses} employees={employees} products={reference?.data.products ?? []} staff={manage ? staff : undefined} write={write} />
           )}
           <p className="text-[13px] text-ink-2">{t("Tasks.source")}</p>
         </div>

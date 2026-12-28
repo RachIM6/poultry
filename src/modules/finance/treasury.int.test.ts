@@ -7,9 +7,10 @@ import { fixedClock } from "@/lib/kernel/clock";
 import { pull, push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { readFile, storeFile } from "@/modules/documents";
-import { attachExpenseReceipt, cashForecast, exportBooks, recordTransferOnline, treasuryOverview } from "@/modules/finance";
+import { listLegalEntities } from "@/modules/farm-registry";
+import { attachExpenseReceipt, cashForecast, changeAccountingChoices, exportBooks, recordTransferOnline, treasuryOverview } from "@/modules/finance";
 import { AccountsFile } from "@/modules/finance/schema";
-import { twoTenants } from "@/test/tenant";
+import { tenant, twoTenants } from "@/test/tenant";
 
 const m = <P,>(type: string, payload: P) => ({ id: uuidv7(), type, payload, createdAt: "2026-03-10T08:00:00+01:00" });
 const statuses = async (ctx: TenantContext, ...ms: { id: string; type: string; payload: unknown; createdAt: string }[]) =>
@@ -173,5 +174,27 @@ describe("treasury and quick expenses (SPEC-finance FN3, FN6, FX2, FX4, T32)", (
     expect(await recordTransferOnline({ ...a, role: "accountant" }, transfer())).toEqual({ ok: false, error: "FORBIDDEN" });
     expect(await written()).toEqual(counts);
     expect(await treasuryOverview({ ...a, role: "worker" }, "2026-05")).toEqual({ ok: false, error: "FORBIDDEN" }); // nor the list
+  });
+
+  it("refuses an expense whose VAT is its whole amount, and keeps no transfer whose posting is refused after it was written (T141)", async () => {
+    const c = await tenant("+212600000003");
+    const [cBox, cBank] = [uuidv7(), uuidv7()];
+    expect(await changeAccountingChoices(c, (await listLegalEntities(c))[0].id, { books: "ledger", pcaOverlay: null, fiscalYearStartMonth: 1, vatRegistered: true })).toMatchObject({ ok: true });
+    expect(await statuses(c, m("finance.createTreasuryAccount", { id: cBox, kind: "cash", name: "Caisse" }), m("finance.createTreasuryAccount", { id: cBank, kind: "bank", name: "Banque" }))).toEqual(["applied", "applied"]);
+    const kept = expense({ treasuryId: cBox, vatCentimes: "20000" });
+    expect(await statuses(c, kept)).toEqual(["applied"]);
+    const org = { organizationId: c.organizationId };
+    const written = () => Promise.all([db.expense.count({ where: org }), db.treasuryTransfer.count({ where: org }), db.journalEntry.count({ where: org }), db.auditEvent.count({ where: org }), db.change.count({ where: org })]);
+    const counts = await written();
+
+    // VAT as large as the amount leaves a charge of 0: refused on record and on correction, before anything is written.
+    const e = expense({ treasuryId: cBox, vatCentimes: "120000" });
+    expect(await statuses(c, e)).toEqual(["errors.VAT_MORE_THAN_AMOUNT"]);
+    expect(await statuses(c, { ...e, id: uuidv7() })).toEqual(["errors.VAT_MORE_THAN_AMOUNT"]); // sent again: no expense left behind to say ALREADY_EXISTS
+    expect(await statuses(c, m("finance.correctExpense", { ...kept.payload, vatCentimes: "120000" }))).toEqual(["errors.VAT_MORE_THAN_AMOUNT"]);
+    // No legal entity to post into (a state the app never makes): the transfer is refused after its row was written.
+    await db.legalEntity.deleteMany({ where: org });
+    expect(await statuses(c, m("finance.recordTransfer", { id: uuidv7(), day: "2026-03-11", amountCentimes: "50000", fromId: cBox, toId: cBank }))).toEqual(["errors.NOT_FOUND"]);
+    expect(await written()).toEqual(counts);
   });
 });

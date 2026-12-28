@@ -15,7 +15,7 @@ const inbox = (organizationId: string) => db.notification.findMany({ where: { or
 // expiry, and once on the day; the farm's ONSSA authorization (F2) the same way. Workers never.
 describe("document expiry reminders (DC4)", () => {
   let a: TenantContext;
-  let workerId: string;
+  let workerId: string, managerId: string;
   const insurance = uuidv7();
 
   beforeAll(async () => {
@@ -23,6 +23,9 @@ describe("document expiry reminders (DC4)", () => {
     const worker = await db.user.create({ data: { phoneNumber: "+212600000099", name: "w", email: "w@phone.invalid" } });
     workerId = worker.id;
     await db.membership.create({ data: { userId: worker.id, organizationId: a.organizationId, role: "worker" } });
+    const manager = await db.user.create({ data: { phoneNumber: "+212600000098", name: "m", email: "m@phone.invalid" } });
+    managerId = manager.id;
+    await db.membership.create({ data: { userId: manager.id, organizationId: a.organizationId, role: "manager" } });
     const farm = { region: "R", province: "P", commune: "C", gps: null };
     await push(
       a,
@@ -35,15 +38,17 @@ describe("document expiry reminders (DC4)", () => {
     );
   });
 
-  it("announces what comes within 60 days, once, to the owner and not the worker", async () => {
+  it("announces what comes within 60 days, once, to the owner and the manager, not the worker", async () => {
     expect(await sendDocumentReminders(fixedClock("2026-11-05T08:00:00Z"))).toBe(2); // insurance (30 Nov), authorization (31 Dec)
     expect(await sendDocumentReminders(fixedClock("2026-11-05T09:00:00Z"))).toBe(0); // same day, again: nothing new
     const sent = await inbox(a.organizationId);
-    expect(sent.map((n) => [n.userId, n.templateKey, (n.params as Record<string, string>).title])).toEqual([
-      [a.userId, "documentExpiring", "Assurance multirisque élevage"],
-      [a.userId, "documentExpiring", "ONSSA/26/0412"],
+    const who = (userId: string) => (userId === a.userId ? "owner" : userId === managerId ? "manager" : userId === workerId ? "worker" : userId);
+    expect(sent.map((n) => [(n.params as Record<string, string>).title, who(n.userId), n.templateKey]).sort()).toEqual([
+      ["Assurance multirisque élevage", "manager", "documentExpiring"],
+      ["Assurance multirisque élevage", "owner", "documentExpiring"],
+      ["ONSSA/26/0412", "manager", "documentExpiring"],
+      ["ONSSA/26/0412", "owner", "documentExpiring"],
     ]);
-    expect(sent.some((n) => n.userId === workerId)).toBe(false);
   });
 
   it("announces the expiry day once more, then never again for that date", async () => {

@@ -28,6 +28,7 @@ test("an offline feed purchase shows in stock and in the supplier's balance, the
   await context.route("**", (route) => route.abort("internetdisconnected"));
 
   await page.getByRole("button", { name: "Ajouter un article" }).click();
+  await expect(page.getByLabel("Type", { exact: true }).locator("option", { hasText: "Désinfectant" })).toHaveCount(1); // T143
   await page.getByLabel("Produit du catalogue (facultatif)").selectOption({ label: "Aliment démarrage" });
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click(); // in the sheet
   await expect(page.getByText("En stock : 0 kg")).toBeVisible();
@@ -78,6 +79,24 @@ test("an offline feed purchase shows in stock and in the supplier's balance, the
       )
     )[0]?.threshold;
   await expect.poll(threshold).toBe(2_500_000);
+
+  // T143, SPEC-finance FN6: a disinfectant is its own kind (bought on 612123), chosen in Arabic too, with no lot asked
+  await page.goto("/ar/stock");
+  await page.getByRole("button", { name: "إضافة مادة" }).click();
+  await page.getByLabel("النوع", { exact: true }).selectOption({ label: "مادة التعقيم" });
+  await page.getByLabel("الاسم", { exact: true }).fill("Désinfectant bâtiment");
+  await page.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeHidden(); // saved: the sheet closes
+  await outboxEmpty(page);
+  const disinfectant = async () =>
+    (
+      await query<{ kind: string; lot: string | null }>(
+        `SELECT s.kind, s.lot FROM "StockItem" s JOIN "Membership" m ON m."organizationId" = s."organizationId"
+         JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1 AND s.name = 'Désinfectant bâtiment'`,
+        [e164],
+      )
+    )[0] ?? null;
+  await expect.poll(disinfectant).toEqual({ kind: "disinfectant", lot: null });
 });
 
 // T142 (SPEC S1, S3, SPEC-finance §9 "Cancelled records"): a medicine added with its lot and expiry, the feed corrected

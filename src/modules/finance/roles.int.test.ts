@@ -183,6 +183,17 @@ const ROWS: Row[] = [
       return r.status === "applied" ? { ok: true } : { ok: false, error: r.messageKey.replace("errors.", "") };
     },
   },
+  {
+    name: "checkTreasuryChoice via the registry's biosecurity.recordManure", // T135: a manure sale's account, by who records and sees money
+    gate: "record",
+    kind: "write",
+    ours: true,
+    run: async (c, s) => {
+      const sold = { id: uuidv7(), farmId: s.farm, day: "2026-04-03", houseId: null, batchId: null, quantityKg: 5000, destination: "sold", recipient: null, amountCentimes: "150000", paymentMethod: "transfer", treasuryId: s.bank };
+      const [r] = (await push(c, [m("biosecurity.recordManure", sold)], registry)).results;
+      return r.status === "applied" ? { ok: true } : { ok: false, error: r.messageKey.replace("errors.", "") };
+    },
+  },
   { name: "setPostingOverride", gate: "manage", kind: "write", run: (c) => finance.setPostingOverride(c, { ruleAccount: "612512", account: null }) },
   {
     name: "recordAssociateMovement",

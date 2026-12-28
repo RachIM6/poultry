@@ -45,8 +45,12 @@ describe("what a partner's phone pulls (SPEC-m5 PA4, PA5)", () => {
     expect(await exportBooks({ ...a, role: "accountant" }, month)).not.toEqual({ ok: false, error: "FORBIDDEN" });
     expect(await treasuryOverview({ ...a, role: "accountant" }, month)).toMatchObject({ ok: true });
     expect(await exportBooks({ ...a, role: "vet" }, month)).toEqual({ ok: false, error: "FORBIDDEN" });
-    const write = { id: uuidv7(), type: "finance.createTreasuryAccount", payload: {}, createdAt: new Date().toISOString() };
-    expect((await push({ ...a, role: "accountant" }, [write], registry)).results).toMatchObject([{ status: "rejected", messageKey: "errors.FORBIDDEN" }]);
+    // SPEC-m5 PA5 "records nothing": money, and the farm's own records (eggs.record, biosecurity.record, documents.manage).
+    const types = ["finance.createTreasuryAccount", "eggs.recordCollection", "biosecurity.recordVisit", "biosecurity.recordRodentCheck", "documents.createDocument"];
+    const writes = types.map((type) => ({ id: uuidv7(), type, payload: {}, createdAt: new Date().toISOString() }));
+    const before = await db.change.count();
+    expect((await push({ ...a, role: "accountant" }, writes, registry)).results.map((r) => r.status === "rejected" && r.messageKey)).toEqual(types.map(() => "errors.FORBIDDEN"));
+    expect(await db.change.count()).toBe(before);
   });
 
   it("staff keep their own rules: an owner pulls every entity", async () => {

@@ -741,6 +741,7 @@
       "feed": "Aliment",
       "vaccine": "Vaccin",
       "medicine": "Médicament",
+      "disinfectant": "Désinfectant",
       "litter": "Litière",
       "gas": "Gaz",
       "other": "Autre",
@@ -2815,6 +2816,9 @@
       "downgraded": "Déclassés"
     },
     "limitsPending": "Limites de poids des calibres à confirmer selon la norme marocaine.",
+    "limits": "{min}–{max} g",
+    "limitsMin": "≥ {min} g",
+    "limitsMax": "≤ {max} g",
     "byAge": "Âge des œufs · premier pondu, premier vendu",
     "ages": {
       "0-2": "Pondus il y a 0 à 2 jours",
@@ -2999,6 +3003,8 @@
     "saveManure": "Enregistrer la sortie de fumier",
     "recentManure": "Dernières sorties de fumier",
     "manureLine": "{date} : {kg} kg, {destination}",
+    "saleAmount": "Montant reçu (DH, facultatif)",
+    "amountMissing": "montant à ajouter",
     "rodentAction": "Action",
     "rodentActions": {
       "baitPlaced": "Appâts posés",
@@ -3427,6 +3433,7 @@
       "packagingReturnable": "Emballages récupérables non identifiables",
       "birdsSold": "Vente de volailles",
       "eggsSold": "Vente d’œufs",
+      "manureSold": "Vente de fumier",
       "buyers": "Ce que doivent les acheteurs",
       "doubtful": "Chèques et effets impayés",
       "suppliers": "Achats à crédit (fournisseurs)",

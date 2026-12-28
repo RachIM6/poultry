@@ -15,6 +15,7 @@ import { Sheet } from "@/components/sheet";
 import { card, danger, field, ghost, primary, primarySm, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
 import { FirstPull } from "@/components/first-pull";
+import { gradeLabel, limitsPending } from "@/components/grade-label";
 import { can } from "@/lib/permissions";
 import { eggWithdrawalWindows, type TreatmentDto } from "@/modules/health/shared";
 import type { BuyerDto, SaleDto } from "@/modules/sales/shared";
@@ -102,7 +103,12 @@ function EggStock({ userId, organizationId, role }: Scope) {
   const grades = reference?.data.eggGrades ?? [];
   const byItem = stockByItem(lots);
   const total = lots.reduce((n, l) => n + l.eggs, 0);
-  const itemName = (item: EggItem) => (item.startsWith("grade:") ? (grades.find((g) => `grade:${g.id}` === item)?.label ?? item.slice(6)) : t(`EggStock.items.${item}`));
+  // R8: a grade with its limits once known, here and in the sale form
+  const itemName = (item: EggItem) => {
+    if (!item.startsWith("grade:")) return t(`EggStock.items.${item}`);
+    const grade = grades.find((g) => `grade:${g.id}` === item);
+    return grade ? gradeLabel(t, grade) : item.slice(6);
+  };
   const trays = (eggs: number) => formatCount(Math.floor(eggs / TRAY));
   const houses = of<HouseDto>("house");
   const house = (batchId: string) => houses.find((h) => h.id === batches.find((b) => b.id === batchId)?.houseId)?.name ?? "";
@@ -165,7 +171,7 @@ function EggStock({ userId, organizationId, role }: Scope) {
         title={acted && <>{t(kind === "grade" ? "EggStock.grade" : "EggStock.discard")}<span className="block text-sm font-normal text-ink-2">{lotLine(acted)}</span></>}
       >
         {acted && kind === "grade" && (
-          <GradeForm lot={acted} grades={grades} lots={lots} onCancel={close} onSave={(grading) => save({ type: M.gradeEggs, payload: grading }, "eggGrading", grading)} />
+          <GradeForm lot={acted} grades={grades} itemName={itemName} lots={lots} onCancel={close} onSave={(grading) => save({ type: M.gradeEggs, payload: grading }, "eggGrading", grading)} />
         )}
         {acted && kind === "discard" && (
           <DiscardForm lot={acted} lots={lots} onCancel={close} onSave={(d) => save({ type: M.discardEggs, payload: d }, "eggDiscard", d)} />
@@ -192,7 +198,7 @@ function EggStock({ userId, organizationId, role }: Scope) {
               </li>
             ))}
           </ul>
-          {grades.some((g) => g.minGrams === null) && <p className="text-sm text-muted">{t("EggStock.limitsPending")}</p>}
+          {limitsPending(grades) && <p className="text-sm text-muted">{t("EggStock.limitsPending")}</p>}
         </section>
 
         <section className={card} aria-labelledby="by-age">
@@ -276,7 +282,7 @@ function EggStock({ userId, organizationId, role }: Scope) {
   }
 }
 
-function GradeForm({ lot, grades, lots, onSave, onCancel }: { lot: Lot; grades: { id: string; label: string }[]; lots: Lot[]; onSave: (g: EggGradingDto) => void; onCancel: () => void }) {
+function GradeForm({ lot, grades, itemName, lots, onSave, onCancel }: { lot: Lot; grades: { id: string }[]; itemName: (item: EggItem) => string; lots: Lot[]; onSave: (g: EggGradingDto) => void; onCancel: () => void }) {
   const t = useTranslations();
   const [error, setError] = useState<string>();
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -292,7 +298,7 @@ function GradeForm({ lot, grades, lots, onSave, onCancel }: { lot: Lot; grades: 
     <form onSubmit={submit} className="flex flex-col gap-2">
       {grades.map((g) => (
         <label key={g.id} className="flex items-center justify-between gap-3">
-          {t("EggStock.gradeCount", { grade: g.label })}
+          {t("EggStock.gradeCount", { grade: itemName(`grade:${g.id}`) })}
           <input name={g.id} inputMode="numeric" pattern="\d*" dir="ltr" className={`${field} w-28`} />
         </label>
       ))}

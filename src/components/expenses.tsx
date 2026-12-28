@@ -252,7 +252,7 @@ function ExpenseForm({
     if (amount === null || amount <= 0n) return setError("errors.INVALID_QUANTITY", e.currentTarget, "amount");
     const vat = parseCentimes(get("vat") || "0"); // SPEC-finance FN9: part of the total
     if (vat === null) return setError("errors.INVALID_INPUT", e.currentTarget, "vat");
-    if (vat > amount) return setError("errors.VAT_MORE_THAN_AMOUNT", e.currentTarget, "vat");
+    if (vat >= amount) return setError("errors.VAT_MORE_THAN_AMOUNT", e.currentTarget, "vat");
     if (get("day") > today()) return setError("errors.DAY_IN_FUTURE", e.currentTarget, "day");
     // "from" is "credit", "cash", "bank", or a treasury account's id
     const from = get("from");

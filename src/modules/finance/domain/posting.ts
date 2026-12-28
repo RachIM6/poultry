@@ -18,6 +18,7 @@ export type FarmEvent =
   | { type: "lay"; id: string; day: FarmDay; amount: bigint; capitalised: bigint } // FC6: a pullet batch's production cost (FQ19) at its transfer to lay, and at the last year end
   | { type: "placementPaid"; id: string; day: FarmDay; amount: bigint; account: string; treasuryId: string; hatchery: string } // §9 "Chicks paid on delivery": account, the debt's
   | { type: "receipt"; id: string; day: FarmDay; amount: bigint; method: string; treasuryId?: string | null } // a later payment (SPEC V4)
+  | { type: "manureSale"; id: string; day: FarmDay; amount: bigint; method: string; treasuryId?: string | null } // SPEC-m2-compliance BS7 (T135): received at once, cash or transfer
   | { type: "consumption"; id: string; day: FarmDay; amount: bigint; takenBy: "exploitant" | "associate" | "employee"; individual: boolean } // FC7, at its value; individual: the entity's legal form (FQ11)
   | { type: "supplierPayment"; id: string; day: FarmDay; amount: bigint; method: string; treasuryId?: string | null } // a later payment to a supplier (S2)
   | { type: "issuedDebit"; id: string; day: FarmDay; amount: bigint; kind: "cheque" | "bill" } // FN11: the bank debited what was issued
@@ -36,6 +37,7 @@ const CHARGE_BY_ITEM: Record<string, string> = {
   feed: "612122", // Aliments de bétail
   vaccine: "612123", // Produits vétérinaires et autres produits de défense des animaux; 6121 with the PCA off (FQ29)
   medicine: "612123",
+  disinfectant: "612123", // FN6 « Vaccine / medicine / disinfectant purchase » (T143): a « produit de défense des animaux », as vaccines
   litter: "61221", // Achats de matières et fournitures
   gas: "61223", // Combustibles
   other: "61221", // FN6 has no rule for "other": matières et fournitures until the accountant says otherwise
@@ -49,6 +51,11 @@ const PAID_AT_ONCE = "5161"; // the cash box: advances, and a purchase's paid pa
 const BUYERS = "3421"; // Clients
 const BIRDS_SOLD = "712121"; // Ventes d'animaux (per kg or per head: SPEC-m3 V8)
 const EGGS_SOLD = "71213"; // Ventes de produits d'animaux (SPEC-m3 V8); 7121 without the PCA
+// T135, decided default to review (FQ34): manure sold, a product of the animals, on the PCA's 71213 « Ventes de produits
+// d’animaux » (PCA nomenclature p. 68; p. 129: sales go « selon leur nature » on 7121 à 7128; 7127 is for « activités
+// annexes », which manure isn't); 7121 without the PCA, as the eggs. The CGNC's 71217 « Ventes de produits résiduels » is
+// not seeded: it would make 7121 a parent in the CGNC chart. No VAT (FN9: its treatment is not stated, FQ34).
+const MANURE_SOLD = "71213";
 const DOUBTFUL = "3424"; // Clients douteux ou litigieux: a cheque or bill that came back unpaid
 const BANK = "5141";
 const BILLS_PAYABLE = "4415"; // Fournisseurs - effets à payer
@@ -97,6 +104,7 @@ export const POSTED_ACCOUNTS: readonly { op: string; account: string }[] = [
   { op: "packagingReturnable", account: CHARGE_BY_ITEM.packaging_returnable },
   { op: "birdsSold", account: BIRDS_SOLD },
   { op: "eggsSold", account: EGGS_SOLD },
+  { op: "manureSold", account: MANURE_SOLD }, // the same account as eggsSold: an override of 71213 moves both (FN8)
   { op: "buyers", account: BUYERS },
   { op: "doubtful", account: DOUBTFUL },
   { op: "suppliers", account: SUPPLIERS },
@@ -169,6 +177,13 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
   if (e.type === "receipt") {
     const received = RECEIVED[e.method];
     return received ? { journal: received.journal, label: "Encaissement", lines: [money(received.account, e.amount, 0n, e.treasuryId), line(BUYERS, 0n, e.amount)] } : null;
+  }
+  if (e.type === "manureSale") {
+    // money received at once, so no buyer account: D the cash box or bank (as a receipt, FN6) / C the sale
+    const received = e.method === "cash" || e.method === "transfer" ? RECEIVED[e.method] : null;
+    return received
+      ? { journal: received.journal, label: "Vente de fumier", lines: [money(received.account, e.amount, 0n, e.treasuryId), line(MANURE_SOLD, 0n, e.amount)] }
+      : null;
   }
   if (e.type === "instrument") {
     const from = HELD[e.kind][e.from];

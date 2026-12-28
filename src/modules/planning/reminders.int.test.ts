@@ -17,6 +17,7 @@ const clock = fixedClock("2026-12-14T06:00:00Z");
 
 describe("placement reminders (SPEC-m5 PL4)", () => {
   let a: TenantContext;
+  let managerId: string;
   const [farm, house] = [uuidv7(), uuidv7()];
   const plan = (over: object = {}) => ({ id: uuidv7(), houseId: house, placeOn: "2026-12-15", chicks: 10_000, strainId: "ross-308", hatchery: "Couvoir X", chickPriceCentimes: null, saleAge: 35, ...over });
   const tomorrow = plan();
@@ -34,13 +35,17 @@ describe("placement reminders (SPEC-m5 PL4)", () => {
     ], registry);
     const worker = await db.user.create({ data: { phoneNumber: "+212613000001", name: "w", email: "212613000001@phone.invalid" } });
     await db.membership.create({ data: { organizationId: a.organizationId, userId: worker.id, role: "worker" } });
+    const manager = await db.user.create({ data: { phoneNumber: "+212613000002", name: "m", email: "212613000002@phone.invalid" } });
+    managerId = manager.id;
+    await db.membership.create({ data: { organizationId: a.organizationId, userId: manager.id, role: "manager" } });
   });
 
   it("announces tomorrow's planned placement once, to owners and managers, not workers", async () => {
     expect(await sendPlacementReminders(clock)).toBe(1);
     expect(await sendPlacementReminders(clock)).toBe(0); // claimed: never twice
     const sent = await db.notification.findMany({ where: { organizationId: a.organizationId, templateKey: "placementTomorrow" } });
-    expect(sent.map((n) => [n.userId, n.params])).toEqual([[a.userId, { house: "Bâtiment 1", chicks: "10000", hatchery: "Couvoir X" }]]);
+    const params = { house: "Bâtiment 1", chicks: "10000", hatchery: "Couvoir X" };
+    expect(sent.map((n) => [n.userId, n.params]).sort()).toEqual([[a.userId, params], [managerId, params]].sort());
   });
 
   it("says nothing for a plan placed before its day", async () => {

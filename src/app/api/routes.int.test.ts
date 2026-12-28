@@ -190,7 +190,11 @@ describe("route handlers' security matrix", () => {
 
     const bAuth = await login("0680000002", b);
     const read = (auth: Record<string, string>) => handler(ROUTES["files/[id]"], "GET")(new Request(`${origin}/api/files/${id}`, { headers: auth }), { params: Promise.resolve({ id }) });
-    expect((await read(aAuth)).status).toBe(200);
+    const download = await read(aAuth);
+    expect(download.status).toBe(200);
+    // DC2, D4: always a download, never sniffed into something the browser would render in the app's origin.
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(download.headers.get("content-disposition")).toBe(`attachment; filename="${id}.pdf"`);
     expect((await read(bAuth)).status).toBe(404);
 
     // The organisation's storage is full (a size faked on a tiny row): 413 STORAGE_FULL, nothing kept.

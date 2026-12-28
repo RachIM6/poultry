@@ -12,14 +12,18 @@ import { Pager } from "@/components/pager";
 import { pageOf, pickTab, TABLE_PAGE } from "@/components/paging";
 import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
+import { TreasuryChoice } from "@/components/treasury-choice";
 import { card, danger, field, ghost, primary, primarySm, secondarySm, warn } from "@/components/ui";
-import { formatCount, formatDateTime, formatDay, formatKg } from "@/lib/format";
+import { formatCount, formatDateTime, formatDay, formatKg, formatMoney } from "@/lib/format";
 import { addFarmDays, farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
+import { parseCentimes, typedCentimes } from "@/lib/kernel/money";
+import { can } from "@/lib/permissions";
 import {
   BIOSECURITY_MUTATIONS as B,
   CLEANOUT_STEPS,
   DISPOSAL_METHODS,
   MANURE_DESTINATIONS,
+  MANURE_PAYMENT_METHODS,
   RODENT_ACTIONS,
   VISIT_PURPOSES,
   VISITOR_RECENT_FARM_HOURS,
@@ -39,6 +43,7 @@ import {
   type Zone,
 } from "@/modules/biosecurity/shared";
 import type { FarmDto, HouseDto } from "@/modules/farm-registry/schema";
+import { treasuryKindOfMethod, type TreasuryAccountDto } from "@/modules/finance/shared";
 import type { BatchDto, DailyEntryDto } from "@/modules/flock/shared";
 import { parseQuantity } from "@/modules/inventory/shared";
 import { downtimeOn, type DowntimeRule } from "@/modules/planning/shared";
@@ -310,11 +315,11 @@ function VisitForm({ farmId, visit, onSave, onCancel }: { farmId: string; visit?
 const TABS = ["dead", "manure", "rodents"] as const;
 const GAP_DAYS = 14; // how far back the dead/disposed comparison looks on the phone: a screen choice, not a rule
 
-export const DisposalScreen = () => <Shell {...log} entities={["farm", "house", "batch", "dailyEntry", "disposal", "manureRemoval", "rodentCheck"]} screen={Disposal} />;
+export const DisposalScreen = () => <Shell {...log} entities={["farm", "house", "batch", "dailyEntry", "disposal", "manureRemoval", "rodentCheck", "treasuryAccount"]} screen={Disposal} />;
 
 type Choice = { id: string; label: string };
 
-function Disposal({ records, save, db }: Parameters<Screen>[0]) {
+function Disposal({ records, save, db, ...scope }: Parameters<Screen>[0]) {
   const t = useTranslations("Disposal");
   const locale = useLocale();
   const picker = useFarm(records);
@@ -339,7 +344,7 @@ function Disposal({ records, save, db }: Parameters<Screen>[0]) {
         {tab === "dead" ? (
           <DeadBirds farmId={farm.id} records={records} batches={choices} batchLabel={batchLabel} day={day} save={save} />
         ) : tab === "manure" ? (
-          <Manure farmId={farm.id} records={records} houses={houses} batches={choices} batchLabel={batchLabel} day={day} save={save} />
+          <Manure farmId={farm.id} records={records} houses={houses} batches={choices} batchLabel={batchLabel} day={day} save={save} money={can(scope, "money.read")} />
         ) : (
           <Rodents farmId={farm.id} records={records} houses={houses} day={day} save={save} db={db} />
         )}
@@ -498,8 +503,12 @@ function DisposalForm({ farmId, batches, disposal, onSave, onCancel }: FormProps
   );
 }
 
-function Manure({ farmId, records, houses, batches, batchLabel, day, save }: LogProps & { houses: HouseDto[] }) {
+// T135: `money`, who sees money (money.read) types a sale's amount; the accounts reach only them (T132).
+type Money = { money: boolean };
+
+function Manure({ farmId, records, houses, batches, batchLabel, day, save, money }: LogProps & Money & { houses: HouseDto[] }) {
   const t = useTranslations();
+  const accounts = of<TreasuryAccountDto>(records, "treasuryAccount");
   const recent = usePaged(
     of<ManureRemovalDto>(records, "manureRemoval")
       .filter((r) => r.farmId === farmId)
@@ -510,7 +519,7 @@ function Manure({ farmId, records, houses, batches, batchLabel, day, save }: Log
 
   return (
     <Columns
-      form={<ManureForm farmId={farmId} houses={houses} batches={batches} onSave={(r) => save({ type: B.recordManure, payload: r }, "manureRemoval", r)} />}
+      form={<ManureForm farmId={farmId} houses={houses} batches={batches} money={money} accounts={accounts} onSave={(r) => save({ type: B.recordManure, payload: r }, "manureRemoval", r)} />}
       history={
         <LogSection title={t("Disposal.recentManure")}>
           {recent.rows.length === 0 ? (
@@ -522,12 +531,13 @@ function Manure({ farmId, records, houses, batches, batchLabel, day, save }: Log
                   key={r.id}
                   name={day(r.day)}
                   form={(close) => (
-                    <ManureForm farmId={farmId} houses={houses} batches={withBatch(batches, r.batchId, batchLabel)} removal={r} onCancel={close} onSave={async (n) => (await correct(save, B.editManure, "manureRemoval", r, n)) && (close(), true)} />
+                    <ManureForm farmId={farmId} houses={houses} batches={withBatch(batches, r.batchId, batchLabel)} money={money} accounts={accounts} removal={r} onCancel={close} onSave={async (n) => (await correct(save, B.editManure, "manureRemoval", r, n)) && (close(), true)} />
                   )}
                 >
                   <span>
                     {t("Disposal.manureLine", { date: day(r.day), kg: formatCount(r.quantityKg), destination: t(`Disposal.destinations.${r.destination}`) })}
                     {r.recipient && ` · ${r.recipient}`}
+                    {money && r.destination === "sold" && (r.amountCentimes ? <> · <bdi dir="ltr">{formatMoney(BigInt(r.amountCentimes))}</bdi></> : ` · ${t("Disposal.amountMissing")}`)}
                   </span>
                 </Editable>
               ))}
@@ -540,12 +550,17 @@ function Manure({ farmId, records, houses, batches, batchLabel, day, save }: Log
   );
 }
 
-/** BS7: records a manure removal, or corrects `removal`. */
-function ManureForm({ farmId, houses, batches, removal, onSave, onCancel }: FormProps<ManureRemovalDto> & { houses: HouseDto[]; batches: Choice[]; removal?: ManureRemovalDto }) {
+/**
+ * BS7: records a manure removal, or corrects `removal`. T135: sold, who sees money may type what was received at once and
+ * how; a correction adds it to a worker's removal. Others' removals carry no money key at all, so their corrections keep it.
+ */
+function ManureForm({ farmId, houses, batches, removal, money, accounts, onSave, onCancel }: FormProps<ManureRemovalDto> & Money & { houses: HouseDto[]; batches: Choice[]; removal?: ManureRemovalDto; accounts: TreasuryAccountDto[] }) {
   const t = useTranslations();
   const { id: errorId, error, set: setError, field: bad } = useFieldError();
   const [key, setKey] = useState(0);
   const [destination, setDestination] = useState<ManureRemovalDto["destination"]>(removal?.destination ?? "stored");
+  const [method, setMethod] = useState<(typeof MANURE_PAYMENT_METHODS)[number]>(removal?.paymentMethod ?? "cash");
+  const sale = money && destination === "sold";
   const today = farmDayOf(new Date());
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -558,7 +573,10 @@ function ManureForm({ farmId, houses, batches, removal, onSave, onCancel }: Form
     const spreadDeclared = destination === "spread" && data.get("spreadDeclared") === "on";
     const checked = checkManure({ destination, spreadDeclared }); // CQ4, the server's rule too
     if (!checked.ok) return setError(`errors.${checked.error}`, e.currentTarget, "spreadDeclared");
+    const amount = sale && get("amount") ? parseCentimes(get("amount")) : null;
+    if (sale && get("amount") && !amount) return setError("errors.INVALID_INPUT", e.currentTarget, "amount"); // not a number, or 0
     setError(undefined);
+    const paid = amount ? { amountCentimes: String(amount), paymentMethod: method, treasuryId: get("treasuryId") || null } : { amountCentimes: null, paymentMethod: null, treasuryId: null };
     const r: ManureRemovalDto = {
       id: removal?.id ?? uuidv7(),
       farmId,
@@ -569,10 +587,12 @@ function ManureForm({ farmId, houses, batches, removal, onSave, onCancel }: Form
       destination,
       recipient: get("recipient") || null,
       spreadDeclared,
+      ...(sale && paid),
     };
     if ((await onSave(r)) && !removal) {
       setKey((k) => k + 1);
       setDestination("stored");
+      setMethod("cash");
     }
   };
 
@@ -610,6 +630,21 @@ function ManureForm({ farmId, houses, batches, removal, onSave, onCancel }: Form
         </label>
       )}
       <Field label={t("Disposal.recipient")}>{(id) => <input id={id} name="recipient" maxLength={120} defaultValue={removal?.recipient ?? ""} className={field} />}</Field>
+      {sale && (
+        <>
+          <Field label={t("Disposal.saleAmount")}>
+            {(id) => <input id={id} name="amount" inputMode="decimal" dir="ltr" defaultValue={removal?.amountCentimes ? typedCentimes(BigInt(removal.amountCentimes)) : ""} {...bad("amount")} className={field} />}
+          </Field>
+          <Field label={t("Sale.method")}>
+            {(id) => (
+              <select id={id} value={method} onChange={(e) => setMethod(e.target.value as typeof method)} className={field}>
+                {MANURE_PAYMENT_METHODS.map((k) => <option key={k} value={k}>{t(`Sale.methods.${k}`)}</option>)}
+              </select>
+            )}
+          </Field>
+          <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(method)} defaultValue={removal?.treasuryId} />
+        </>
+      )}
       {error && <p id={errorId} role="alert" className={danger}>{t(error)}</p>}
       <Submit label={t("Disposal.saveManure")} onCancel={onCancel} />
     </form>

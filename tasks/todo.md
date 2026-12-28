@@ -223,6 +223,22 @@ Notes: the screens are one static, precached page (`/[locale]/farms`, a farm ope
 **Files:** `src/modules/farm-registry/{schema,service,index}.ts`, `src/app/[locale]/farms/*`, `prisma/schema.prisma`
 **Size:** M
 
+### T141: A refused mutation keeps nothing (X1, FN6)
+**Description:** `decide` recorded a handler's `fail` as rejected in the same transaction, which then committed: a row written before the refusal stayed on the server while the phone was told it was refused. Branch `fix/t141-refusal-after-write`.
+**AC:**
+- [x] A handler that writes then returns `fail` with message values: after the push nothing of it is kept, the result is `rejected` with its code and values, the same mutation id replays the rejection without applying, and the next mutation of the push applies. (`src/lib/sync/server.int.test.ts` "keeps nothing a handler wrote before refusing".)
+- [x] A real case: a transfer with no legal entity to post into leaves no transfer, journal entry, audit or change row. (`src/modules/finance/treasury.int.test.ts` "keeps no transfer whose posting is refused".) The expense case below is now refused before any write, so the generic test is the only proof for handlers that refuse late.
+- [x] A quick expense whose VAT equals its amount (a charge of 0) is refused `VAT_MORE_THAN_AMOUNT` by `checkedExpense`, on record and on correction (where it used to throw a plain `Error`, stopping the push and leaving the phone's outbox retrying), and by the `/expenses` form (`src/components/expenses.tsx`); SPEC-finance FX4. (`treasury.int.test.ts` "refuses an expense whose VAT is its whole amount".) `reverseStanding` and `correctExpense`'s posting no longer throw a plain `Error` on a refusal: a month locked between `changeable`'s read and `postEntry`'s gives a typed `PERIOD_LOCKED`, rolled back by the push.
+
+Audit of every registered mutation (registry, wrappers included). Paths that wrote, then could return a refusal:
+- `finance.recordExpense`: `tx.expense.create` (`finance/application/treasury.ts:180`), then `postNow`'s refusal (`:182`, from `postEntry`). Reachable: VAT equal to the amount on a VAT-registered entity passes `checkedExpense` (it refuses only VAT above the amount), the charge line is then 0 and `checkEntry` refuses it (`ONE_SIDE_PER_LINE`); the expense stayed, unposted, and the phone's retry got `ALREADY_EXISTS`. Also a month locked between `postNow`'s and `postEntry`'s reads (`PERIOD_LOCKED`).
+- `finance.recordTransfer`: `tx.treasuryTransfer.create` (`treasury.ts:283`), and the first entry's `saveEntry` and audit when the second posting fails, then `postNow`'s refusal (`:285`). Reachable only through the same month-lock race; `NOT_FOUND` (no legal entity) is a state the app never makes. `recordTransferOnline` was already safe (`atomically`).
+- `flock.transferToLaying`: the culled birds' entry, change and audit (`flock/application/transfer.ts:67-69`), then `closeBatch`'s refusal (`:72`). Not reachable: `close()` repeats the day check `checkTransfer` passed, on the same batch, with a clock that only moves forward.
+- Every other mutation refuses before its first write, or throws (`correctPlacement`'s and `reopenBatch`'s second module throw `Rejection`). None relies on a write kept behind a refusal.
+
+Decided: one change in `src/lib/sync/server.ts` rather than one per handler. Push turns every rejected outcome into a thrown `Rejection` (now carrying the message values), so the transaction, the claim of the mutation id included, rolls back, and the rejection is recorded in a fresh transaction, as a thrown `Rejection` already was: a replay of the id returns it, a concurrent push of the same id waits on the claim as before. Cost: a refused mutation takes a second transaction. `decide` itself is unchanged, so `src/ops/demo`, which batches many mutations to one transaction and stops at any refusal, is unaffected.
+**Size:** S
+
 ### ✅ Checkpoint C (high risk)
 - [ ] Real Android phone + installed iPhone: offline for a day, edit, reload, go online, converge. No loss, no duplicates.
 - [ ] **ADR-003 set to Accepted, or revised.**
@@ -477,6 +493,16 @@ Decisions (2026-11-09, taken without asking): only the sale of the last birds cl
 **Files:** depends on findings
 **Size:** M
 
+### T139: Dependency advisories
+**Description:** Clear the advisories `pnpm audit` reports, all in transitive dependencies, with the smallest safe change: a patch or minor upgrade of the direct dependency first, otherwise an override inside the major the parent asks for.
+
+**AC:**
+- [x] `pnpm audit` reports none, 2026-12-28 (branch `chore/t139-dependency-advisories`). Before: `8 vulnerabilities found`, `Severity: 1 low | 2 moderate | 3 high | 2 critical`. After: `No known vulnerabilities found`. No direct upgrade inside the current majors fixes any of them, so seven new overrides in `pnpm-workspace.yaml` and one raised (typescript-estree's minimatch): cross-spawn 7.1.2, mysql2 3.27.0, vite 7.3.8, semver 6.3.2 and 7.8.6, minimatch 11.0.28. None is loaded by the running server with outside input. Table, paths and when each override can go: [docs/dependencies.md](../docs/dependencies.md).
+- [ ] The full CI (build, service-worker and PWA e2e) on the change; `pnpm audit` is not a CI step.
+
+**Files:** `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `docs/dependencies.md`
+**Size:** S
+
 ### T26: Pilot deployment
 **Description:** Deploy staging and pilot environments with the hosting chosen in OQ1 (ADR-007 superseded). Plug in the production OTP provider (OQ2), set up backups, add a demo-farm seed, and write a one-page quick guide in AR and FR. Since 2026-11-24 the client demo runs on Vercel + Supabase with synthetic data and password login (ADR-015, ADR-016); the AC below that are still open are the owner's or the real host's.
 **AC:**
@@ -523,6 +549,23 @@ Waiting on the owner: see "Pilot readiness" at the top (Vercel variables, releas
 **Dependencies:** T25, **OQ1 resolved** (OQ2 no longer blocks login: ADR-015)
 **Files:** deployment config (depends on the host), `docs/quick-guide-ar.md`, `docs/quick-guide-fr.md`
 **Size:** M
+
+### T140: Tests for implemented behaviour no test asserted (traceability audit, section B)
+Tests only, 2026-12-28 (branch `test/t140-untested-requirements`). Each new test was seen failing with the guarded line broken.
+- [x] B1, B2 (X3, F3, F4, CX2): every registered sync mutation pushed in another organisation's scope against this one's record, refused with `NOT_FOUND`, nothing written; mutations that name no record are allowlisted with their reason, so a new one fails until it is added. `src/app/api/sync/isolation.int.test.ts`. House edit applied, audited, refused for a worker and another organisation: `farm-registry/farms.int.test.ts`.
+- [x] B3, B6 (M2 §8 criterion 1, FN6): the posting property also generates daily entries (feed, deaths, culls), stock adjustments, attendance, advances, pay validation and wages; daily entries and stock adjustments post no entry. `finance/pipeline.int.test.ts`.
+- [x] B4, B5 (M6 §8 criterion 1): the random close property adds loans (accrued interest, reversed in the next opening), runs each close twice (the second posts nothing) and checks that opening reversals were posted. `finance/year-close.int.test.ts`.
+- [x] B11 (FC2): the year close waits for a subsidy clearing still due. `finance/subsidy-clearing.int.test.ts`.
+- [x] B25 (FC2): one accrued-interest entry for two confirmed loans, a draft loan left out. `finance/accrued-interest.int.test.ts`.
+- [x] B7 (CX4): audit rows for a document created, a scan attached, a rodent check and its proof. `src/app/api/files/files.int.test.ts`.
+- [x] B8 (I2): a session lasts 30 days and is pushed back 30 days when used a day or more later. `identity/login.int.test.ts`.
+- [x] B9 (SPEC-m5 PA5): the accountant is refused `eggs.record`, `biosecurity.record` and `documents.manage`, in the table and on the push. `src/lib/permissions.test.ts`, `src/app/api/sync/partners.int.test.ts`.
+- [x] B10 (WF12): a worker's own check-in refused once the month's pay is validated. `workforce/attendance.int.test.ts`.
+- [x] B12, B29 (SPEC-m3 R5, CQ9): one strain « non précisée » per production type and only the documented strains; the five vaccine types. `reference-data/seed.test.ts`.
+- [x] B13 (SPEC-m3 X5): no migration drops or renames a column, but the M1 one allowlisted. `migrations.test.ts`.
+- [x] B21 (DC4, PL4): document and placement reminders reach managers too. `documents/reminders.int.test.ts`, `planning/reminders.int.test.ts`.
+- [x] B26 (DC2, D4): a file download carries `X-Content-Type-Options: nosniff` and is an attachment. `src/app/api/routes.int.test.ts`.
+- Not in this task (they need a screen, e2e task): B14–B20, B22–B24, B27, B28, B30–B32.
 
 ### T142: Screen flows tested only below the screen
 **Description:** One e2e assertion per flow of the traceability audit (section C, and B14–B20, B22–B24, B27, B28, B30–B32) that would fail if the screen stopped doing it. Existing specs extended where the screen has one; arranged through `pushAs`, acted and asserted through the screen. Branch `test/t142-screen-flows`, 2026-12-28.

@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { controlled, outboxEmpty, ownerWithFarm, query, referenceCached, scopeRemembered } from "./auth";
+import { v7 as uuidv7 } from "uuid";
+import { controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, pushAs, query, referenceCached, scopeRemembered } from "./auth";
+import { orgOf } from "./screens";
 
 // T13 acceptance: a purchase made offline increases stock and, after sync, the unpaid part is supplier credit.
 test("an offline feed purchase shows in stock and in the supplier's balance, then syncs exactly", async ({ page, context }) => {
@@ -76,4 +78,57 @@ test("an offline feed purchase shows in stock and in the supplier's balance, the
       )
     )[0]?.threshold;
   await expect.poll(threshold).toBe(2_500_000);
+});
+
+// T142 (SPEC S1, S3, SPEC-finance §9 "Cancelled records"): a medicine added with its lot and expiry, the feed corrected
+// by an adjustment with its reason, a purchase cancelled; another whose stock is partly used is refused, and says why.
+// Rules: inventory stock.test.ts, stock.int.test.ts, finance purchase-cancellations.int.test.ts.
+test("a medicine with its lot, a stock correction, and a purchase cancelled unless its stock was used", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage des Corrections de Stock");
+  await scopeRemembered(page);
+  const ids = await farmWithBatch(page); // 1 000 kg of feed bought today
+  await pushAs(page, [
+    { type: "inventory.recordPurchase", payload: { id: crypto.randomUUID(), movementId: uuidv7(), supplierId: ids.supplier, stockItemId: ids.feed, day: farmDaysAgo(0), quantity: 200_000, unitPriceCentimes: "450", paidCentimes: "0", dueOn: null } },
+  ]);
+
+  await page.goto("/fr/stock");
+  const feed = page.getByRole("listitem").filter({ hasText: "Démarrage" });
+  await expect(feed).toContainText(/En stock : 1.200.kg/);
+  await page.getByRole("button", { name: "Ajouter un article" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Type").selectOption({ label: "Médicament" });
+  await sheet.getByLabel("Nom", { exact: true }).fill("Amoxicilline");
+  await sheet.getByLabel("N° de lot").fill("AMX-7");
+  await sheet.getByLabel("Date de péremption").fill(farmDaysAgo(-200));
+  await sheet.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Amoxicilline" })).toContainText(/Lot AMX-7, périme le /);
+
+  await page.getByRole("button", { name: "Corriger le stock" }).click();
+  await sheet.getByLabel("Article").selectOption({ label: "Démarrage" });
+  await sheet.getByLabel("Écart (kg), négatif pour une perte").fill("-50");
+  await sheet.getByLabel("Motif").fill("Sac déchiré");
+  await sheet.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(feed).toContainText(/En stock : 1.150.kg/);
+
+  await page.getByRole("navigation", { name: "Stock", exact: true }).getByRole("link", { name: "Achats" }).click();
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: /^Annuler l’achat : .* · Démarrage · 1.000.kg/ }).click(); // 1 000 kg ≤ 1 150 kg on hand
+  await expect(page.getByRole("button", { name: /^Annuler l’achat : .* · Démarrage · 1.000.kg/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Annuler l’achat : .* · Démarrage · 200.kg/ }).click(); // 200 kg > 150 kg left
+  await expect(page.getByRole("alert").filter({ hasText: "Une partie de ce stock a déjà été utilisée : l’achat ne peut plus être annulé. Corrigez plutôt le stock par un ajustement." })).toBeVisible();
+
+  await outboxEmpty(page);
+  const server = async () =>
+    await query<{ purchases: string; adjustment: string; lot: string }>(
+      `SELECT (SELECT string_agg((p.quantity / 1000)::text, ',') FROM "Purchase" p WHERE p."organizationId" = o.id) AS purchases,
+              (SELECT m.quantity || ' ' || m.reason FROM "StockMovement" m WHERE m."organizationId" = o.id AND m.kind = 'adjustment') AS adjustment,
+              (SELECT i.lot || ' ' || to_char(i."expiresOn", 'YYYY-MM-DD') FROM "StockItem" i WHERE i."organizationId" = o.id AND i.kind = 'medicine') AS lot
+       FROM (SELECT ${orgOf} AS id) o`,
+      [e164],
+    );
+  await expect.poll(server).toEqual([{ purchases: "200", adjustment: "-50000 Sac déchiré", lot: `AMX-7 ${farmDaysAgo(-200)}` }]);
+
+  await page.goto("/ar/stock");
+  await expect(page.getByRole("listitem").filter({ hasText: "Amoxicilline" })).toContainText("الحصة AMX-7");
 });

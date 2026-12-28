@@ -46,6 +46,11 @@ export function checkProductionEnv(env: NodeJS.ProcessEnv = process.env): string
   } else if (env.VAPID_PRIVATE_KEY && !env.VAPID_SUBJECT) {
     errors.push("VAPID_SUBJECT is required with the VAPID keys.");
   }
+  // All three or none (ops alerts by email off): a half-set group would leave them silently off (src/lib/ops/alert.ts).
+  const mail = ["OPS_ALERT_SMTP_URL", "OPS_ALERT_EMAIL_TO", "OPS_ALERT_EMAIL_FROM"];
+  if (mail.some((name) => env[name]) && !mail.every((name) => env[name])) {
+    errors.push(`${mail.join(", ")} must be set together, or all left empty.`);
+  }
 
   if (env.OTP_CONSOLE_SINK && !testServer) errors.push("OTP_CONSOLE_SINK is test only: it prints login codes to the log.");
   // ADR-015: login is by password; SMS code login stays off, and needs no setting, until a provider exists (OQ2).

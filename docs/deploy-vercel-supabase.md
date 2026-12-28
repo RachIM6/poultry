@@ -165,6 +165,9 @@ BETTER_AUTH_SECRET='<the value set in Vercel>' DEMO_PHONE=+2126XXXXXXXX DEMO_INT
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`: Vercel then installs the pnpm version of `package.json`'s `packageManager` (10.32.1) instead of guessing from the lockfile |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | optional, push notifications: `node -e "console.log(require('web-push').generateVAPIDKeys())"` in the repository folder. Both or neither. The public key is built into the pages: changing it needs a redeploy |
 | `VAPID_SUBJECT` | with the VAPID keys: `mailto:<an address you read>` |
+| `OPS_ALERT_SMTP_URL` | optional, ops alerts by email (with the next two; all three or none): `smtps://<user>:<password>@<smtp host>:465` from your mail provider. A secret; percent-encode `@`, `:` and `/` in the user and password |
+| `OPS_ALERT_EMAIL_TO` | with `OPS_ALERT_SMTP_URL`: the address that receives the alerts |
+| `OPS_ALERT_EMAIL_FROM` | with `OPS_ALERT_SMTP_URL`: an address the SMTP account may send from |
 
    Plus whatever the login of ADR-015 adds (password login, being built; see section 5). Leave out `DIRECT_URL`,
    `TRUSTED_PROXY_HOPS` (replaced by `CLIENT_IP_HEADER`) and every test-only variable of `.env.example`

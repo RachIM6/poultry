@@ -63,6 +63,15 @@ describe("checkProductionEnv", () => {
     expect(check({ VAPID_SUBJECT: "mailto:a@b.ma" })()).toEqual([]); // no keys: push off
   });
 
+  it("refuses a half-set alert email group, never printing the SMTP URL", () => {
+    const all = { OPS_ALERT_SMTP_URL: "smtps://u:secret-pass@smtp.example:465", OPS_ALERT_EMAIL_TO: "ops@example.ma", OPS_ALERT_EMAIL_FROM: "alerts@example.ma" };
+    expect(check(all)()).toEqual([]);
+    for (const name of Object.keys(all)) {
+      expect(check({ ...all, [name]: undefined }), name).toThrow(/OPS_ALERT_SMTP_URL, OPS_ALERT_EMAIL_TO, OPS_ALERT_EMAIL_FROM/);
+      expect(check({ ...all, [name]: undefined }), name).not.toThrow(/secret-pass/);
+    }
+  });
+
   it("warns without CRON_SECRET", () => {
     expect(check({ CRON_SECRET: undefined })()).toEqual([expect.stringMatching(/CRON_SECRET/)]);
   });

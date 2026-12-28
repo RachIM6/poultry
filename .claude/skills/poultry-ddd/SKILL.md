@@ -118,6 +118,7 @@ Code templates: `references/tactical-patterns.md`.
 - **Record ids are UUIDv7 generated on the client.** Use cases accept the id. They never generate their own for client-created records.
 - **Mutations must be idempotent.** Replaying a `mutationId` returns the stored result.
 - **Uniqueness rules are enforced on the server** (one open batch per house, one daily entry per batch per farm day). A violation is a `rejected` mutation result with a `messageKey`, never a 500.
+- **A refused mutation keeps nothing.** When `apply` returns `fail` (or throws `Rejection`), even after it has written, the push rolls its transaction back and records the rejection on its own (T141). The failure's extra fields become its message values.
 - **Server-computed values are recomputed on the server** (stock valuation, KPIs). The client shows provisional values until the next pull.
 
 ## 6. Domain rules to respect (from SPEC §8)

@@ -5,7 +5,17 @@ import { db } from "@/lib/db";
 import { fixedClock } from "@/lib/kernel/clock";
 import type { TenantContext } from "@/lib/tenant";
 import { listLegalEntities } from "@/modules/farm-registry";
-import { changeAccountingChoices, createFixedAsset, createSubsidy, disposeFixedAsset, receiveSubsidy, runClose, subsidyRegister } from "@/modules/finance";
+import {
+  changeAccountingChoices,
+  closeFiscalYear,
+  closePreview,
+  createFixedAsset,
+  createSubsidy,
+  disposeFixedAsset,
+  receiveSubsidy,
+  runClose,
+  subsidyRegister,
+} from "@/modules/finance";
 import { AccountsFile } from "@/modules/finance/schema";
 import { tenant, twoTenants } from "@/test/tenant";
 
@@ -38,8 +48,8 @@ const ledger = async (ctx: TenantContext) => {
 };
 
 describe("investment subsidies granted, cleared and disposed of (SPEC-finance FC2, FQ17, FQ28, T122)", () => {
-  let granted: TenantContext, cashBook: TenantContext, cleared: TenantContext, disposed: TenantContext;
-  const banks = { granted: uuidv7(), cashBook: uuidv7(), cleared: uuidv7(), disposed: uuidv7() };
+  let granted: TenantContext, cashBook: TenantContext, cleared: TenantContext, disposed: TenantContext, waiting: TenantContext;
+  const banks = { granted: uuidv7(), cashBook: uuidv7(), cleared: uuidv7(), disposed: uuidv7(), waiting: uuidv7() };
 
   beforeAll(async () => {
     const { accounts } = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
@@ -47,13 +57,15 @@ describe("investment subsidies granted, cleared and disposed of (SPEC-finance FC
     [granted, cashBook] = await twoTenants(); // the second keeps the receipts-and-expenses book (FN1)
     cleared = await tenant("+212600000003", "Ferme C");
     disposed = await tenant("+212600000004", "Ferme D");
-    for (const ctx of [granted, cleared, disposed]) await ledger(ctx);
+    waiting = await tenant("+212600000005", "Ferme E");
+    for (const ctx of [granted, cleared, disposed, waiting]) await ledger(ctx);
     await db.treasuryAccount.createMany({
       data: [
         { id: banks.granted, organizationId: granted.organizationId, kind: "bank", name: "Banque Populaire" },
         { id: banks.cashBook, organizationId: cashBook.organizationId, kind: "bank", name: "CIH" },
         { id: banks.cleared, organizationId: cleared.organizationId, kind: "bank", name: "Attijariwafa" },
         { id: banks.disposed, organizationId: disposed.organizationId, kind: "bank", name: "BMCE" },
+        { id: banks.waiting, organizationId: waiting.organizationId, kind: "bank", name: "Al Barid Bank" },
       ],
     });
   });
@@ -145,6 +157,25 @@ describe("investment subsidies granted, cleared and disposed of (SPEC-finance FC
     expect((await linesOf(`subsidy:${before.id}:clearing`)).map((l) => [l[2], l[3], l[4], l[5]])).toEqual([["2027-12-31", "1311", 300_000n, 0n], ["2027-12-31", "1319", 0n, 300_000n]]);
     expect(await runClose(cleared, { year: 2027 }, clock)).toEqual({ ok: true, value: 0 });
     expect(await db.journalEntry.count({ where: { sourceId: { endsWith: ":clearing" }, organizationId: cleared.organizationId } })).toBe(2);
+  });
+
+  it("FC2: the year close waits for a clearing still due (CLOSE_RUN_PENDING), and closes once the run has posted it", async () => {
+    // An asset brought in at the books' opening on 1 Jan 2027, fully depreciated in 2025; its subsidy, received in 2025,
+    // released in full by then and never cleared (as one released before T122). Nothing else is left to run for 2027:
+    // the clearing alone holds the close.
+    const entity = (await listLegalEntities(waiting))[0].id;
+    const short = { ...generator(), label: "Abreuvoirs", acquiredOn: "2025-01-01", inServiceOn: "2025-01-01", amountCentimes: "1200000", lifeMonths: 12, paidWith: null, opening: { on: "2027-01-01", accumulatedCentimes: "1200000" } };
+    expect(await createFixedAsset(waiting, short, clock)).toEqual(OK);
+    const s = subsidy(banks.waiting, [short.id], { amountCentimes: "600000", receivedOn: "2025-01-10" });
+    expect(await createSubsidy(waiting, s, clock)).toEqual(OK);
+    const preview = await closePreview(waiting, 2027, clock);
+    expect(preview.ok && preview.value.entries.filter((e) => e.action !== "none")).toEqual([]);
+
+    expect(await closeFiscalYear(waiting, { year: 2027 }, clock)).toEqual({ ok: false, error: "CLOSE_RUN_PENDING" });
+    expect(await db.fiscalYearClose.count({ where: { legalEntityId: entity } })).toBe(0);
+    expect(await runClose(waiting, { year: 2027 }, clock)).toEqual({ ok: true, value: 1 }); // the clearing alone
+    expect((await linesOf(`subsidy:${s.id}:clearing`)).map((l) => [l[2], l[3], l[4], l[5]])).toEqual([["2027-12-31", "1311", 600_000n, 0n], ["2027-12-31", "1319", 0n, 600_000n]]);
+    expect(await closeFiscalYear(waiting, { year: 2027 }, clock)).toMatchObject({ ok: true });
   });
 
   it("§7.1 J: disposal of one of two subsidised assets releases its share on the day; the other's later disposal releases the rest and clears", async () => {

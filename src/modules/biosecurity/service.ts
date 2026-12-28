@@ -2,7 +2,9 @@ import type { Disposal, ManureRemoval, RodentCheck, Visit } from "@/generated/pr
 import { audit } from "@/lib/audit";
 import { db, type Tx } from "@/lib/db";
 import { fail, ok, type Result } from "@/lib/kernel/result";
-import { can } from "@/lib/permissions";
+import { systemClock } from "@/lib/kernel/clock";
+import { latestRecordableDay, type FarmDay } from "@/lib/kernel/farm-day";
+import { can, withoutMoney } from "@/lib/permissions";
 import { defineMutation, recordChange, type SyncRegistry } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import {
@@ -21,6 +23,8 @@ import {
   checkDisposal,
   checkManure,
   checkStep,
+  MANURE_MONEY,
+  manureSale,
   cleanedOutSince,
   type CleanoutDto,
   type CleanoutStepDto,
@@ -68,7 +72,14 @@ const manureDto = (m: ManureRemoval): ManureRemovalDto => ({
   destination: m.destination as ManureRemovalDto["destination"],
   recipient: m.recipient,
   spreadDeclared: m.spreadDeclared,
+  ...(m.amountCentimes !== null && { amountCentimes: String(m.amountCentimes), paymentMethod: m.paymentMethod as ManureRemovalDto["paymentMethod"], treasuryId: m.treasuryId }),
 });
+/** T135: a removal's money as stored (none: null). */
+const manureColumns = (m: ManureRemovalDto) => ({ amountCentimes: m.amountCentimes ? BigInt(m.amountCentimes) : null, paymentMethod: m.paymentMethod ?? null, treasuryId: m.treasuryId ?? null });
+// T135: a removal may be a sale in the books, its day a posting day: never in the future (as the sales module)
+const inFuture = (d: string) => d > latestRecordableDay(systemClock);
+/** SPEC I5: a role without money.read never types a removal's money, not even to clear it. */
+const typesMoney = (ctx: TenantContext, fields: object) => !can(ctx, "money.read") && MANURE_MONEY.some((k) => (fields as Record<string, unknown>)[k] !== undefined);
 const rodentDto = (r: RodentCheck): RodentCheckDto => ({ id: r.id, farmId: r.farmId, houseId: r.houseId, day: dayOf(r.day), action: r.action as RodentCheckDto["action"], product: r.product, proofFileId: r.proofFileId });
 
 /** D6: what a correction overwrote, for the audit's `before`. */
@@ -127,13 +138,17 @@ export const biosecuritySync: SyncRegistry = {
       schema: RecordManure,
       action: "biosecurity.record",
       async apply(tx, ctx, fields: ManureRemovalDto, meta) {
-        const dto = { ...fields, spreadDeclared: fields.spreadDeclared ?? false };
+        if (typesMoney(ctx, fields)) return fail("FORBIDDEN");
+        if (inFuture(fields.day)) return fail("DAY_IN_FUTURE");
+        const sale = manureSale({ ...fields, spreadDeclared: fields.spreadDeclared ?? false });
+        if (!sale.ok) return sale;
+        const dto = sale.value;
         const place = await placeOf(tx, ctx, dto);
         if (!place.ok) return place;
         const checked = checkManure(dto);
         if (!checked.ok) return checked;
         if (await tx.manureRemoval.findUnique({ where: { id: dto.id }, select: { id: true } })) return fail("ALREADY_EXISTS");
-        await tx.manureRemoval.create({ data: { ...dto, organizationId: ctx.organizationId, day: day(dto.day), recordedBy: ctx.userId } });
+        await tx.manureRemoval.create({ data: { ...dto, ...manureColumns(dto), organizationId: ctx.organizationId, day: day(dto.day), recordedBy: ctx.userId } });
         await recordChange(tx, ctx, "manureRemoval", dto.id, dto);
         await audit(tx, ctx, { entity: "ManureRemoval", entityId: dto.id, action: "create", after: dto, ...meta });
         return ok(undefined);
@@ -225,17 +240,28 @@ export const biosecuritySync: SyncRegistry = {
       schema: EditManure,
       action: "biosecurity.record",
       async apply(tx, ctx, { id, changes }, meta) {
+        await lockManure(tx, ctx, id);
         const row = await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId } });
         if (!row) return fail("NOT_FOUND");
+        if (typesMoney(ctx, changes)) return fail("FORBIDDEN");
+        if (changes.day && inFuture(changes.day)) return fail("DAY_IN_FUTURE");
         const before = manureDto(row);
-        const dto = { ...before, ...changes };
+        // T135: once priced, the destination and the day move the books: only a money role may change them
+        if (row.amountCentimes !== null && !can(ctx, "money.read") && ((changes.destination ?? before.destination) !== before.destination || (changes.day ?? before.day) !== before.day)) return fail("FORBIDDEN");
+        const sale = manureSale({ ...before, ...changes }); // T135: money only on a sale; changed from `sold`, it goes
+        if (!sale.ok) return sale;
+        const dto = sale.value;
         const place = await placeOf(tx, ctx, dto);
         if (!place.ok) return place;
         const checked = checkManure(dto); // a spreading recorded before the declaration existed needs it on correction
         if (!checked.ok) return checked;
-        await tx.manureRemoval.update({ where: { id }, data: days(changes) });
+        const money = MANURE_MONEY as readonly string[];
+        const facts = Object.fromEntries(Object.entries(changes).filter(([k]) => !money.includes(k))) as Partial<typeof changes>;
+        // what the edit did to the money, a clearing by a new destination included, for the audit
+        const applied = { ...facts, ...Object.fromEntries(MANURE_MONEY.filter((k) => (dto[k] ?? null) !== (before[k] ?? null)).map((k) => [k, dto[k] ?? null])) };
+        await tx.manureRemoval.update({ where: { id }, data: { ...days(facts), ...manureColumns(dto) } });
         await recordChange(tx, ctx, "manureRemoval", id, dto);
-        await audit(tx, ctx, { entity: "ManureRemoval", entityId: id, action: "update", before: overwritten(before, changes), after: changes, ...meta });
+        await audit(tx, ctx, { entity: "ManureRemoval", entityId: id, action: "update", before: overwritten(before, applied), after: applied, ...meta });
         return ok(undefined);
       },
     }),
@@ -271,11 +297,11 @@ export const biosecuritySync: SyncRegistry = {
       },
     }),
   },
-  // No money in these logs: every member sees them.
+  // No money in these logs, but a manure sale's (T135): every member sees them, without it.
   entities: {
     visit: (_ctx, data: VisitDto) => data,
     disposal: (_ctx, data: DisposalDto) => data,
-    manureRemoval: (_ctx, data: ManureRemovalDto) => data,
+    manureRemoval: (ctx, data: ManureRemovalDto) => withoutMoney(ctx, data, MANURE_MONEY),
     cleanout: (_ctx, data: CleanoutDto) => data,
     rodentCheck: (_ctx, data: RodentCheckDto) => data,
   },
@@ -310,4 +336,28 @@ export async function checkReopenCleanout(tx: Tx, ctx: TenantContext, batchId: s
   const cleanouts = await tx.cleanout.findMany({ where: { organizationId: ctx.organizationId, houseId: batch.houseId }, select: { houseId: true, afterBatchId: true, startedOn: true } });
   const shown = cleanouts.map((c) => ({ ...c, startedOn: c.startedOn.toISOString().slice(0, 10) }));
   return cleanedOutSince(shown, { id: batchId, houseId: batch.houseId, closedOn: batch.closedOn }) ? fail("CLEANOUT_STARTED") : ok(undefined);
+}
+
+/**
+ * For finance (SPEC-finance FN7, §9 "Manure sold (T135)"): manure removals recorded or changed after `after` (this
+ * organisation's change-log version), oldest first, each with the money it was sold for, received at once (0: none, not
+ * sold or not priced yet: finance posts nothing, or reverses what it had posted). `readTo`: the last version read.
+ */
+export async function manureSalesChangedSince(tx: Tx, ctx: TenantContext, after: bigint, limit = 500) {
+  const changes = await tx.change.findMany({ where: { organizationId: ctx.organizationId, entity: "manureRemoval", version: { gt: after } }, orderBy: { version: "asc" }, take: limit });
+  const items = changes.flatMap(({ version, data }) => {
+    if (data === null) return []; // never deleted (D6)
+    const r = data as unknown as ManureRemovalDto;
+    return [{ version, id: r.id, day: r.day as FarmDay, amountCentimes: BigInt(r.amountCentimes ?? 0), method: r.paymentMethod ?? "cash", treasuryId: r.treasuryId ?? null }];
+  });
+  return { items, readTo: changes.at(-1)?.version ?? after };
+}
+
+// T135: two corrections of one removal wait for each other, so the money gate, the account check and the write see the same row
+const lockManure = (tx: Tx, ctx: TenantContext, id: string) => tx.$executeRaw`SELECT 1 FROM "ManureRemoval" WHERE id = ${id}::uuid AND "organizationId" = ${ctx.organizationId}::uuid FOR UPDATE`;
+
+/** For the app's sync registry (T132's account check on a correction): the removal's method and account; undefined: not this organisation's. */
+export async function manurePayment(tx: Tx, ctx: TenantContext, id: string): Promise<{ paymentMethod: string | null; treasuryId: string | null } | undefined> {
+  await lockManure(tx, ctx, id);
+  return (await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { paymentMethod: true, treasuryId: true } })) ?? undefined;
 }

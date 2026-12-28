@@ -14,7 +14,7 @@ import { recordChange } from "@/lib/sync/server";
  */
 export const FARM_AUDIT = [
   ...["Farm", "House", "Membership", "Invitation", "Session", "Document", "PlannedBatch", "DowntimeRule", "Budget", "PriceObservation"],
-  ...["Visit", "Disposal", "ManureRemoval", "Cleanout", "CleanoutStep", "RodentCheck", "VaccinationProtocol", "VaccinationPlan", "VetVisit"],
+  ...["Visit", "Disposal", "Cleanout", "CleanoutStep", "RodentCheck", "VaccinationProtocol", "VaccinationPlan", "VetVisit"],
   ...["Weighing", "Routine", "OneOffTask", "TaskDone", "TaskAssignment", "StaffRecord", "ClimateTargetSet", "ClimateReading", "PowerCut"],
 ];
 const AUDIT_YEARS = 5;

@@ -61,7 +61,7 @@ How:
   - DevTools "Fast 4G" network: 165 ms latency, 9 Mbps down and 1.5 Mbps up, × 0.9;
   - **4× CPU slowdown**.
 - 3 runs per case, median, and the whole set run twice.
-- **Not measured on a real mid-range Android phone yet, and no Lighthouse report.** The task asks for both, and they need the device.
+- **Not measured on a real mid-range Android phone yet**: it needs the device. A Lighthouse report without the performance category was added on 2026-12-28 (below).
 
 | Budget | Measured | Result |
 |---|---|---|
@@ -117,7 +117,7 @@ Other measurements:
 
 The margin is thin: 2.5 KB. Brotli at the host (T26) adds about 15 % more. A size check in CI would stop the next feature from quietly undoing it; that is a follow-up, not done here.
 
-**Result: both budgets are met on the emulated mid-range phone.** A real mid-range Android phone and a Lighthouse report are still owed: they need the device (pilot preparation, T26).
+**Result: both budgets are met on the emulated mid-range phone.** A real mid-range Android phone is still owed: it needs the device (pilot preparation, T26). Lighthouse: see "Lighthouse report and production image" below.
 
 ### Margin won back (2026-11-23): precompiled messages
 
@@ -140,3 +140,22 @@ The change: next-intl's `precompile` option (`next.config.ts`). The messages are
 The compiled messages travel in the page's HTML, not in a script: the HTML grows by 0.6 KB gzip (31.1 → 31.7 KB), so the real saving on the first visit is about 7.9 KB, and the browser no longer parses ICU messages at run time.
 
 Further room, not taken: making Dexie lazy (it is needed for the first paint, so it would only move the bytes past the load event), and replacing uuid's SHA-1 with Web Crypto (async, so the deterministic ids would change shape in the code).
+
+### Lighthouse report and production image (2026-12-28)
+
+Run against the **production image** (`Dockerfile`, `docs/deploy.md`) built from `develop` at e963471a: the release step (`prisma migrate deploy && prisma db seed`), the demo farm, then `next start` as the `node` user. `GET /api/health` answered 200 and the container reported `healthy`.
+
+Lighthouse 13.8.0, Chrome 159, mobile form factor, navigation mode, signed in as the demo owner:
+
+| Screen | Accessibility | Best practices | SEO | Audits passed / failed |
+|---|---|---|---|---|
+| `/fr/login` | 100 | 100 | 100 | 49 / 0 |
+| `/fr/dashboard` | 100 | 100 | 100 | 51 / 0 |
+| `/fr/batches` (daily entry) | 100 | 100 | 100 | 51 / 0 |
+| `/ar/batches` | 100 | 100 | 100 | 51 / 0 |
+| `/fr/closing` | 100 | 100 | 100 | 51 / 0 |
+
+Limits:
+- **No Lighthouse performance category**: the tool used (Chrome DevTools' audit) leaves it out. The performance figures stay the emulated traces above.
+- The image ran as a test server on `http://localhost` (`ALLOW_TEST_SERVER_IN_CI`), not behind TLS and a proxy.
+- **Still owed, with the device:** the measurement on a real mid-range Android phone.

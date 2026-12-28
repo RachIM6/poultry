@@ -96,7 +96,7 @@ T1 scaffold ─┬─ T2 db/test harness ─┬─ T5 OTP auth ── T6 org + t
 - [ ] **Checkpoint G:** the full M1 journey passes e2e in AR and FR (open: human review)
 
 ### Phase 8: Pilot readiness
-- [ ] T25 Security review and performance budget (security review done, the high finding fixed; a real mid-range Android measurement and a Lighthouse report are owed)
+- [ ] T25 Security review and performance budget (security review done, the high finding fixed; a real mid-range Android measurement is owed; Lighthouse without the performance category done on 2026-12-28)
 - [ ] T26 Pilot deployment (the host-independent parts are done; the demo runs on Vercel + Supabase with password login, ADR-015 and ADR-016; still open: the owner's Vercel variables, a real host for real data (OQ1), the backup cron and a real restore, see todo.md "Pilot readiness")
 - [ ] **Checkpoint M1:** SPEC §9 success criteria met (open: needs the pilot)
 

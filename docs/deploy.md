@@ -33,7 +33,8 @@ names (never the values) and exits with code 1 when (`src/lib/env.ts`):
 - `CAPTCHA_DISABLED=true` or `OTP_CONSOLE_SINK` is set (both test only);
 - `AUTH_SMS_ENABLED=true` (SMS code login needs a provider, and none is wired yet: OQ2, ADR-015);
 - `TRUSTED_PROXY_HOPS` is unset (it must be a decision, see "Reverse proxy");
-- only one of the two VAPID keys is set, or the keys are set without `VAPID_SUBJECT`.
+- only one of the two VAPID keys is set, or the keys are set without `VAPID_SUBJECT`;
+- only some of `OPS_ALERT_SMTP_URL`, `OPS_ALERT_EMAIL_TO` and `OPS_ALERT_EMAIL_FROM` are set (all three or none).
 
 It starts but warns when `TRUSTED_PROXY_HOPS=0` (no per-IP rate limits) or `CRON_SECRET` is unset (no reminders, pushes
 or postings catch-up).
@@ -49,6 +50,10 @@ TRUSTED_PROXY_HOPS=1
 CRON_SECRET=<openssl rand -base64 32>
 VAPID_PRIVATE_KEY=<private key of the pair built in>
 VAPID_SUBJECT=mailto:<ops address>
+# Optional, ops alerts by email (all three or none; src/lib/ops/alert.ts):
+# OPS_ALERT_SMTP_URL=smtps://<user>:<password>@<smtp host>:465   # a secret; percent-encode @ : / in user and password
+# OPS_ALERT_EMAIL_TO=<ops address>
+# OPS_ALERT_EMAIL_FROM=<an address the SMTP account may send from>
 ```
 
 **Login needs no SMS provider** ([ADR-015](decisions/ADR-015-password-login.md)): people sign in with their phone
@@ -194,5 +199,5 @@ Restart = stop the container and run it again with the new env file (the env is 
 - **Off-site backup storage:** where the daily dumps are copied, and who holds the passphrase (`docs/backup.md`).
 - **SMS vendor** (OQ2): no longer needed to log in (ADR-015). Only for SMS code login and self-service reset later.
 - **Alert channel:** where the health check, a failed backup and a failed scheduler call raise an alert, and who gets
-  it.
+  it. The app's own alerts go to `OPS_ALERT_WEBHOOK_URL`, or by email with the three `OPS_ALERT_*` email settings above.
 - **Image registry:** where built images are kept (until then, build on the host).

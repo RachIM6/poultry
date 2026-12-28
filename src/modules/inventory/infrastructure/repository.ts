@@ -123,6 +123,7 @@ export async function findPurchase(tx: Tx, ctx: TenantContext, id: string): Prom
       vatCentimes: String(p.vatCentimes),
       paidMethod: p.paidMethod as NonNullable<PurchaseDto["paidMethod"]>,
       dueOn: p.dueOn && dayOf(p.dueOn),
+      treasuryId: p.treasuryId,
     },
     movements: movements.map((m) => ({ id: m.id, farmId: m.farmId, stockItemId: m.stockItemId, kind: m.kind as MovementDto["kind"], quantity: m.quantity, day: dayOf(m.day), reason: m.reason, purchaseId: m.purchaseId })),
   };
@@ -140,13 +141,14 @@ export const issuedDebited = async (tx: Tx, ctx: TenantContext, instrumentId: st
 export async function insertPurchase(
   tx: Tx,
   ctx: TenantContext,
-  p: Omit<PurchaseDto, "unitPriceCentimes" | "amountCentimes" | "paidCentimes" | "vatCentimes" | "paidMethod" | "dueOn"> & {
+  p: Omit<PurchaseDto, "unitPriceCentimes" | "amountCentimes" | "paidCentimes" | "vatCentimes" | "paidMethod" | "dueOn" | "treasuryId"> & {
     unitPriceCentimes: bigint;
     amountCentimes: bigint;
     paidCentimes: bigint;
     vatCentimes: bigint;
     paidMethod: NonNullable<PurchaseDto["paidMethod"]>;
     dueOn: string | null;
+    treasuryId: string | null;
   },
 ): Promise<Required<PurchaseDto>> {
   await tx.purchase.create({

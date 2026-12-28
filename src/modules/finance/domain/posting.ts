@@ -5,21 +5,24 @@ import { ASSET_DEBTS, ASSET_VAT_RECOVERABLE } from "@/modules/finance/domain/ass
 import { ASSOCIATES, EXPLOITANT, ownerAccountOf } from "@/modules/finance/domain/contribution";
 import { HENS_ADULTS, HENS_CULL_SALE, layPosting } from "@/modules/finance/domain/hens";
 import { placementPaymentPosting } from "@/modules/finance/domain/placement-debt";
-import { PAID_WITH, VAT_RECOVERABLE } from "@/modules/finance/domain/treasury";
+import { PAID_WITH, treasuryKindOfAccount, VAT_RECOVERABLE } from "@/modules/finance/domain/treasury";
 
-/** A farm event finance posts (SPEC-finance FN6), read from a module's change log (FN7). Amounts in centimes. */
+/**
+ * A farm event finance posts (SPEC-finance FN6), read from a module's change log (FN7). Amounts in centimes. `treasuryId`:
+ * the cash box or bank account chosen on the form (§9 "Cash box or bank account on the forms"); none: the default.
+ */
 export type FarmEvent =
-  | { type: "purchase"; id: string; day: FarmDay; itemKind: string; amount: bigint; paid: bigint; vat?: bigint; method?: string } // vat: part of amount (FN9); method: of the paid part, cash when absent
+  | { type: "purchase"; id: string; day: FarmDay; itemKind: string; amount: bigint; paid: bigint; vat?: bigint; method?: string; treasuryId?: string | null } // vat: part of amount (FN9); method: of the paid part, cash when absent
   | { type: "chicks"; id: string; day: FarmDay; amount: bigint; vat?: bigint; layers?: boolean } // the chicks bought at placement (SPEC B1); vat: on top of amount (FN9); layers: point-of-lay hens (FC6)
-  | { type: "sale"; id: string; day: FarmDay; amount: bigint; paid: bigint; method: string; kind?: "live" | "eggs" | "perHead"; vat?: bigint; layers?: boolean } // SPEC V2, SPEC-m3 V6, V7; layers: from a laying flock (FC6)
+  | { type: "sale"; id: string; day: FarmDay; amount: bigint; paid: bigint; method: string; kind?: "live" | "eggs" | "perHead"; vat?: bigint; layers?: boolean; treasuryId?: string | null } // SPEC V2, SPEC-m3 V6, V7; layers: from a laying flock (FC6)
   | { type: "lay"; id: string; day: FarmDay; amount: bigint; capitalised: bigint } // FC6: a pullet batch's production cost (FQ19) at its transfer to lay, and at the last year end
   | { type: "placementPaid"; id: string; day: FarmDay; amount: bigint; account: string; treasuryId: string; hatchery: string } // §9 "Chicks paid on delivery": account, the debt's
-  | { type: "receipt"; id: string; day: FarmDay; amount: bigint; method: string } // a later payment (SPEC V4)
+  | { type: "receipt"; id: string; day: FarmDay; amount: bigint; method: string; treasuryId?: string | null } // a later payment (SPEC V4)
   | { type: "consumption"; id: string; day: FarmDay; amount: bigint; takenBy: "exploitant" | "associate" | "employee"; individual: boolean } // FC7, at its value; individual: the entity's legal form (FQ11)
-  | { type: "supplierPayment"; id: string; day: FarmDay; amount: bigint; method: string } // a later payment to a supplier (S2)
+  | { type: "supplierPayment"; id: string; day: FarmDay; amount: bigint; method: string; treasuryId?: string | null } // a later payment to a supplier (S2)
   | { type: "issuedDebit"; id: string; day: FarmDay; amount: bigint; kind: "cheque" | "bill" } // FN11: the bank debited what was issued
   | { type: "advance"; id: string; day: FarmDay; amount: bigint } // SPEC-m4 WF10: paid in cash
-  | { type: "wagesPaid"; id: string; day: FarmDay; amount: bigint; from: "cash" | "bank" } // a validated month's net paid out
+  | { type: "wagesPaid"; id: string; day: FarmDay; amount: bigint; from: "cash" | "bank"; treasuryId?: string | null } // a validated month's net paid out
   // SPEC-m4 WF12: a validated pay month, all employees of a farm; contributions null until the CNSS rates are entered
   | { type: "pay"; id: string; day: FarmDay; gross: bigint; advances: bigint; employeeContribution: bigint | null; employerContribution: bigint | null; net: bigint }
   | { type: "instrument"; id: string; day: FarmDay; amount: bigint; kind: "cheque" | "bill"; from: string; to: string }; // FN11
@@ -79,6 +82,9 @@ const HELD: Record<string, Record<string, string>> = {
   bill: { in_portfolio: "3425", remitted: "51132" }, // a bill in portfolio stays a receivable, 3425 Clients - effets à recevoir
 };
 const line = (account: string, debit: bigint, credit: bigint): Line => ({ account, debit, credit });
+// A cash or bank line names the account chosen on the form, when one was (T132); otherwise none, and postEntry gives it the default.
+const money = (account: string, debit: bigint, credit: bigint, treasuryId?: string | null): Line =>
+  treasuryId && treasuryKindOfAccount(account) ? { account, debit, credit, treasuryId } : line(account, debit, credit);
 
 /** F-Chart: each operation these rules post and its PCA account, for the chart screen (read from the rules, never copied). */
 export const POSTED_ACCOUNTS: readonly { op: string; account: string }[] = [
@@ -126,7 +132,7 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
     const lines = [line(BUYERS, e.amount, 0n), line(eggs ? EGGS_SOLD : classicHens && e.layers ? HENS_CULL_SALE : BIRDS_SOLD, 0n, e.amount - vat)];
     if (vat > 0n) lines.push(line(VAT_COLLECTED, 0n, vat));
     const received = RECEIVED[e.method];
-    if (received && e.paid > 0n) lines.push(line(received.account, e.paid, 0n), line(BUYERS, 0n, e.paid));
+    if (received && e.paid > 0n) lines.push(money(received.account, e.paid, 0n, e.treasuryId), line(BUYERS, 0n, e.paid));
     return { journal: "VT", label: eggs ? "Vente d’œufs" : "Vente", lines };
   }
   if (e.type === "consumption") {
@@ -139,7 +145,7 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
   }
   if (e.type === "wagesPaid") {
     const from = e.from === "bank" ? { account: BANK, journal: "BQ" as const } : { account: PAID_AT_ONCE, journal: "CA" as const };
-    return { journal: from.journal, label: "Salaires payés", lines: [line(WAGES_DUE, e.amount, 0n), line(from.account, 0n, e.amount)] };
+    return { journal: from.journal, label: "Salaires payés", lines: [line(WAGES_DUE, e.amount, 0n), money(from.account, 0n, e.amount, e.treasuryId)] };
   }
   if (e.type === "pay") {
     // Advances beyond the pay (net < 0) stay owed by the worker on 3431: only what the pay covers is taken back, so
@@ -154,7 +160,7 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
   }
   if (e.type === "supplierPayment") {
     const from = PAID_OUT[e.method];
-    return from ? { journal: from.journal, label: "Paiement fournisseur", lines: [line(SUPPLIERS, e.amount, 0n), line(from.account, 0n, e.amount)] } : null;
+    return from ? { journal: from.journal, label: "Paiement fournisseur", lines: [line(SUPPLIERS, e.amount, 0n), money(from.account, 0n, e.amount, e.treasuryId)] } : null;
   }
   if (e.type === "issuedDebit") {
     // FN6: an accepted bill leaves the bank at its due date; an issued cheque already left it on its issue day
@@ -162,7 +168,7 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
   }
   if (e.type === "receipt") {
     const received = RECEIVED[e.method];
-    return received ? { journal: received.journal, label: "Encaissement", lines: [line(received.account, e.amount, 0n), line(BUYERS, 0n, e.amount)] } : null;
+    return received ? { journal: received.journal, label: "Encaissement", lines: [money(received.account, e.amount, 0n, e.treasuryId), line(BUYERS, 0n, e.amount)] } : null;
   }
   if (e.type === "instrument") {
     const from = HELD[e.kind][e.from];
@@ -188,7 +194,7 @@ export function postingOf(e: FarmEvent, vatRegistered = false, classicHens = fal
   if (vat > 0n) lines.push(line(VAT_RECOVERABLE, vat, 0n));
   if (e.amount > e.paid) lines.push({ account: SUPPLIERS, debit: 0n, credit: e.amount - e.paid });
   // FN6: the part paid at once leaves where a later supplier payment would (an issued cheque: the bank, on its day)
-  if (e.paid > 0n) lines.push({ account: (PAID_OUT[e.method ?? "cash"] ?? PAID_OUT.cash).account, debit: 0n, credit: e.paid });
+  if (e.paid > 0n) lines.push(money((PAID_OUT[e.method ?? "cash"] ?? PAID_OUT.cash).account, 0n, e.paid, e.treasuryId));
   return { journal: "AC", label: "Achat", lines };
 }
 
@@ -198,8 +204,13 @@ export function inChart(p: Posting, everything: ChartOfAccounts, chart: ChartOfA
   return lines.every((l) => l.account) ? { ...p, lines } : null;
 }
 
-/** Same day and same lines, in any order: a newer version of the source that changes nothing for the books. */
+/**
+ * Same day and same lines, in any order: a newer version of the source that changes nothing for the books. A line of
+ * `b` naming a cash box or bank account (T132) must find it on `a`; one naming none matches wherever `a`'s went (§9
+ * "Default cash box and bank account": a new version whose lines don't change leaves the old line where it is).
+ */
 export function samePosting(a: { day: string; lines: readonly Line[] }, b: { day: string; lines: readonly Line[] }) {
   const key = (ls: readonly Line[]) => ls.map((l) => `${l.account}:${l.debit}:${l.credit}`).sort().join("|");
-  return a.day === b.day && key(a.lines) === key(b.lines);
+  const named = b.lines.filter((l) => l.treasuryId).every((l) => a.lines.some((x) => x.account === l.account && x.debit === l.debit && x.credit === l.credit && x.treasuryId === l.treasuryId));
+  return a.day === b.day && key(a.lines) === key(b.lines) && named;
 }

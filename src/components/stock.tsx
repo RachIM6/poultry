@@ -37,6 +37,7 @@ import {
   type SupplierPaymentDto,
   type IssuedDebitDto,
 } from "@/modules/inventory/schema";
+import { treasuryKindOfMethod, type TreasuryAccountDto } from "@/modules/finance/shared";
 import { cachedReference, currentScope, localDb, scopeKey, type Scope } from "@/offline/db";
 import { groupRecords } from "@/offline/group";
 import { writeLocal } from "@/offline/outbox";
@@ -50,6 +51,7 @@ import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
 import { danger, field, ghost, link, primary, primarySm, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { TreasuryChoice } from "@/components/treasury-choice";
 import { FirstPull } from "@/components/first-pull";
 
 // SPEC S1–S3 on the static /stock shell: everything from and to the phone's database (ADR-003). Workers get no money
@@ -88,7 +90,7 @@ function Stock(scope: Scope) {
   useEffect(() => startSync({ userId, organizationId, role }), [userId, organizationId, role]);
   const db = localDb({ userId, organizationId });
   const records = useLiveQuery(
-    () => db.records.where("entity").anyOf("farm", "stockItem", "movement", "purchase", "supplier", "supplierPayment", "issuedDebit").toArray(),
+    () => db.records.where("entity").anyOf("farm", "stockItem", "movement", "purchase", "supplier", "supplierPayment", "issuedDebit", "treasuryAccount").toArray(),
     [userId, organizationId],
   );
   const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
@@ -131,6 +133,7 @@ function Stock(scope: Scope) {
   };
   const suppliers = [...of<SupplierDto>("supplier")].sort((x, y) => x.name.localeCompare(y.name));
   const manage = can(scope, "stock.manage");
+  const accounts = of<TreasuryAccountDto>("treasuryAccount"); // SPEC-finance §9 (T132): none on a phone without money.read
 
   const write: Write = async (mutation, recs) => {
     try {
@@ -190,7 +193,7 @@ function Stock(scope: Scope) {
         {open === "item" ? (
           <ItemForm farmId={farm.id} products={reference?.data.products ?? []} write={write} onCancel={close} />
         ) : open === "purchase" ? (
-          <PurchaseForm items={items} suppliers={suppliers} write={write} onCancel={close} />
+          <PurchaseForm items={items} suppliers={suppliers} accounts={accounts} write={write} onCancel={close} />
         ) : open === "adjust" ? (
           <AdjustForm items={items} write={write} onCancel={close} />
         ) : null}
@@ -215,7 +218,7 @@ function Stock(scope: Scope) {
       ) : tab === "purchases" ? (
         <Purchases items={items} purchases={purchases} movements={movements} onHand={onHand} write={write} page={search.get("page")} />
       ) : (
-        <Suppliers suppliers={suppliers} purchases={purchases} payments={of<SupplierPaymentDto>("supplierPayment")} debits={of<IssuedDebitDto>("issuedDebit")} write={write} />
+        <Suppliers suppliers={suppliers} purchases={purchases} payments={of<SupplierPaymentDto>("supplierPayment")} debits={of<IssuedDebitDto>("issuedDebit")} accounts={accounts} write={write} />
       )}
     </>
   );
@@ -377,7 +380,7 @@ function Purchases({ items, purchases, movements, onHand, write, page: asked }: 
 
 // §2.9: one row per supplier, the soonest due first: its dues, its cheques and bills not yet debited, what is still owed,
 // and « Payer », whose form opens in a sheet with what is owed filled in.
-function Suppliers({ suppliers, purchases, payments, debits, write }: { suppliers: SupplierDto[]; purchases: PurchaseDto[]; payments: SupplierPaymentDto[]; debits: IssuedDebitDto[]; write: Write }) {
+function Suppliers({ suppliers, purchases, payments, debits, accounts, write }: { suppliers: SupplierDto[]; purchases: PurchaseDto[]; payments: SupplierPaymentDto[]; debits: IssuedDebitDto[]; accounts: TreasuryAccountDto[]; write: Write }) {
   const t = useTranslations("Stock");
   const locale = useLocale();
   const { open: paying, opener, close } = useInline<string>();
@@ -464,7 +467,7 @@ function Suppliers({ suppliers, purchases, payments, debits, write }: { supplier
         ))}
       </ul>
       <Sheet open={!!supplier} onClose={close} title={supplier && t("pay", { supplier: supplier.name })}>
-        {supplier && <SupplierPaymentForm supplier={supplier} balance={balances.get(supplier.id) ?? 0n} write={write} onDone={close} />}
+        {supplier && <SupplierPaymentForm supplier={supplier} balance={balances.get(supplier.id) ?? 0n} accounts={accounts} write={write} onDone={close} />}
       </Sheet>
     </section>
   );
@@ -509,7 +512,7 @@ const read = (form: HTMLFormElement) => {
 const today = () => farmDayOf(new Date());
 
 /** S2, SPEC-finance FN6: paying a supplier later, up to what is owed, as the server checks it. */
-function SupplierPaymentForm({ supplier, balance, write, onDone }: { supplier: SupplierDto; balance: bigint; write: Write; onDone: () => void }) {
+function SupplierPaymentForm({ supplier, balance, accounts, write, onDone }: { supplier: SupplierDto; balance: bigint; accounts: TreasuryAccountDto[]; write: Write; onDone: () => void }) {
   const t = useTranslations();
   const { id: errorId, error, set: setError, field: bad } = useFieldError();
   const [method, setMethod] = useState<SupplierPaymentDto["method"]>("cash");
@@ -524,7 +527,7 @@ function SupplierPaymentForm({ supplier, balance, write, onDone }: { supplier: S
     const day = get("day") || today();
     // FN11: an issued cheque's or bill's number and agreed date (a cheque is payable on sight: its date is a reminder)
     const instrument = method === "cheque" || method === "bill" ? { number: get("number") || null, dueOn: get("dueOn") || day } : null;
-    const payment: SupplierPaymentDto = { id: uuidv7(), supplierId: supplier.id, day, amountCentimes: String(amount), method, instrument };
+    const payment: SupplierPaymentDto = { id: uuidv7(), supplierId: supplier.id, day, amountCentimes: String(amount), method, instrument, treasuryId: get("treasuryId") || null };
     if (await write({ type: M.recordSupplierPayment, payload: payment }, [{ entity: "supplierPayment", id: payment.id, data: payment }])) onDone();
   };
   return (
@@ -533,6 +536,7 @@ function SupplierPaymentForm({ supplier, balance, write, onDone }: { supplier: S
       <Select name="method" label={t("Stock.payMethod")} value={method} onChange={(v) => setMethod(v as SupplierPaymentDto["method"])}>
         {SUPPLIER_PAYMENT_METHODS.map((m) => <option key={m} value={m}>{t(`Stock.payMethods.${m}`)}</option>)}
       </Select>
+      <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(method, true)} />
       <Field name="day" label={t("Stock.day")} type="date" defaultValue={today()} max={today()} required />
       {(method === "cheque" || method === "bill") && (
         <>
@@ -603,12 +607,13 @@ function ItemForm({ farmId, products, write, onCancel }: { farmId: string; produ
   );
 }
 
-function PurchaseForm({ items, suppliers, write, onCancel }: { items: StockItemDto[]; suppliers: SupplierDto[]; write: Write; onCancel: () => void }) {
+function PurchaseForm({ items, suppliers, accounts, write, onCancel }: { items: StockItemDto[]; suppliers: SupplierDto[]; accounts: TreasuryAccountDto[]; write: Write; onCancel: () => void }) {
   const t = useTranslations();
   const [itemId, setItemId] = useState(items[0].id);
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id ?? "new");
   const [quantity, setQuantity] = useState("");
   const [price, setPrice] = useState("");
+  const [paidMethod, setPaidMethod] = useState<NonNullable<PurchaseDto["paidMethod"]>>("cash");
   const [invalid, setInvalid] = useState(false);
   const item = items.find((i) => i.id === itemId)!;
   const unitName = t(`Stock.units.${item.unit}`);
@@ -640,8 +645,9 @@ function PurchaseForm({ items, suppliers, write, onCancel }: { items: StockItemD
       unitPriceCentimes: String(parsed.price),
       paidCentimes: String(paid),
       vatCentimes: String(vat),
-      paidMethod: get("paidMethod") as NonNullable<PurchaseDto["paidMethod"]>,
+      paidMethod,
       dueOn: get("dueOn") || null,
+      treasuryId: get("treasuryId") || null, // T132
     };
     const movementId = uuidv7();
     const movement: MovementDto = { id: movementId, farmId: item.farmId, stockItemId: item.id, kind: "purchase", quantity: purchase.quantity, day: purchase.day, reason: null, purchaseId: purchase.id };
@@ -667,9 +673,10 @@ function PurchaseForm({ items, suppliers, write, onCancel }: { items: StockItemD
       <Field name="price" label={t("Stock.unitPrice", { unit: unitName })} value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" required dir="ltr" />
       {amount !== null && <p>{t("Stock.amount", { amount: formatMoney(amount) })}</p>}
       <Field name="paid" label={t("Stock.paid")} defaultValue="0" inputMode="decimal" dir="ltr" />
-      <Select name="paidMethod" label={t("Stock.payMethod")} defaultValue="cash">
+      <Select name="paidMethod" label={t("Stock.payMethod")} value={paidMethod} onChange={(v) => setPaidMethod(v as typeof paidMethod)}>
         {SUPPLIER_PAYMENT_METHODS.map((m) => <option key={m} value={m}>{t(`Stock.payMethods.${m}`)}</option>)}
       </Select>
+      <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(paidMethod, true)} />
       <Field name="vat" label={t("Stock.vat")} inputMode="decimal" dir="ltr" />
       <Field name="dueOn" label={t("Stock.dueOn")} type="date" />
       {invalid && <p role="alert" className={danger}>{t("Stock.invalid")}</p>}

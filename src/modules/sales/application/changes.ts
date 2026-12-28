@@ -11,8 +11,8 @@ import type { InstrumentStatusDto, PaymentDto, SaleDto, Taker } from "@/modules/
 
 // takenBy: a home consumption (SPEC-finance FC7), posted by its own rule; null for a sale. batchId: SPEC-finance FC6
 // (culled hens of a laying flock).
-export type SaleChange = { version: bigint; id: string; batchId: string; day: FarmDay; amountCentimes: bigint; paidCentimes: bigint; vatCentimes: bigint; method: string; kind: "live" | "eggs" | "perHead"; takenBy: Taker | null };
-export type PaymentChange = { version: bigint; id: string; day: FarmDay; amountCentimes: bigint; method: string };
+export type SaleChange = { version: bigint; id: string; batchId: string; day: FarmDay; amountCentimes: bigint; paidCentimes: bigint; vatCentimes: bigint; method: string; kind: "live" | "eggs" | "perHead"; takenBy: Taker | null; treasuryId: string | null };
+export type PaymentChange = { version: bigint; id: string; day: FarmDay; amountCentimes: bigint; method: string; treasuryId: string | null }; // treasuryId: T132, absent before
 export type InstrumentStep = { version: bigint; id: string; day: FarmDay; kind: InstrumentKind; from: InstrumentState; to: InstrumentStatusDto["state"]; amountCentimes: bigint };
 
 const changes = async (tx: Tx, ctx: TenantContext, entity: string, after: bigint, limit: number) => {
@@ -27,8 +27,8 @@ export async function salesChangedSince(tx: Tx, ctx: TenantContext, after: bigin
   const rows = await tx.change.findMany({ where: { organizationId: ctx.organizationId, entity: "sale", version: { gt: after } }, orderBy: { version: "asc" }, take: limit });
   const items = rows.map((c): SaleChange | Voided => {
     if (c.data === null) return { version: c.version, voided: c.entityId };
-    const s = c.data as unknown as SaleDto & Required<Omit<SaleDto, "vatCentimes">>; // vatCentimes: absent before T39
-    return { version: c.version, id: s.id, batchId: s.batchId, day: s.day as FarmDay, amountCentimes: BigInt(s.amountCentimes), paidCentimes: BigInt(s.paidCentimes), vatCentimes: BigInt(s.vatCentimes ?? 0), method: s.paymentMethod, kind: s.kind ?? "live", takenBy: s.takenBy ?? null };
+    const s = c.data as unknown as SaleDto & Required<Omit<SaleDto, "vatCentimes" | "treasuryId">>; // vatCentimes: absent before T39, treasuryId before T132
+    return { version: c.version, id: s.id, batchId: s.batchId, day: s.day as FarmDay, amountCentimes: BigInt(s.amountCentimes), paidCentimes: BigInt(s.paidCentimes), vatCentimes: BigInt(s.vatCentimes ?? 0), method: s.paymentMethod, kind: s.kind ?? "live", takenBy: s.takenBy ?? null, treasuryId: s.treasuryId ?? null };
   });
   return { items, readTo: rows.at(-1)?.version ?? after };
 }
@@ -37,7 +37,7 @@ export async function paymentsChangedSince(tx: Tx, ctx: TenantContext, after: bi
   const { rows, readTo } = await changes(tx, ctx, "buyerPayment", after, limit);
   const items = rows.map((c) => {
     const p = c.data as unknown as PaymentDto;
-    return { version: c.version, id: p.id, day: p.day as FarmDay, amountCentimes: BigInt(p.amountCentimes), method: p.method };
+    return { version: c.version, id: p.id, day: p.day as FarmDay, amountCentimes: BigInt(p.amountCentimes), method: p.method, treasuryId: p.treasuryId ?? null };
   });
   return { items, readTo };
 }

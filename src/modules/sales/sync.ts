@@ -50,7 +50,7 @@ export const salesSync: SyncRegistry = {
   entities: {
     buyer: (ctx, data: BuyerDto) => withoutMoney(ctx, data, ["creditLimitCentimes", "creditBlocked"]), // FN12: credit is money (I5)
     sale: (ctx, data: SaleDto) => withoutMoney(ctx, data, SALE_MONEY),
-    buyerPayment: (ctx, data: PaymentDto) => withoutMoney(ctx, data, ["amountCentimes", "method", "instrument"]),
+    buyerPayment: (ctx, data: PaymentDto) => withoutMoney(ctx, data, ["amountCentimes", "method", "instrument", "treasuryId"]),
     instrumentStatus: (ctx, data: InstrumentStatusDto) => (can(ctx, "money.read") ? data : undefined),
   },
 };

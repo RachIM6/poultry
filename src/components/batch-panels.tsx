@@ -15,6 +15,7 @@ import { can } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import type { CleanoutDto } from "@/modules/biosecurity/shared";
 import type { EggCollectionDto } from "@/modules/eggs/shared";
+import type { TreasuryAccountDto } from "@/modules/finance/shared";
 import type { FarmDto, HouseDto } from "@/modules/farm-registry/schema";
 import { canJoinHouse, type BatchCostDto, type BatchDto, type DailyEntryDto, type SoldBirdsDto, type WeighingDto } from "@/modules/flock/shared";
 import type { TreatmentDto, VaccinationDto, VetVisitDto } from "@/modules/health/shared";
@@ -131,7 +132,7 @@ export function BatchPanel({
   if (batch.status === "closed") {
     // B6: read-only, with the locked figures; its sales stay listed for their origin documents (V5).
     return tab === "ventes" ? (
-      <Sales batch={batch} sales={of<SaleDto>("sale")} buyers={of<BuyerDto>("buyer")} treatments={[]} birdsOnHand={0} write={write} />
+      <Sales batch={batch} sales={of<SaleDto>("sale")} buyers={of<BuyerDto>("buyer")} treatments={[]} birdsOnHand={0} accounts={of<TreasuryAccountDto>("treasuryAccount")} write={write} />
     ) : (
       <>
         <ClosedSummary batch={batch} money={can(scope, "money.read")} />
@@ -169,7 +170,7 @@ export function BatchPanel({
     return (
       <>
         {record && (
-          <Sales batch={batch} sales={of<SaleDto>("sale")} buyers={of<BuyerDto>("buyer")} treatments={treatments} birdsOnHand={onHand} seller={can(scope, "sales.manage")} write={write} />
+          <Sales batch={batch} sales={of<SaleDto>("sale")} buyers={of<BuyerDto>("buyer")} treatments={treatments} birdsOnHand={onHand} seller={can(scope, "sales.manage")} accounts={of<TreasuryAccountDto>("treasuryAccount")} write={write} />
         )}
         <BatchCosts batch={batch} costs={costs} manage={manage} />
       </>

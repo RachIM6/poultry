@@ -9,6 +9,8 @@ export * from "@/modules/sales/shared";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const centimes = z.string().regex(/^\d{1,15}$/); // integer centimes; JSON has no bigint
+// SPEC-finance §9 "Cash box or bank account on the forms" (T132): the account chosen; null, or absent from an older phone: the default
+const treasuryId = z.uuid().nullable().default(null);
 
 // The register (arrêté 2126-05 art. 4): optional, as entered; blank is none.
 const address = z.string().trim().max(200).transform((s) => s || null).nullable().default(null);
@@ -41,6 +43,7 @@ export const RecordSale = z.object({
   vatCentimes: centimes.default("0"), // SPEC-finance FN9: the invoice's VAT, part of the total
   instrument: z.object({ number: text(40), dueOn: z.iso.date() }).nullable(), // cheque or bill of exchange
   destination,
+  treasuryId,
 });
 
 /** SPEC-m3 V6: eggs of a layer batch, by item, priced per tray. */
@@ -64,6 +67,7 @@ export const RecordEggSale = z.object({
   paidCentimes: centimes,
   vatCentimes: centimes.default("0"),
   instrument: z.object({ number: text(40), dueOn: z.iso.date() }).nullable(),
+  treasuryId,
 });
 
 /** SPEC-m3 V7: live birds sold by the head, by line; the farm weight is optional. */
@@ -79,6 +83,7 @@ export const RecordHeadSale = z.object({
   vatCentimes: centimes.default("0"),
   instrument: z.object({ number: text(40), dueOn: z.iso.date() }).nullable(),
   destination,
+  treasuryId,
 });
 
 /**
@@ -101,6 +106,7 @@ export const RecordPayment = z.object({
   amountCentimes: centimes,
   method: z.enum(LATER_PAYMENT_METHODS),
   instrument: z.object({ number: text(40), dueOn: z.iso.date() }).nullable().default(null), // FN11: cheque or bill only
+  treasuryId,
 });
 
 /** SPEC-finance FN11: a received cheque or bill remitted, cashed or unpaid. The id is a UUIDv7: statuses sort by it. */
@@ -118,5 +124,8 @@ export const ApproveCredit = z.object({ saleId: z.uuid() });
 /** SPEC-finance §9 "Cancelled records": a sale typed wrong, cancelled (it is then typed again). */
 export const CancelSale = z.object({ saleId: z.uuid() });
 
-/** SPEC-finance §9 "Cancelled records": a sale's prices corrected: per kg (live birds), or per line in order. */
-export const CorrectSale = z.object({ saleId: z.uuid(), pricePerKgCentimes: centimes.nullable(), linePrices: z.array(centimes).max(20).default([]), vatCentimes: centimes.default("0") });
+/**
+ * SPEC-finance §9 "Cancelled records": a sale's prices corrected: per kg (live birds), or per line in order. T132: and its
+ * cash box or bank account; absent keeps the sale's, null goes back to the default.
+ */
+export const CorrectSale = z.object({ saleId: z.uuid(), pricePerKgCentimes: centimes.nullable(), linePrices: z.array(centimes).max(20).default([]), vatCentimes: centimes.default("0"), treasuryId: z.uuid().nullable().optional() });

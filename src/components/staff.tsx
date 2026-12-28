@@ -15,12 +15,14 @@ import { Sheet } from "@/components/sheet";
 import { Tabs } from "@/components/tabs";
 import { card, danger, field, ghost, primary, primarySm, secondary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { TreasuryChoice } from "@/components/treasury-choice";
 import { formatDay, formatMoney } from "@/lib/format";
 import { formatMonth } from "@/lib/format-month";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
 import { parseCentimes, typedCentimes } from "@/lib/kernel/money";
 import { can } from "@/lib/permissions";
 import type { FarmDto, HouseDto } from "@/modules/farm-registry/schema";
+import { treasuryKindOfMethod, type TreasuryAccountDto } from "@/modules/finance/shared";
 import { ATTENDANCE, attendanceId, JOBS, monthEnd, payFor, payMonthId, rulesOn, TRAINING_TOPICS, WORKFORCE_MUTATIONS as W, type AdvanceDto, type AttendanceDto, type EmployeeDto, type LabourRules, type PayLine, type PayMonthDto, type PayPaymentDto, type StaffRecordDto, PAY_FROM, payPaymentId } from "@/modules/workforce/shared";
 import { localDb, type Scope } from "@/offline/db";
 import { writeLocal } from "@/offline/outbox";
@@ -42,7 +44,7 @@ function Staff(scope: Scope) {
   const t = useTranslations();
   const locale = useLocale();
   const db = localDb(scope);
-  const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "employee", "attendance", "advance", "labourRules", "payMonth", "payPayment", "staffRecord").toArray(), [scope.userId, scope.organizationId]);
+  const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "employee", "attendance", "advance", "labourRules", "payMonth", "payPayment", "staffRecord", "treasuryAccount").toArray(), [scope.userId, scope.organizationId]);
   const { open, opener, close } = useInline<string>(); // an employee's id, or "new"
   const [message, setMessage] = useState<string>();
   const search = useSearchParams();
@@ -120,7 +122,7 @@ function Staff(scope: Scope) {
       {tab === "presence" && <Attendance employees={employees} attendance={of<AttendanceDto>("attendance")} onSave={(a) => writeLocal(db, { type: W.setAttendance, payload: a }, { entity: "attendance", id: a.id, data: a }).then(() => setMessage("Farms.saved"), () => setMessage("Farms.saveFailed"))} />}
       {tab === "advances" && <Advances employees={employees} advances={of<AdvanceDto>("advance")} onSave={manage ? (a) => writeLocal(db, { type: W.recordAdvance, payload: a }, { entity: "advance", id: a.id, data: a }).then(() => setMessage("Farms.saved"), () => setMessage("Farms.saveFailed")) : undefined} />}
       {tab === "records" && <Records employees={employees} records={of<StaffRecordDto>("staffRecord")} onSave={(r) => writeLocal(db, { type: W.addStaffRecord, payload: r }, { entity: "staffRecord", id: r.id, data: r }).then(() => setMessage("Farms.saved"), () => setMessage("Farms.saveFailed"))} />}
-      {tab === "pay" && <Pay scope={scope} farms={farms} employees={employees} attendance={of<AttendanceDto>("attendance")} advances={of<AdvanceDto>("advance")} rules={of<LabourRules>("labourRules")} months={of<PayMonthDto>("payMonth")} payments={of<PayPaymentDto>("payPayment")} write={(type, entity, data) => writeLocal(db, { type, payload: data }, { entity, id: data.id, data }).then(() => setMessage("Farms.saved"), () => setMessage("Farms.saveFailed"))} />}
+      {tab === "pay" && <Pay scope={scope} farms={farms} employees={employees} attendance={of<AttendanceDto>("attendance")} advances={of<AdvanceDto>("advance")} rules={of<LabourRules>("labourRules")} months={of<PayMonthDto>("payMonth")} payments={of<PayPaymentDto>("payPayment")} accounts={of<TreasuryAccountDto>("treasuryAccount")} write={(type, entity, data) => writeLocal(db, { type, payload: data }, { entity, id: data.id, data }).then(() => setMessage("Farms.saved"), () => setMessage("Farms.saveFailed"))} />}
     </>
   );
 }
@@ -479,11 +481,12 @@ type PayProps = {
   rules: LabourRules[];
   months: PayMonthDto[];
   payments: PayPaymentDto[];
+  accounts: TreasuryAccountDto[]; // SPEC-finance §9 (T132): the cash boxes and bank accounts on the phone
   write: <T extends { id: string }>(type: string, entity: string, data: T) => Promise<void>;
 };
 
 /** WF11, WF12 (W-Staff "Paie"): the month's pay as computed now, or as the owner froze it. No figure built in (§2). */
-function Pay({ scope, farms, employees, attendance, advances, rules, months, payments, write }: PayProps) {
+function Pay({ scope, farms, employees, attendance, advances, rules, months, payments, accounts, write }: PayProps) {
   const t = useTranslations();
   const locale = useLocale();
   const today = farmDayOf(new Date());
@@ -576,7 +579,7 @@ function Pay({ scope, farms, employees, attendance, advances, rules, months, pay
           {t("Pay.validate", { month: formatMonth(month, locale) })}
         </button>
       )}
-      {owner && frozen && <WagesPaid farmId={farmId} month={month} net={sum((l) => (BigInt(l.netCentimes) > 0n ? l.netCentimes : "0")) ?? "0"} paid={payments.find((p) => p.id === payPaymentId(farmId, month))} today={today} write={write} />}
+      {owner && frozen && <WagesPaid farmId={farmId} month={month} net={sum((l) => (BigInt(l.netCentimes) > 0n ? l.netCentimes : "0")) ?? "0"} paid={payments.find((p) => p.id === payPaymentId(farmId, month))} today={today} accounts={accounts} write={write} />}
       {owner && (
         <>
           <button type="button" aria-haspopup="dialog" {...opener("rules")} className={secondarySm}>{t("Pay.enterRules")}</button>
@@ -590,26 +593,28 @@ function Pay({ scope, farms, employees, attendance, advances, rules, months, pay
 }
 
 /** WF12 follow-up: the validated month's wages paid out once, from the cash box or the bank (finance: D 4432 / C 5161 or 5141). */
-function WagesPaid({ farmId, month, net, paid, today, write }: { farmId: string; month: string; net: string; paid?: PayPaymentDto; today: string; write: PayProps["write"] }) {
+function WagesPaid({ farmId, month, net, paid, today, accounts, write }: { farmId: string; month: string; net: string; paid?: PayPaymentDto; today: string; accounts: TreasuryAccountDto[]; write: PayProps["write"] }) {
   const t = useTranslations();
   const locale = useLocale();
+  const [from, setFrom] = useState<PayPaymentDto["paidFrom"]>(PAY_FROM[0]);
   if (paid) return <p className="font-medium">{t("Pay.paid", { amount: formatMoney(BigInt(paid.netCentimes)), date: formatDay(paid.day as FarmDay, locale), from: t(`Pay.from.${paid.paidFrom}`) })}</p>;
   if (net === "0") return null;
   const submit = (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
     const data = new FormData(ev.currentTarget);
-    const p: PayPaymentDto = { id: payPaymentId(farmId, month), farmId, month, day: String(data.get("day") || today), paidFrom: String(data.get("from")) as PayPaymentDto["paidFrom"], netCentimes: net };
+    const p: PayPaymentDto = { id: payPaymentId(farmId, month), farmId, month, day: String(data.get("day") || today), paidFrom: from, netCentimes: net, treasuryId: String(data.get("treasuryId") ?? "") || null };
     void write(W.payWages, "payPayment", p);
   };
   return (
     <form onSubmit={submit} aria-label={t("Pay.pay", { amount: formatMoney(BigInt(net)) })} className={`${card} gap-3 ${fields2}`}>
       <Field label={t("Pay.payFrom")}>
         {(id) => (
-          <select id={id} name="from" className={field}>
+          <select id={id} name="from" value={from} onChange={(e) => setFrom(e.target.value as typeof from)} className={field}>
             {PAY_FROM.map((f) => <option key={f} value={f}>{t(`Pay.from.${f}`)}</option>)}
           </select>
         )}
       </Field>
+      <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(from)} />
       <Field label={t("Pay.payDay")}>{(id) => <input id={id} name="day" type="date" defaultValue={today} min={`${month}-01`} max={today} required className={field} />}</Field>
       <button type="submit" className={`${primary} lg:col-span-full lg:justify-self-start`}>{t("Pay.pay", { amount: formatMoney(BigInt(net)) })}</button>
     </form>

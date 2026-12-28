@@ -30,7 +30,7 @@ export async function recordConsumption(tx: Tx, ctx: TenantContext, cmd: z.infer
   if (await saleIdTaken(tx, cmd.id)) return fail("ALREADY_EXISTS");
   const last = lastPrices(await recentSales(tx, ctx, cmd.kind, cmd.day), cmd.kind, cmd.day);
   const priceOf = (typed: string | null, item: string) => consumptionPrice(typed !== null && can(ctx, "money.read") ? BigInt(typed) : null, last.get(item)) ?? 0n;
-  const base = { id: cmd.id, batchId: cmd.batchId, buyerId: null, day: cmd.day, buyerWeightGrams: null, paymentMethod: "none" as const, paidCentimes: "0", vatCentimes: "0", instrument: null, creditApproval: null, kind: cmd.kind, takenBy: cmd.takenBy, destination: null };
+  const base = { id: cmd.id, batchId: cmd.batchId, buyerId: null, day: cmd.day, buyerWeightGrams: null, paymentMethod: "none" as const, paidCentimes: "0", vatCentimes: "0", instrument: null, creditApproval: null, kind: cmd.kind, takenBy: cmd.takenBy, destination: null, treasuryId: null };
   let sale: Required<SaleDto>;
 
   if (cmd.kind === "eggs") {

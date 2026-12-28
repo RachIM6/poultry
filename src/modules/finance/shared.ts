@@ -4,6 +4,7 @@ import type { ExpenseCategory } from "./domain/treasury.ts";
 
 export { bankOnly, EXPENSE_ACCOUNTS, EXPENSE_CATEGORIES, PAID_FROM, TREASURY_KINDS, treasuryKindOfAccount } from "./domain/treasury.ts";
 export type { ExpenseCategory, PaidFrom, TreasuryKind } from "./domain/treasury.ts";
+export { accountsToChoose, treasuryKindOfMethod } from "./domain/treasury-choice.ts";
 export { breakEvenPrice, budgetOf } from "./domain/budget.ts";
 export type { Budget, BudgetInputs } from "./domain/budget.ts";
 export { budgetCash, plainTiming } from "./domain/budget-cash.ts";

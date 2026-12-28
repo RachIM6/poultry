@@ -120,6 +120,7 @@ export async function findSale(tx: Tx, ctx: TenantContext, saleId: string): Prom
     kind: s.kind as "live" | "eggs" | "perHead",
     takenBy: s.takenBy as Taker | null,
     destination: s.destinationName ? { name: s.destinationName, address: s.destinationAddress } : null,
+    treasuryId: s.treasuryId,
     lines: lines.map((l) => ({ item: l.item, eggs: l.eggs, eggsPerTray: l.eggsPerTray, unitPriceCentimes: String(l.unitPriceCentimes), amountCentimes: String(l.amountCentimes) })),
   };
 }
@@ -130,10 +131,10 @@ export async function deleteSale(tx: Tx, ctx: TenantContext, saleId: string) {
   await tx.sale.delete({ where: { id: saleId, organizationId: ctx.organizationId } });
 }
 
-/** SPEC-finance §9 "Cancelled records": a sale's corrected prices, VAT, amount and credit approval, and its lines'. */
+/** SPEC-finance §9 "Cancelled records": a sale's corrected prices, VAT, amount, credit approval and cash box or bank account (T132), and its lines'. */
 export async function savePrices(tx: Tx, ctx: TenantContext, s: Required<SaleDto>) {
   const where = { id: s.id, organizationId: ctx.organizationId };
-  await tx.sale.update({ where, data: { pricePerKgCentimes: BigInt(s.pricePerKgCentimes), amountCentimes: BigInt(s.amountCentimes), vatCentimes: BigInt(s.vatCentimes), creditApproval: s.creditApproval } });
+  await tx.sale.update({ where, data: { pricePerKgCentimes: BigInt(s.pricePerKgCentimes), amountCentimes: BigInt(s.amountCentimes), vatCentimes: BigInt(s.vatCentimes), creditApproval: s.creditApproval, treasuryId: s.treasuryId } });
   for (const [n, l] of s.lines.entries()) {
     await tx.saleLine.update({ where: { saleId_n: { saleId: s.id, n }, organizationId: ctx.organizationId }, data: { unitPriceCentimes: BigInt(l.unitPriceCentimes), amountCentimes: BigInt(l.amountCentimes) } });
   }

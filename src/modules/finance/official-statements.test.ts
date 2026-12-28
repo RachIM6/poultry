@@ -4,7 +4,7 @@ import { AccountsFile } from "@/modules/finance/schema";
 import { chartOf, leafAccounts } from "@/modules/finance/domain/chart";
 import { trialBalance } from "@/modules/finance/domain/books";
 import { incomeStatement } from "@/modules/finance/domain/statements";
-import { aboveSimplifiedLimit, bilanTargets, CPC_CGNC, CPC_PCA, cpcModel, cpcTargets, eticTables, lineOf, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
+import { aboveSimplifiedLimit, bilanTargets, CPC_CGNC, CPC_PCA, cpcModel, cpcTargets, eticTables, lineOf, officialBilan, officialCpc, officialEsg, tfMasses } from "@/modules/finance/domain/official-statements";
 
 const seed = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
 const charts = { cgnc: leafAccounts(chartOf(seed.accounts, "cgnc", [])), pca: leafAccounts(chartOf(seed.accounts, "cgnc", ["pca"])) };
@@ -152,6 +152,44 @@ describe("officialBilan and officialCpc on a fixture ledger", () => {
     expect(res(cgnc, "III")).toBe(9_000_000n + 700_000n - 4_000_000n - 900_000n - 300_000n);
     expect(res(cgnc, "VIII")).toBe(cgnc.net);
     expect(res(cgnc, "valeurAjoutee")).toBe(9_000_000n + 700_000n - 4_000_000n);
+  });
+});
+
+describe("officialEsg and tfMasses (T134, normal model: PCA Annexe A pp. 149–150)", () => {
+  const of = <T extends { key: string; amount: bigint }>(t: T[], key: string) => t.find((x) => x.key === key)?.amount;
+
+  it.each([false, true])("cascades the TFR to the CPC's operating result and net result (PCA %s)", (pca) => {
+    const { tfr } = officialEsg(rows, pca);
+    const cpc = officialCpc(rows, pca, true);
+    expect(of(tfr, "VI")).toBe(cpc.results.find((r) => r.key === "III")?.amount);
+    expect(of(tfr, "X")).toBe(cpc.net);
+    expect([of(tfr, "I"), of(tfr, "II"), of(tfr, "III"), of(tfr, "IV"), of(tfr, "V")]).toEqual([0n, 9_700_000n, 4_000_000n, 5_700_000n, 5_700_000n]);
+    expect(tfr.map((x) => x.key).includes("variationInventaire")).toBe(pca);
+  });
+
+  it("adds back the dotations and takes out the reprises on fixed assets and financing only, for the CAF", () => {
+    expect(of(officialEsg(rows, true).caf, "caf")).toBe(4_400_000n + 900_000n);
+    const more = trialBalance([
+      ...lines,
+      { account: "61961", debit: 50_000n, credit: 0n }, // a provision on stocks: current assets, not added back
+      { account: "3912", debit: 0n, credit: 50_000n },
+      { account: "1311", debit: 20_000n, credit: 0n }, // a subsidy taken to the result: taken out (note 3)
+      { account: "7577", debit: 0n, credit: 20_000n },
+    ]).rows;
+    const { caf } = officialEsg(more, true);
+    expect([of(caf, "resultatNet"), of(caf, "dotationsExploitation"), of(caf, "reprisesNonCourantes"), of(caf, "caf")]).toEqual([4_370_000n, 900_000n, 20_000n, 5_250_000n]);
+  });
+
+  it("gives the masses' changes as emplois and ressources, FRF − BFG = TN", () => {
+    const opening = officialBilan(trialBalance(lines.slice(0, 4)).rows, true, true);
+    const tf = tfMasses(officialBilan(rows, true, true), opening);
+    const row = (key: string) => tf.find((x) => x.key === key);
+    expect(row("financementPermanent")).toMatchObject({ current: 19_400_000n, previous: 10_000_000n, emploi: 0n, ressource: 9_400_000n });
+    expect(row("actifImmobilise")).toMatchObject({ current: 12_100_000n, previous: 7_000_000n, emploi: 5_100_000n, ressource: 0n });
+    expect(row("frf")).toMatchObject({ current: 7_300_000n, ressource: 4_300_000n });
+    expect(row("bfg")).toMatchObject({ current: 5_600_000n, emploi: 5_600_000n });
+    expect(row("tresorerieNette")).toMatchObject({ current: 1_700_000n, previous: 3_000_000n, emploi: 0n, ressource: 1_300_000n });
+    expect(row("frf")!.current - row("bfg")!.current).toBe(row("tresorerieNette")!.current);
   });
 });
 

@@ -650,3 +650,131 @@ export function eticTables(opening: readonly TrialBalanceRow[], movements: reado
     ...(pca && { s1_1: eticTable(ETIC_S1_1, opening, movements, pca), s1ter: eticTable(ETIC_S1TER, opening, movements, pca) }),
   };
 }
+
+/*
+ * T134: the ESG of the normal model (PCA Annexe A p. 149), from the normal CPC's lines. Its printed formulas don't match
+ * its rows ("PRODUCTION DE L'EXERCICE (3+4+5+7)", "CONSOMMATIONS DE L'EXERCICE (7+8)"): the rows and their +/− signs are
+ * followed (II = 3 + 4 + 5 + 6 − 7, III = 8 + 9), the formulas left out of the labels. Row 7 "Achats d'animaux
+ * immobilisés" is left out: under the simplified method they are on 612121 with the other animals (PCA pp. 89, 131), so the
+ * ledger can't tell them apart; they stay in row 8, which leaves the value added unchanged. Without the overlay, rows 6
+ * and 7 (the PCA's) go and row 5 takes the CPC's label. Typos corrected: "MARGE BRUTES", "Indeminités".
+ */
+type EsgRow = Label & { key: string; n: string; sign: "+" | "−" | "=" | "±" | ""; only?: "pca" | "cgnc"; total?: true; of: (v: Record<string, bigint>) => bigint };
+const e = (key: string, n: string, sign: EsgRow["sign"], fr: string, ar: string, of: EsgRow["of"], more: Partial<EsgRow> = {}): EsgRow => ({ key, n, sign, fr, ar, of, ...more });
+const production = (v: Record<string, bigint>) => v.ventesBiens + v.variationStocks + v.immobilisationsProduites + (v.variationInventaire ?? 0n);
+const ebe = (v: Record<string, bigint>) => v.ventesMarchandises - v.achatsRevendus + production(v) - v.achatsConsommes - v.chargesExternes + v.subventions - v.impots - v.personnel;
+export const ESG_TFR: EsgRow[] = [
+  e("ventesMarchandises", "1", "+", "Ventes de marchandises (en l’état)", "مبيعات البضائع (على حالها)", (v) => v.ventesMarchandises),
+  e("achatsRevendus", "2", "−", "Achats revendus de marchandises", "مشتريات البضائع المعاد بيعها", (v) => v.achatsRevendus),
+  e("I", "I", "=", "Marge brute ventes en l’état", "الهامش الإجمالي على المبيعات على حالها", (v) => v.ventesMarchandises - v.achatsRevendus, { total: true }),
+  e("II", "II", "+", "Production de l’exercice", "إنتاج السنة المالية", production, { total: true }),
+  e("ventesBiens", "3", "", "Ventes de biens et services produits", "مبيعات السلع والخدمات المنتجة", (v) => v.ventesBiens),
+  e("variationStocks", "4", "", "Variation stocks produits", "تغير مخزون المنتجات", (v) => v.variationStocks),
+  e("immobilisationsProduites", "5", "", "Production autoconsommée et immobilisations produites par l’entreprise pour elle-même", "الإنتاج المستهلك ذاتيا والتثبيتات المنتجة من طرف المقاولة لنفسها", (v) => v.immobilisationsProduites, { only: "pca" }),
+  e("immobilisationsProduites", "5", "", "Immobilisations produites par l’entreprise pour elle-même", "التثبيتات المنتجة من طرف المقاولة لنفسها", (v) => v.immobilisationsProduites, { only: "cgnc" }),
+  e("variationInventaire", "6", "", "Variation d’inventaire", "تغير الجرد", (v) => v.variationInventaire, { only: "pca" }),
+  e("III", "III", "−", "Consommations de l’exercice", "استهلاكات السنة المالية", (v) => v.achatsConsommes + v.chargesExternes, { total: true }),
+  e("achatsConsommes", "8", "", "Achats consommés de matières et fournitures", "مشتريات المواد واللوازم المستهلكة", (v) => v.achatsConsommes),
+  e("chargesExternes", "9", "", "Autres charges externes", "تكاليف خارجية أخرى", (v) => v.chargesExternes),
+  e("IV", "IV", "=", "Valeur ajoutée", "القيمة المضافة", (v) => v.ventesMarchandises - v.achatsRevendus + production(v) - v.achatsConsommes - v.chargesExternes, { total: true }),
+  e("subventions", "10", "+", "Indemnités et subventions d’exploitation", "التعويضات وإعانات الاستغلال", (v) => v.subventions),
+  e("impots", "11", "−", "Impôts et taxes", "الضرائب والرسوم", (v) => v.impots),
+  e("personnel", "12", "−", "Charges de personnel", "تكاليف المستخدمين", (v) => v.personnel),
+  e("V", "V", "=", "Excédent brut d’exploitation (EBE) ou insuffisance brute d’exploitation (IBE)", "الفائض الإجمالي للاستغلال أو العجز الإجمالي للاستغلال", ebe, { total: true }),
+  e("autresProduits", "13", "+", "Autres produits d’exploitation", "منتجات أخرى للاستغلال", (v) => v.autresProduits),
+  e("autresChargesExploitation", "14", "−", "Autres charges d’exploitation", "تكاليف أخرى للاستغلال", (v) => v.autresChargesExploitation),
+  e("reprisesExploitation", "15", "+", "Reprises d’exploitation, transferts de charges", "استردادات الاستغلال وتحويلات التكاليف", (v) => v.reprisesExploitation),
+  e("dotationsExploitation", "16", "−", "Dotations d’exploitation", "مخصصات الاستغلال", (v) => v.dotationsExploitation),
+  e("VI", "VI", "=", "Résultat d’exploitation", "نتيجة الاستغلال", (v) => ebe(v) + v.autresProduits - v.autresChargesExploitation + v.reprisesExploitation - v.dotationsExploitation, { total: true }),
+  e("VII", "VII", "±", "Résultat financier", "النتيجة المالية", (v) => v.IV - v.V, { total: true }),
+  e("VIII", "VIII", "=", "Résultat courant", "النتيجة الجارية", (v) => v.I - v.II + v.IV - v.V, { total: true }),
+  e("IX", "IX", "±", "Résultat non courant", "النتيجة غير الجارية", (v) => v.VIII - v.IX, { total: true }),
+  e("impotsResultats", "17", "−", "Impôts sur les résultats", "الضرائب على النتائج", (v) => v.impotsResultats),
+  e("X", "X", "=", "Résultat net de l’exercice", "النتيجة الصافية للسنة المالية", (v) => v.I - v.II + v.IV - v.V + v.VIII - v.IX - v.XII, { total: true }),
+];
+
+/*
+ * The CAF (PCA p. 149, part II, and p. 30): the dotations and reprises other than those on current assets, current
+ * liabilities and cash (its notes 1 and 2), the reprises sur subventions d'investissement with the non-current ones (note
+ * 3), by account. Out by their CGNC label: 6196 / 7196 (actif circulant), 61957 (risques et charges momentanés), 6394 /
+ * 7394 (titres et valeurs de placement), 6396 / 7396 (trésorerie), and the transferts de charges 7197, 7397, 7597 (not
+ * reprises). Kept, as their accounts don't say: 6198, 6398, 6598 (exercices antérieurs), 6393, 6595, 6596, 7195, 7595,
+ * 7596. "II Autofinancement" (CAF − distributions de bénéfices, p. 30) is left out: the page prints no distributions line
+ * and the ledger records no distribution.
+ */
+const CAF_TARGETS: [string, string | null][] = [
+  ["619", "dotationsExploitation"], ["6196", null], ["61957", null],
+  ["639", "dotationsFinancieres"], ["6394", null], ["6396", null],
+  ["659", "dotationsNonCourantes"],
+  ["719", "reprisesExploitation"], ["7196", null], ["7197", null],
+  ["739", "reprisesFinancieres"], ["7394", null], ["7396", null], ["7397", null],
+  ["757", "reprisesNonCourantes"], ["759", "reprisesNonCourantes"], ["7597", null],
+  ["751", "cessions"],
+  ["651", "vna"],
+];
+type CafRow = Label & { key: string; n: string; sign: "+" | "−" | "=" };
+export const ESG_CAF: CafRow[] = [
+  { key: "resultatNet", n: "1", sign: "=", fr: "Résultat net de l’exercice", ar: "النتيجة الصافية للسنة المالية" },
+  { key: "dotationsExploitation", n: "2", sign: "+", fr: "Dotations d’exploitation (1)", ar: "مخصصات الاستغلال (1)" },
+  { key: "dotationsFinancieres", n: "3", sign: "+", fr: "Dotations financières (1)", ar: "المخصصات المالية (1)" },
+  { key: "dotationsNonCourantes", n: "4", sign: "+", fr: "Dotations non courantes (1)", ar: "المخصصات غير الجارية (1)" },
+  { key: "reprisesExploitation", n: "5", sign: "−", fr: "Reprises d’exploitation (2)", ar: "استردادات الاستغلال (2)" },
+  { key: "reprisesFinancieres", n: "6", sign: "−", fr: "Reprises financières (2)", ar: "الاستردادات المالية (2)" },
+  { key: "reprisesNonCourantes", n: "7", sign: "−", fr: "Reprises non courantes (2) (3)", ar: "الاستردادات غير الجارية (2) (3)" },
+  { key: "cessions", n: "8", sign: "−", fr: "Produits des cessions d’immobilisations", ar: "منتجات تفويت التثبيتات" },
+  { key: "vna", n: "9", sign: "+", fr: "Valeurs nettes d’amortissements des immobilisations cédées", ar: "القيم الصافية من الاستهلاكات للتثبيتات المفوتة" },
+  { key: "caf", n: "I", sign: "=", fr: "Capacité d’autofinancement (C.A.F.)", ar: "القدرة على التمويل الذاتي" },
+];
+
+/** T134: the ESG (normal model): the tableau de formation des résultats and the CAF, each row's amount. */
+export function officialEsg(rows: readonly TrialBalanceRow[], pca: boolean) {
+  const cpc = officialCpc(rows, pca, true);
+  const v: Record<string, bigint> = {};
+  for (const g of cpc.groups) {
+    v[g.key] = g.total;
+    for (const x of g.lines) v[x.key] = x.amount;
+  }
+  const tfr = ESG_TFR.filter((x) => !x.only || x.only === (pca ? "pca" : "cgnc")).map((x) => ({ key: x.key, n: x.n, sign: x.sign, fr: x.fr, ar: x.ar, total: x.total === true, amount: x.of(v) }));
+  const c: Record<string, bigint> = Object.fromEntries(ESG_CAF.map((x) => [x.key, 0n]));
+  for (const row of rows) {
+    const key = lineOf(row.account, CAF_TARGETS);
+    if (key) c[key] += row.account.startsWith("6") ? row.balance : -row.balance; // charges are debits, products credits
+  }
+  c.resultatNet = cpc.net;
+  c.caf = ESG_CAF.reduce((s, x) => (x.sign === "+" ? s + c[x.key] : x.sign === "−" ? s - c[x.key] : s), cpc.net);
+  const caf = ESG_CAF.map((x) => ({ key: x.key, n: x.n, sign: x.sign, fr: x.fr, ar: x.ar, total: x.key === "caf", amount: c[x.key] }));
+  return { tfr, caf };
+}
+
+/*
+ * T134: the tableau de financement's "Synthèse des masses du bilan" (PCA Annexe A p. 150; p. 30–31): the masses' nets at
+ * the end of the year (a) and of the previous one (b), and their change as an emploi (c) or a ressource (d): a resource
+ * mass (financement permanent, passif circulant, FRF) up is a ressource, an asset mass (actif immobilisé, actif circulant,
+ * BFG, trésorerie nette) up an emploi (p. 22, p. 31). "II Emplois et ressources" is not built: its flows (cessions,
+ * acquisitions by kind, new capital, distributions) are not mapped to accounts in the sources.
+ */
+type Bilan = ReturnType<typeof officialBilan>;
+const TF_MASSES: (Label & { key: string; n: string; ressource: boolean; of: (b: Bilan) => bigint })[] = (() => {
+  const net = (b: Bilan, key: string) => [...b.actif, ...b.passif].find((m) => m.key === key)?.net ?? 0n;
+  const frf = (b: Bilan) => net(b, "financementPermanent") - net(b, "actifImmobilise");
+  const bfg = (b: Bilan) => net(b, "actifCirculant") - net(b, "passifCirculant");
+  return [
+    { key: "financementPermanent", n: "1", ressource: true, fr: "Financement permanent", ar: "التمويل الدائم", of: (b) => net(b, "financementPermanent") },
+    { key: "actifImmobilise", n: "2", ressource: false, fr: "Moins actif immobilisé", ar: "ناقص الأصول الثابتة", of: (b) => net(b, "actifImmobilise") },
+    { key: "frf", n: "3", ressource: true, fr: "= Fonds de roulement fonctionnel (1 − 2) (A)", ar: "= رأس المال العامل الوظيفي (1 − 2) (أ)", of: frf },
+    { key: "actifCirculant", n: "4", ressource: false, fr: "Actif circulant", ar: "الأصول المتداولة", of: (b) => net(b, "actifCirculant") },
+    { key: "passifCirculant", n: "5", ressource: true, fr: "Moins passif circulant", ar: "ناقص الخصوم المتداولة", of: (b) => net(b, "passifCirculant") },
+    { key: "bfg", n: "6", ressource: false, fr: "= Besoin de financement global (4 − 5) (B)", ar: "= الحاجة الإجمالية للتمويل (4 − 5) (ب)", of: bfg },
+    { key: "tresorerieNette", n: "7", ressource: false, fr: "Trésorerie nette (actif − passif) = A − B", ar: "الخزينة الصافية (أصول − خصوم) = أ − ب", of: (b) => net(b, "tresorerieActif") - net(b, "tresoreriePassif") },
+  ];
+})();
+
+/** T134: the synthèse des masses du bilan of the year (`bilan`) against the previous year's (`previous`). */
+export function tfMasses(bilan: Bilan, previous: Bilan) {
+  return TF_MASSES.map((x) => {
+    const current = x.of(bilan);
+    const before = x.of(previous);
+    const gain = x.ressource ? current - before : before - current; // > 0: a ressource, < 0: an emploi
+    return { key: x.key, n: x.n, fr: x.fr, ar: x.ar, current, previous: before, emploi: gain < 0n ? -gain : 0n, ressource: gain > 0n ? gain : 0n };
+  });
+}

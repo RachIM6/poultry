@@ -8,7 +8,7 @@ test("the day's entry works offline; its feed lowers stock once, and editing the
   test.setTimeout(90_000);
   const e164 = await ownerWithFarm(page, "Élevage du Jour");
   await scopeRemembered(page);
-  await farmWithBatch(page);
+  const ids = await farmWithBatch(page);
 
   await page.goto("/fr/stock");
   await expect(page.getByText(/En stock : 1.000.kg/)).toBeVisible(); // pulled: the phone has the stock, then precache
@@ -21,6 +21,7 @@ test("the day's entry works offline; its feed lowers stock once, and editing the
   await page.getByRole("link", { name: "Saisir le jour" }).click();
   await page.getByLabel("Morts", { exact: true }).fill("3");
   await page.getByRole("radio", { name: "Chaleur" }).check(); // tasks/plan-ui.md U3: cause chips
+  await page.getByLabel("Mortalité exceptionnelle (épidémie, accident)").check(); // T142 (SPEC-finance FC4): the owner's flag
   await page.getByLabel("Aliment consommé (kg)", { exact: true }).fill("85");
   await page.getByLabel("Eau (litres, facultatif)", { exact: true }).fill("150");
   await page.getByRole("button", { name: "Enregistrer la journée" }).click();
@@ -39,15 +40,19 @@ test("the day's entry works offline; its feed lowers stock once, and editing the
   await context.setOffline(false);
   await outboxEmpty(page);
   const server = async () =>
-    await query<{ dead: number; feed: number; movements: number; quantity: number }>(
-      `SELECT d.dead, d."feedGrams" AS feed,
+    await query<{ dead: number; exceptional: boolean; feed: number; movements: number; quantity: number }>(
+      `SELECT d.dead, d."deathExceptional" AS exceptional, d."feedGrams" AS feed,
               (SELECT count(*)::int FROM "StockMovement" s WHERE s.kind = 'consumption' AND s."organizationId" = d."organizationId") AS movements,
               (SELECT s.quantity FROM "StockMovement" s WHERE s.id = d.id) AS quantity
        FROM "DailyEntry" d JOIN "Membership" m ON m."organizationId" = d."organizationId"
        JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
       [e164],
     );
-  await expect.poll(server).toEqual([{ dead: 3, feed: 90_000, movements: 1, quantity: -90_000 }]);
+  await expect.poll(server).toEqual([{ dead: 3, exceptional: true, feed: 90_000, movements: 1, quantity: -90_000 }]);
+
+  // T142 (SPEC-m3 B14): the day's water over its feed, 150 L ÷ 90 kg.
+  await page.goto(`/fr/batches?tab=indicateurs#${ids.batch}`);
+  await expect(page.locator("dl > div").filter({ hasText: "Eau / aliment" })).toContainText("1,7");
 });
 
 test("the day's entry in Arabic, right to left", async ({ page }) => {

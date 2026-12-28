@@ -18,7 +18,7 @@ import { Page, PeriodNav } from "@/components/page";
 import { Pager } from "@/components/pager";
 import { pageOf, TABLE_PAGE } from "@/components/paging";
 import { SheetButton } from "@/components/sheet";
-import { payCreditExpenseAction, payPlacementAction, recordAssociateAction, setDefaultTreasuryAction } from "./actions";
+import { payCreditExpenseAction, payPlacementAction, recordAssociateAction, recordTransferAction, setDefaultTreasuryAction } from "./actions";
 import { TreasuryForm, TreasuryNotice, TreasuryNotices } from "./pay-form";
 import { TreasuryTabs } from "./treasury-tabs";
 import { ClientMessages } from "@/i18n/client-messages";
@@ -28,7 +28,7 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("Treasury.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Nav", "Offline", "Sync.refused", "Treasury.associateSaved", "Treasury.paid", "Ui", "errors"];
+const MESSAGES: MessagePath[] = ["Nav", "Offline", "Sync.refused", "Treasury.associateSaved", "Treasury.paid", "Treasury.transferSaved", "Ui", "errors"];
 
 type Search = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -78,7 +78,7 @@ async function Treasury({ searchParams }: { searchParams: Search }) {
       </Page>
     );
   }
-  const { accounts, unassignedCentimes, movements } = overview.value;
+  const { accounts, unassignedCentimes, movements, transfers } = overview.value;
   const nameOf = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? t(id === null ? "Treasury.untagged" : "Treasury.unknown");
   const total = accounts.reduce((s, a) => s + a.balanceCentimes, unassignedCentimes); // the forecast's start
   // §9 "Default cash box and bank account": shown, and changed, only where there is a choice (two of a kind or more)
@@ -170,6 +170,32 @@ async function Treasury({ searchParams }: { searchParams: Search }) {
       </div>
     </SheetButton>
   );
+  // SPEC-finance FN6 (T137): cash taken to the bank, drawn from it, or moved between two accounts of a kind (5115).
+  // Offered only where there are two accounts to move between (owner, manager); the accountant reads the transfers.
+  const accountOption = (a: (typeof accounts)[number]) => <option key={a.id} value={a.id}>{t(`Expenses.kinds.${a.kind}`)} · {a.name}</option>;
+  const transfer = canPay && accounts.length > 1 && (
+    <SheetButton label={t("Sync.types.finance.recordTransfer")} title={t("Sync.types.finance.recordTransfer")}>
+      <TreasuryForm action={recordTransferAction} submit={t("Treasury.transferSave")}>
+        <input type="hidden" name="id" value={uuidv7()} />
+        {label(
+          t("Treasury.transferFrom"),
+          <select name="fromId" required defaultValue="" className={field}>
+            <option value="" disabled>—</option>
+            {accounts.map(accountOption)}
+          </select>,
+        )}
+        {label(
+          t("Treasury.transferTo"),
+          <select name="toId" required defaultValue="" className={field}>
+            <option value="" disabled>—</option>
+            {accounts.map(accountOption)}
+          </select>,
+        )}
+        {label(t("Treasury.day"), <input type="date" name="day" defaultValue={today} max={today} required className={field} />)}
+        {label(t("Treasury.amount"), <input name="amount" inputMode="decimal" required dir="ltr" className={field} />)}
+      </TreasuryForm>
+    </SheetButton>
+  );
   const page = pageOf(search.page, movements.length, TABLE_PAGE);
   // shortcut: in-memory page slice of the month's movements, move to skip/take in treasuryOverview past ~1 000 lines a month
   const shown = movements.slice((page - 1) * TABLE_PAGE, page * TABLE_PAGE);
@@ -183,7 +209,7 @@ async function Treasury({ searchParams }: { searchParams: Search }) {
 
   return (
     <TreasuryNotices>
-      <Page width="wide" back="/more" title={t("Treasury.title")} actions={associate} nav={<TreasuryTabs current="overview" />}>
+      <Page width="wide" back="/more" title={t("Treasury.title")} actions={(transfer || associate) && <>{transfer}{associate}</>} nav={<TreasuryTabs current="overview" />}>
         <TreasuryNotice />
         <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-x-8">
           <div className="flex flex-col gap-2">
@@ -383,6 +409,39 @@ async function Treasury({ searchParams }: { searchParams: Search }) {
             </>
           )}
         </section>
+
+        {/* FN6 (T137): the latest transfers, newest first; shown once there is one, as « À payer » */}
+        {transfers.length > 0 && (
+          <section className="flex flex-col gap-2" aria-labelledby="transfers">
+            <h2 id="transfers" className={sectionTitle}>{t("Treasury.transfers")}</h2>
+            <div className={dataTableWrap}>
+              <table className={dataTable} aria-labelledby="transfers">
+                <thead>
+                  <tr>
+                    <th className={wide}>{t("Treasury.day")}</th>
+                    <th>{t("Treasury.transferFrom")}</th>
+                    <th className={wide}>{t("Treasury.transferTo")}</th>
+                    <th className={num}>{t("Bank.amount")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transfers.map((x) => (
+                    <tr key={x.id}>
+                      <td className={`whitespace-nowrap ${wide}`}>{formatDay(x.day as FarmDay, lang)}</td>
+                      <td>
+                        {nameOf(x.fromId)}
+                        {/* the phone: where it went and when, under where it came from */}
+                        <span className="block text-xs text-ink-2 lg:hidden">{t("Treasury.transferTo")} {nameOf(x.toId)} · {formatDayShort(x.day, lang, today)}</span>
+                      </td>
+                      <td className={wide}>{nameOf(x.toId)}</td>
+                      <td className={`${num} font-semibold`}>{money(x.amountCentimes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </Page>
     </TreasuryNotices>
   );

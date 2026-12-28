@@ -9,10 +9,10 @@ import { catchUpBooks } from "@/modules/finance/application/posting";
 import { trialBalance } from "@/modules/finance/domain/books";
 import { countDay, countYearOf } from "@/modules/finance/domain/count";
 import { fiscalYearOf, type Line } from "@/modules/finance/domain/entry";
-import { aboveSimplifiedLimit, eticTables, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
+import { aboveSimplifiedLimit, eticTables, officialBilan, officialCpc, officialEsg, tfMasses } from "@/modules/finance/domain/official-statements";
 import { yearClose } from "@/modules/finance/infrastructure/ledger";
 
-// SPEC-finance FC8 (T116): the official statements of a fiscal year, in the simplified model, from the posted lines.
+// SPEC-finance FC8 (T116, T134): the official statements of a fiscal year, in the simplified or the normal model, from the posted lines.
 
 const date = (day: string) => new Date(`${day}T00:00:00Z`);
 const fiscalYear = (year: number, startMonth: number) => fiscalYearOf(countDay(year, startMonth), startMonth);
@@ -31,9 +31,9 @@ async function linesOf(ctx: TenantContext, legalEntityId: string, from: FarmDay,
   return { count: entries.length, opening, movements };
 }
 
-const statementsOf = (lines: readonly Line[], pca: boolean) => {
+const statementsOf = (lines: readonly Line[], pca: boolean, normal: boolean) => {
   const rows = trialBalance(lines).rows;
-  return { bilan: officialBilan(rows, pca), cpc: officialCpc(rows, pca) };
+  return { bilan: officialBilan(rows, pca, normal), cpc: officialCpc(rows, pca, normal), esg: normal ? officialEsg(rows, pca) : null };
 };
 
 export type OfficialStatements =
@@ -45,17 +45,20 @@ export type OfficialStatements =
       to: FarmDay;
       pca: boolean; // the PCA variant (overlay on)
       closedOn: FarmDay | null; // FCX6: "Projet" until then
-      aboveLimit: boolean; // revenue over the simplified model's limit (FQ22): the normal model applies, out of scope
-      previous: ReturnType<typeof statementsOf> | null; // N-1, when it has entries
+      aboveLimit: boolean; // revenue over the simplified model's limit (FQ22): the normal model applies
+      normal: boolean; // T134: the normal model shown (above the limit, or asked for under it, PCA p. 18)
+      previous: ReturnType<typeof statementsOf> | null; // N-1, when it has entries, in the same model
+      tf: ReturnType<typeof tfMasses> | null; // the normal model's synthèse des masses, when N-1 has entries
       etic: ReturnType<typeof eticTables>;
       entity: { name: string; form: LegalForm; ids: LegalIds | null }; // the header: who the statements are of (F-Profile)
     } & ReturnType<typeof statementsOf>);
 
 /**
  * FC8: the bilan, CPC and computable ETIC tables of the fiscal year ending in `year` (the current one by default), with
- * N-1. A `cash_book` entity has none (FCX4). Owner, manager and the accountant read (FCX1).
+ * N-1. A `cash_book` entity has none (FCX4). Owner, manager and the accountant read (FCX1). T134: the normal model (with
+ * its ESG and the TF's synthèse des masses) strictly above the simplified model's limit, or under it when `normalAsked`.
  */
-export async function officialStatements(ctx: TenantContext, year: number | null, clock: Clock = systemClock): Promise<Result<OfficialStatements, "FORBIDDEN" | "INVALID_INPUT" | "NOT_FOUND">> {
+export async function officialStatements(ctx: TenantContext, year: number | null, clock: Clock = systemClock, normalAsked = false): Promise<Result<OfficialStatements, "FORBIDDEN" | "INVALID_INPUT" | "NOT_FOUND">> {
   if (!can(ctx, "money.read")) return fail("FORBIDDEN");
   await catchUpBooks(ctx); // §9
   const [entity] = await listLegalEntities(ctx); // ponytail: one legal entity per organisation in M1
@@ -72,8 +75,12 @@ export async function officialStatements(ctx: TenantContext, year: number | null
     yearClose(db, ctx, entity.id, to),
     legalIds(ctx),
   ]);
-  const statements = statementsOf([...current.opening, ...current.movements], pca);
-  const revenue = statements.cpc.results.find((r) => r.key === "chiffreAffaires")?.amount ?? 0n;
+  const lines = [...current.opening, ...current.movements];
+  const revenue = officialCpc(trialBalance(lines).rows, pca).results.find((r) => r.key === "chiffreAffaires")?.amount ?? 0n;
+  const aboveLimit = aboveSimplifiedLimit(revenue);
+  const normal = aboveLimit || normalAsked;
+  const statements = statementsOf(lines, pca, normal);
+  const previous = before.count > 0 ? statementsOf([...before.opening, ...before.movements], pca, normal) : null;
   return ok({
     books: "ledger",
     year: y,
@@ -81,9 +88,11 @@ export async function officialStatements(ctx: TenantContext, year: number | null
     to,
     pca,
     closedOn: closed && farmDayOf(closed.closedAt),
-    aboveLimit: aboveSimplifiedLimit(revenue),
+    aboveLimit,
+    normal,
     ...statements,
-    previous: before.count > 0 ? statementsOf([...before.opening, ...before.movements], pca) : null,
+    previous,
+    tf: normal && previous ? tfMasses(statements.bilan, previous.bilan) : null,
     etic: eticTables(trialBalance(current.opening).rows, trialBalance(current.movements).rows, pca),
     entity: { name: entity.name, form: entity.form, ids },
   });

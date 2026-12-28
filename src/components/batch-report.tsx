@@ -71,6 +71,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 function ReportDocument({ batch, house, report: r }: { batch: BatchDto; house: HouseDto | undefined; report: BatchReport }) {
   const t = useTranslations("Report");
   const tw = useTranslations("Weighing");
+  const tk = useTranslations("Kpi");
   const locale = useLocale();
   const day = (d: string) => formatDay(d as FarmDay, locale);
   const money = (c: string | null) => (c === null ? "—" : <bdi dir="ltr">{formatMoney(BigInt(c))}</bdi>); // "DH" stays after its number in Arabic
@@ -101,6 +102,8 @@ function ReportDocument({ batch, house, report: r }: { batch: BatchDto; house: H
             {r.standard && <span className="block text-sm font-normal">{tw("versusStandard", { gap: formatPercent(r.standard.gapPercent, true), standard: formatKg(r.standard.bodyWeightGrams) })}</span>}
           </Figure>
           <Figure label={t("epef")}>{k.epef === null ? "—" : formatCount(Math.round(k.epef))}</Figure>
+          {/* the batch screen's gain (flock's kpi.ts), from the latest weighing */}
+          <Figure label={tk("dailyGain")}>{k.weighed?.dailyGainGrams == null ? "—" : tk("gramsPerDay", { grams: formatDecimal(k.weighed.dailyGainGrams, 1) })}</Figure>
         </dl>
       </section>
 
@@ -117,6 +120,7 @@ function ReportDocument({ batch, house, report: r }: { batch: BatchDto; house: H
         {r.money ? (
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 print:grid-cols-3">
             <Figure label={t("sales")}>{money(r.money.salesCentimes)}</Figure>
+            <Figure label={t("salePricePerKg")}>{money(r.salePricePerKgCentimes)}</Figure>
             <Figure label={t("cost")}>{money(r.money.costCentimes)}</Figure>
             <Figure label={t("margin")}>{money(r.money.marginCentimes)}</Figure>
             <Figure label={t("costPerKg")}>{money(r.money.costPerKgCentimes)}</Figure>

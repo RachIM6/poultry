@@ -134,4 +134,15 @@ describe("correcting a placement (SPEC B1)", () => {
       ]),
     ).toEqual(["applied", "applied", "errors.INVALID_INPUT"]);
   });
+
+  it("moves a turkey batch beside the other sex's only on the same placement day (SPEC-m3 B8, B9; T138)", async () => {
+    const t = { farm: uuidv7(), h1: uuidv7(), h2: uuidv7(), hens: uuidv7(), toms: uuidv7() };
+    await db.strain.create({ data: { id: "but-6", name: "BUT 6", productionTypes: ["turkey"] } });
+    const house = (id: string) => m(FARM_MUTATIONS.createHouse, { id, farmId: t.farm, name: "D", areaM2: 1200, capacity: 12000, type: "closed" });
+    await push(b, [m(FARM_MUTATIONS.createFarm, { id: t.farm, name: "F", region: "R", province: "P", commune: "C", gps: null, onssa: null }), house(t.h1), house(t.h2)], farmRegistrySync);
+    const turkeys = (id: string, houseId: string, sex: string, on: string) => placement(id, houseId, { species: "turkey", strainId: "but-6", sex, placedOn: on, chicksPlaced: 1500, deadOnArrival: 0 });
+    expect(await statuses(b, [m(M.placeBatch, turkeys(t.hens, t.h1, "female", placedOn)), m(M.placeBatch, turkeys(t.toms, t.h2, "male", addFarmDays(placedOn, 7)))])).toEqual(["applied", "applied"]);
+    expect(await statuses(b, [correct(t.toms, { houseId: t.h1 })])).toEqual(["errors.PAIR_NOT_SAME_DAY"]); // placed a week after the hens
+    expect(await statuses(b, [correct(t.toms, { houseId: t.h1, placedOn })])).toEqual(["applied"]); // the day typed wrong, fixed with the move
+  });
 });

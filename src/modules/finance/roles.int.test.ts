@@ -142,6 +142,7 @@ const ROWS: Row[] = [
     ours: true,
     run: (c, s) => pushed(c, m("finance.recordTransfer", { id: uuidv7(), day: "2026-02-11", amountCentimes: "10000", fromId: s.box, toId: s.bank })),
   },
+  { name: "recordTransferOnline", gate: "record", kind: "write", ours: true, run: (c, s) => finance.recordTransferOnline(c, { id: uuidv7(), day: "2026-02-12", amountCentimes: "10000", fromId: s.box, toId: s.bank }, clock) }, // T137, /treasury's form
   { name: "attachExpenseReceipt", gate: "record", kind: "write", ours: true, run: (c, s) => finance.attachExpenseReceipt(c, s.expense, uuidv7()) },
   { name: "payPlacement", gate: "record", kind: "write", ours: true, run: (c, s) => finance.payPlacement(c, pay({ batchId: s.batch, treasuryId: s.box }), clock) },
   {

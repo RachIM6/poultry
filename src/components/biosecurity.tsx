@@ -3,7 +3,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useId, useState, type FormEvent, type ReactNode } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useFieldError, useInline } from "@/components/focus";
 import { dataTable, dataTableWrap, empty, fields2, formActions, num, sectionHead, sectionTitle, split } from "@/components/layout";
@@ -367,7 +367,7 @@ function DeadBirds({ farmId, records, batches, batchLabel, day, save }: LogProps
   const disposals = of<DisposalDto>(records, "disposal").filter((d) => d.farmId === farmId);
   const mortality = of<DailyEntryDto>(records, "dailyEntry")
     .filter((e) => farmBatches.has(e.batchId) && e.day >= since)
-    .map((e) => ({ day: e.day, birds: e.dead + e.culled }));
+    .map((e) => ({ day: e.day, batchId: e.batchId, birds: e.dead + e.culled }));
   const gaps = disposalGaps(mortality, disposals.filter((d) => d.day >= since)).filter((g) => g.dead || g.disposed);
   const recent = usePaged(disposals.sort((x, y) => y.day.localeCompare(x.day) || y.id.localeCompare(x.id)), "/disposal", { tab: "dead" });
 
@@ -392,12 +392,23 @@ function DeadBirds({ farmId, records, batches, batchLabel, day, save }: LogProps
                   </thead>
                   <tbody>
                     {gaps.map((g) => (
-                      <tr key={g.day} className={g.gap > 0 ? "font-semibold text-alert-fg" : ""}>
-                        <td>{day(g.day)}</td>
-                        <td className={num}>{formatCount(g.dead)}</td>
-                        <td className={num}>{formatCount(g.disposed)}</td>
-                        <td className={num}>{formatCount(g.gap)}</td>
-                      </tr>
+                      <Fragment key={g.day}>
+                        <tr className={g.gap > 0 ? "font-semibold text-alert-fg" : ""}>
+                          <td>{day(g.day)}</td>
+                          <td className={num}>{formatCount(g.dead)}</td>
+                          <td className={num}>{formatCount(g.disposed)}</td>
+                          <td className={num}>{formatCount(g.gap)}</td>
+                        </tr>
+                        {/* BS6: each batch's mortality next to the birds disposed for it (T138) */}
+                        {g.batches.filter((b) => b.dead || b.disposed).map((b) => (
+                          <tr key={`${g.day}${b.batchId}`} className="text-ink-2">
+                            <td className="ps-4">{batchLabel(b.batchId) ?? t("Disposal.noBatch")}</td>
+                            <td className={num}>{formatCount(b.dead)}</td>
+                            <td className={num}>{formatCount(b.disposed)}</td>
+                            <td className={num}>{formatCount(b.gap)}</td>
+                          </tr>
+                        ))}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>

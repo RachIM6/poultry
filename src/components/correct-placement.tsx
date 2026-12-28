@@ -86,8 +86,13 @@ export function CorrectPlacement({
 
   const { firstDay, birdsOut } = recordedOf(entries, weighings, sold);
   const openIn = (houseId: string) => batches.filter((b) => b.status === "open" && b.houseId === houseId && b.id !== batch.id);
-  // The batch's farm only; another house only before any data, and only one that would take it (SPEC-m3 B8, B9).
-  const choices = houses.filter((h) => h.id === batch.houseId || (!firstDay && h.farmId === batch.farmId && canJoinHouse(batch.species, openIn(h.id), batch.sex).ok));
+  // The batch's farm only; another house only before any data, and only one that would take it (SPEC-m3 B8, B9): the
+  // other sex's house too, its placement day checked on saving, with the day typed (T138).
+  const joins = (houseId: string, placedOn: string) => canJoinHouse(batch.species, openIn(houseId), batch.sex, placedOn);
+  const choices = houses.filter((h) => {
+    const j = joins(h.id, batch.placedOn);
+    return h.id === batch.houseId || (!firstDay && h.farmId === batch.farmId && (j.ok || j.error === "PAIR_NOT_SAME_DAY"));
+  });
   const typeStrains = strains.filter((s) => s.id === batch.strainId || (s.productionTypes ?? ["broiler"]).includes(batch.species));
   const money = batch.chickUnitPriceCentimes !== undefined; // absent for a role without money (SPEC I5)
   const sexed = (batch.sex ?? "mixed") !== "mixed"; // SPEC-m3 B10: no free supplement on a batch of one sex
@@ -128,6 +133,8 @@ export function CorrectPlacement({
     const freeFrom = houseFreeFrom(batch, placement.houseId ?? batch.houseId, batches);
     const checked = correctPlacement(aggregate, placement, { firstDay, birdsOut, houseFreeFrom: freeFrom }, today()); // as the server
     if (!checked.ok) return setError(checked.error === "INVALID_QUANTITY" ? "Batches.invalid" : `errors.${checked.error}`, form, FIELD_OF[checked.error]);
+    const joined = placement.houseId ? joins(placement.houseId, placement.placedOn ?? batch.placedOn) : null; // as the server
+    if (joined && !joined.ok) return setError(`errors.${joined.error}`, form, "houseId");
     // Then health's rule, as the server chains it: not after a vaccine given, a treatment started or a vet visit (B1).
     const recorded = [...vaccinations.flatMap((v) => (v.done ? [v.done.on] : [])), ...treatments.map((x) => x.startOn), ...visits.map((v) => v.on)];
     const health = placement.placedOn && checkPlacementBeforeRecords(placement.placedOn, recorded);

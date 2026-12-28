@@ -62,17 +62,18 @@ export const ageOfBatch = (b: { placedOn: string; ageAtPlacementDays?: number },
 /** Longest cycle of SPEC-m3 §2 (layers, 80+ weeks), with room: an age above it is a typing error. */
 const MAX_AGE_DAYS = 600;
 
-type InHouse = { species: ProductionType; sex?: BirdSex };
+type InHouse = { species: ProductionType; sex?: BirdSex; placedOn?: string };
 
 /**
  * SPEC-m3 B8, B9: may this batch join a house whose open batches are these? One open batch per house, except beldi
- * bands, which share a run, and a turkey batch of one sex next to the other sex's.
+ * bands, which share a run, and a turkey batch of one sex next to the other sex's of the same placement day.
  */
-export function canJoinHouse(type: ProductionType, open: readonly InHouse[], sex: BirdSex = "mixed"): Result<void, "HOUSE_HAS_OPEN_BATCH"> {
+export function canJoinHouse(type: ProductionType, open: readonly InHouse[], sex: BirdSex = "mixed", placedOn?: string): Result<void, "HOUSE_HAS_OPEN_BATCH" | "PAIR_NOT_SAME_DAY"> {
   if (open.length === 0 || (type === "beldi" && open.every((b) => b.species === "beldi"))) return ok(undefined);
   const other = open.length === 1 ? open[0] : null;
   const pair = other && sex !== "mixed" && other.species === type && (other.sex ?? "mixed") !== "mixed" && other.sex !== sex;
-  return pair ? ok(undefined) : fail("HOUSE_HAS_OPEN_BATCH");
+  if (!pair) return fail("HOUSE_HAS_OPEN_BATCH");
+  return placedOn !== undefined && other.placedOn === placedOn ? ok(undefined) : fail("PAIR_NOT_SAME_DAY"); // T138
 }
 
 export class Batch {

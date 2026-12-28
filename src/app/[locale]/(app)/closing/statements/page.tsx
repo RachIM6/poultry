@@ -11,6 +11,7 @@ import { EntityHeader } from "@/components/entity-header";
 import { Num, Scroll } from "@/components/num";
 import { Link, redirect } from "@/i18n/navigation";
 import { formatDay, formatMoney } from "@/lib/format";
+import { systemClock } from "@/lib/kernel/clock";
 import type { FarmDay } from "@/lib/kernel/farm-day";
 import { officialStatements, type OfficialStatements } from "@/modules/finance";
 import { getTenantContext } from "@/modules/identity";
@@ -29,9 +30,12 @@ const MESSAGES: MessagePath[] = ["Count.print", "Count.save", "Count.saved", "Na
 // PCA variant with the overlay), with N-1. "Projet" until the year close (FCX6). Printable (print CSS). Online, like /books.
 // tasks/plan-ui-cleanup.md batch 4: one part per tab on screen (`?tab=`), every part on paper; a line with nothing in it
 // waits behind « Afficher les lignes vides » (`?empty=1`) on screen and always prints, as the model has it.
+// T134: the normal model (its ESG and the TF's synthèse des masses as two more parts) above 10 M DH of revenue, or under it
+// when asked with `?model=normal` (a link, no stored choice: PCA p. 18 lets the entity keep the normal model).
 type Search = Promise<{ [key: string]: string | string[] | undefined }>;
 type Ledger = Extract<OfficialStatements, { books: "ledger" }>;
 const TABS = ["actif", "passif", "cpc", "etic"] as const;
+const NORMAL_TABS = ["actif", "passif", "cpc", "esg", "tf", "etic"] as const;
 
 export default function StatementsPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -49,13 +53,15 @@ const sheet =
 async function StatementsView({ searchParams }: { searchParams: Search }) {
   const [ctx, lang, t, search] = await Promise.all([getTenantContext(await headers()), locale(), getTranslations("Statements"), searchParams]);
   if (!ctx.ok) return redirect({ href: ctx.error === "NO_MEMBERSHIP" ? "/onboarding" : "/login", locale: lang });
-  const result = await officialStatements(ctx.value, typeof search.year === "string" && /^\d{4}$/.test(search.year) ? Number(search.year) : null);
+  const asked = search.model === "normal";
+  const result = await officialStatements(ctx.value, typeof search.year === "string" && /^\d{4}$/.test(search.year) ? Number(search.year) : null, systemClock, asked);
   if (!result.ok) return <Page width="doc" back="/more"><p>{t("forbidden")}</p></Page>;
   const s = result.value;
-  const tab = pickTab(TABS, search.tab);
+  const tabs = s.books === "ledger" && s.normal ? NORMAL_TABS : TABS;
+  const tab = pickTab(tabs, search.tab);
   const all = search.empty === "1";
-  const at = (query: Record<string, string | number>) => ({ pathname: "/closing/statements", query });
-  const keep = { tab, ...(all ? { empty: "1" } : {}) }; // the part and the empty lines shown, from year to year
+  const at = (query: Record<string, string | number>) => ({ pathname: "/closing/statements", query: { ...query, ...(asked ? { model: "normal" } : {}) } });
+  const keep = { tab, ...(all ? { empty: "1" } : {}) }; // the part, the empty lines and the model shown, from year to year
   const nav = (
     <ClosingSteps
       current="statements"
@@ -78,7 +84,7 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
       </Page>
     );
   // The part on screen; the others hidden there and printed.
-  const part = (...keys: (typeof TABS)[number][]) => (keys.includes(tab) ? "flex" : "hidden print:flex");
+  const part = (...keys: (typeof NORMAL_TABS)[number][]) => (keys.includes(tab) ? "flex" : "hidden print:flex");
   // A line with nothing in it, this year or the previous: hidden on screen unless asked for, always printed.
   const blank = (...values: (bigint | undefined)[]) => (!all && values.every((v) => !v) ? "hidden print:table-row" : undefined);
 
@@ -88,6 +94,7 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
   const prev = s.previous;
   const prevNet = (side: "actif" | "passif", key: string) =>
     prev?.bilan[side].flatMap((m) => m.rubriques.flatMap((r) => [r, ...r.postes])).find((x) => x.key === key)?.net;
+  const prevMasse = (side: "actif" | "passif", key: string) => prev?.bilan[side].find((m) => m.key === key)?.net;
   const prevCpc = (key: string) => prev?.cpc.groups.flatMap((g) => [{ key: g.key, amount: g.total }, ...g.lines]).find((x) => x.key === key)?.amount ?? prev?.cpc.results.find((r) => r.key === key)?.amount;
 
   const bilanSide = (side: "actif" | "passif") => {
@@ -131,6 +138,15 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
                     ))}
                   </Fragment>
                 ))}
+              {m.total && (
+                <tr className="border-t-2 font-semibold">
+                  <td>{label(m.total)}</td>
+                  {actif && <Num>{money(m.gross)}</Num>}
+                  {actif && <Num>{money(m.contra)}</Num>}
+                  <Num>{money(m.net)}</Num>
+                  <Num>{money(prevMasse(side, m.key))}</Num>
+                </tr>
+              )}
             </Fragment>
           ))}
           <tr className="border-t-2 font-semibold">
@@ -168,6 +184,34 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
       </Scroll>
     );
 
+  // T134: the ESG's two tables, number and sign as printed (PCA p. 149), the year and N-1.
+  const esgTable = (key: "tfr" | "caf") =>
+    s.esg && (
+      <Scroll label={t(`esg.${key}`)}>
+        <table className={sheet}>
+          <caption className="pb-1 text-start font-semibold">{t(`esg.${key}`)}</caption>
+          <thead>
+            <tr>
+              <th colSpan={3} />
+              <th className="text-end!">{t("year")}</th>
+              <th className="text-end!">{t("previous")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.esg[key].map((x) => (
+              <tr key={x.key} className={x.total ? "bg-shell font-semibold" : undefined}>
+                <td className="w-0 whitespace-nowrap">{x.n}</td>
+                <td className="w-0 text-center"><bdi dir="ltr">{x.sign}</bdi></td>
+                <td>{label(x)}</td>
+                <Num>{formatMoney(x.amount)}</Num>
+                <Num>{money(prev?.esg?.[key].find((y) => y.key === x.key)?.amount)}</Num>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Scroll>
+    );
+
   return (
     <Page width="doc" back="/more" title={t("title")} nav={nav}>
       {!s.closedOn && (
@@ -178,9 +222,18 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
       <EntityHeader {...s.entity} />
       <p className="font-semibold">{s.closedOn ? t("closed", { day: day(s.closedOn) }) : t("draftCaption")}</p>
       <p className="text-sm text-ink-2">
-        {t("period", { from: day(s.from), to: day(s.to) })} · {t(s.pca ? "modelPca" : "modelCgnc")}
+        {t("period", { from: day(s.from), to: day(s.to) })} · {t(s.normal ? (s.pca ? "modelPcaNormal" : "modelCgncNormal") : s.pca ? "modelPca" : "modelCgnc")}
       </p>
-      {s.aboveLimit && <p className="text-sm font-semibold">{t("aboveLimit")}</p>}
+      {s.aboveLimit ? (
+        <p className="text-sm font-semibold">{t("aboveLimit")}</p>
+      ) : (
+        <p className="text-sm text-ink-2 print:hidden">
+          {t("modelChoice")}{" "}
+          <Link href={{ pathname: "/closing/statements", query: { year: s.year, ...(s.normal ? {} : { model: "normal" }) } }} className="font-semibold underline">
+            {t(s.normal ? "showSimplified" : "showNormal")}
+          </Link>
+        </p>
+      )}
       {s.bilan.unmapped.length + s.cpc.unmapped.length > 0 && (
         <p className="text-sm font-semibold">{t("unmapped", { accounts: [...s.bilan.unmapped, ...s.cpc.unmapped].join(", ") })}</p>
       )}
@@ -190,10 +243,10 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
           <Tabs
             label={t("tabs.label")}
             current={tab}
-            tabs={TABS.map((key) => ({ key, label: t(`tabs.${key}`), href: at({ year: s.year, tab: key, ...(all ? { empty: "1" } : {}) }) }))}
+            tabs={tabs.map((key) => ({ key, label: t(`tabs.${key}`), href: at({ year: s.year, tab: key, ...(all ? { empty: "1" } : {}) }) }))}
           />
         </div>
-        {tab !== "etic" && (
+        {(tab === "actif" || tab === "passif" || tab === "cpc") && (
           <Link href={at({ year: s.year, tab, ...(all ? {} : { empty: "1" }) })} scroll={false} className={ghost}>{t(all ? "hideEmpty" : "showEmpty")}</Link>
         )}
       </div>
@@ -243,6 +296,48 @@ async function StatementsView({ searchParams }: { searchParams: Search }) {
           </table>
         </div>
       </section>
+
+      {s.normal && (
+        <section aria-label={t("esg.title")} className={`${part("esg")} flex-col gap-4 print:break-before-page`}>
+          <h2 className="text-xl font-semibold">{t("esg.title")}</h2>
+          {esgTable("tfr")}
+          {esgTable("caf")}
+          <p className="text-sm text-ink-2">{t("esg.notes")}</p>
+          <p className="text-sm text-ink-2">{t("esg.hint")}</p>
+        </section>
+      )}
+
+      {s.normal && (
+        <section aria-label={t("tf.title")} className={`${part("tf")} flex-col gap-4 print:break-before-page`}>
+          <h2 className="text-xl font-semibold">{t("tf.title")}</h2>
+          {s.tf ? (
+            <Scroll label={t("tf.masses")}>
+              <table className={sheet}>
+                <caption className="pb-1 text-start font-semibold">{t("tf.masses")}</caption>
+                <thead>
+                  <tr>
+                    <th colSpan={2} />
+                    {(["current", "previous", "emplois", "ressources"] as const).map((c) => <th key={c} className="text-end!">{t(`tf.${c}`)}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.tf.map((x) => (
+                    <tr key={x.key} className={["frf", "bfg", "tresorerieNette"].includes(x.key) ? "bg-shell font-semibold" : undefined}>
+                      <td className="w-0">{x.n}</td>
+                      <td>{label(x)}</td>
+                      {[x.current, x.previous].map((v, i) => <Num key={i}>{formatMoney(v)}</Num>)}
+                      {[x.emploi, x.ressource].map((v, i) => <Num key={i + 2}>{money(v)}</Num>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Scroll>
+          ) : (
+            <p className={emptyBox}>{t("tf.needsPrevious")}</p>
+          )}
+          <p className="text-sm text-ink-2">{t("tf.hint")}</p>
+        </section>
+      )}
 
       <section aria-label={t("etic.title")} className={`${part("etic")} flex-col gap-4 print:break-before-page`}>
         <h2 className="text-xl font-semibold">{t("etic.title")}</h2>

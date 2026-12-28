@@ -72,6 +72,30 @@ describe("official statements (SPEC-finance FC8, T116)", () => {
     expect(s.etic.s1_1?.find((x) => x.key === "animauxImmobilisations")).toMatchObject({ start: 0n, increase: 4_000_000n, end: 4_000_000n });
   });
 
+  // T134: the normal model strictly above 10 000 000,00 DH of revenue, and under it when asked (PCA p. 18).
+  it("gives the simplified model by default under the limit, the normal one when asked, with its ESG and TF", async () => {
+    const [simplified, normal] = await Promise.all([officialStatements(ledger, 2026), officialStatements(ledger, 2026, undefined, true)]);
+    if (!simplified.ok || simplified.value.books !== "ledger" || !normal.ok || normal.value.books !== "ledger") throw new Error("no statements");
+    expect(simplified.value).toMatchObject({ aboveLimit: false, normal: false, esg: null, tf: null });
+    const s = normal.value;
+    expect(s).toMatchObject({ aboveLimit: false, normal: true });
+    expect([s.bilan.totalActif, s.bilan.totalPassif, s.bilan.result]).toEqual([simplified.value.bilan.totalActif, simplified.value.bilan.totalActif, simplified.value.bilan.result]);
+    expect(poste(s, "instanceAffectation")?.net).toBe(3_400_000n); // last year's result, on 1191
+    expect(s.esg?.tfr.find((x) => x.key === "X")?.amount).toBe(s.cpc.net);
+    expect(s.esg?.caf.find((x) => x.key === "caf")?.amount).toBe(-1_000_000n + 1_000_000n); // the year's depreciation added back
+    expect(s.previous?.esg).not.toBeNull();
+    expect(s.tf?.find((x) => x.key === "tresorerieNette")).toMatchObject({ previous: 8_000_000n, current: 13_000_000n, emploi: 5_000_000n });
+  });
+
+  it("gives the normal model, and no choice, one centime above 10 000 000,00 DH of revenue", async () => {
+    await post("2027-03-01", "VT", [line("3421", 1_000_000_001n, 0n), line("712121", 0n, 1_000_000_001n)]);
+    const r = await officialStatements(ledger, 2027);
+    if (!r.ok || r.value.books !== "ledger") throw new Error("no statements");
+    expect(r.value).toMatchObject({ aboveLimit: true, normal: true });
+    expect(r.value.cpc.results.find((x) => x.key === "XVI")?.amount).toBe(r.value.cpc.net);
+    expect(r.value.bilan.totalActif).toBe(r.value.bilan.totalPassif);
+  });
+
   it("gives a cash-book entity no statements; workers can't read them", async () => {
     expect(await officialStatements(cashBook, 2025)).toEqual({ ok: true, value: { books: "cash_book", year: 2025 } });
     expect(await officialStatements({ ...ledger, role: "worker" }, 2025)).toEqual({ ok: false, error: "FORBIDDEN" });

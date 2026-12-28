@@ -53,7 +53,7 @@ export function PlacementForm({
   onPlaced,
   onCancel,
 }: {
-  houses: (HouseDto & { label: string; busy: boolean; open: { species: ProductionType; sex?: BirdSex }[] })[];
+  houses: (HouseDto & { label: string; busy: boolean; open: { species: ProductionType; sex?: BirdSex; placedOn: string }[] })[];
   downtime: { batches: readonly BatchDto[]; cleanouts: readonly CleanoutDto[]; rules: readonly DowntimeRule[] };
   strains: { id: string; name: string; productionTypes: readonly ProductionType[] }[];
   protocols: ProtocolDto[];
@@ -99,9 +99,11 @@ export function PlacementForm({
     const tenths = (v: string) => (/^\d+([.,]\d)?$/.test(v) ? Math.round(Number(v.replace(",", ".")) * 10) : NaN);
     if (!house || price === null || vat === null || !get("hatchery") || !get("deliveryNote")) return setError("Batches.invalid");
     const open = [...house.open];
+    const placedOn = get("placedOn") || today();
     for (const g of groups) {
-      if (!canJoinHouse(type, open, g.sex).ok) return setError("errors.HOUSE_HAS_OPEN_BATCH"); // the server enforces it too (B8)
-      open.push({ species: type, sex: g.sex });
+      const joins = canJoinHouse(type, open, g.sex, placedOn);
+      if (!joins.ok) return setError(`errors.${joins.error}`); // the server enforces it too (B8, B9)
+      open.push({ species: type, sex: g.sex, placedOn });
     }
 
     const placements = groups.map((g) => ({
@@ -111,7 +113,7 @@ export function PlacementForm({
       species: type,
       sex: g.sex,
       strainId: get("strainId"),
-      placedOn: (get("placedOn") || today()) as FarmDay,
+      placedOn: placedOn as FarmDay,
       chicksPlaced: int(g.birds),
       deadOnArrival: get(g.doa) ? int(g.doa) : 0,
       hatchery: get("hatchery"),

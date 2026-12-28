@@ -29,6 +29,8 @@ const MESSAGES: MessagePath[] = [
   "Batches.ageWeeks", "Batches.ageWeeksDays", "Batches.place", "Batches.sexes", "Farms.none", "Farms.title",
   "Protocol.methods", "Strip", "Sync.firstPull", "Sync.firstPullOffline", "Today", "Treatment.withdrawal", "Types",
   "Vaccination.status", "Weighing.uniformity", "Weighing.versusStandard",
+  // The member's own tasks (MyTasks, components/day-tasks.tsx): routines and one-off tasks only, and their tick's result.
+  "Farms.saved", "Farms.saveFailed", "Staff.wholeFarm", "Tasks.age", "Tasks.every", "Tasks.oneOff", "Tasks.tick", "Tasks.today",
 ];
 
 // "Aujourd'hui" (tasks/plan-ui.md U3, Today.dc.html): the batches and the day's tasks, from the phone's database.

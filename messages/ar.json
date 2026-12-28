@@ -2357,7 +2357,8 @@
     "fcrShort": "م.ت.غ",
     "fcrName": "معامل التحويل الغذائي",
     "entryDoneShort": "تمّ",
-    "seeAll": "عرض الكل"
+    "seeAll": "عرض الكل",
+    "myTasks": "مهامي اليوم"
   },
   "Staff": {
     "title": "العمال",

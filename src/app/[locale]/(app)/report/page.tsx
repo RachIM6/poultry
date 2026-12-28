@@ -17,7 +17,7 @@ export const generateMetadata = pageTitle("Report.title");
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = ["Kpi.dailyGain", "Kpi.gramsPerDay", "Nav", "Report", "Sync.firstPull", "Sync.firstPullOffline", "Sync.refused", "Weighing"];
 
-// SPEC-m2-compliance RP3: the batch report, printable. Online, owner and manager: the money is finance's batch result
+// SPEC-m2-compliance RP3: the batch report, printable. Online, the money.read roles (owner, manager, accountant): the money is finance's batch result
 // (FN13), read on the server like /results; flock and health figures come from the phone's records. The back link sits
 // above the report's own title (in BatchReportView); on paper only the report prints.
 type Search = Promise<{ [key: string]: string | string[] | undefined }>;

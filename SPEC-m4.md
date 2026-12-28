@@ -87,7 +87,7 @@ Climate targets per age and every labour-law figure come from a source the owner
 | `/climate` | `K-Climate` | everyone | static shell, precached |
 | `/climate/targets` | (`L-Sensors` button) | owner | online is enough; static shell anyway |
 
-All four read IndexedDB, write through the outbox (ADR-003), and are linked from "Plus". New screen code loads in its own chunks: nothing is added to the app shell or to `/batches` (budget `e2e/budget.spec.ts`).
+All four read IndexedDB, write through the outbox (ADR-003), and are linked from "Plus", except `/climate/targets`, reached from the climate page's « Cibles » tab (`tasks/plan-ui-cleanup.md` §3). New screen code loads in its own chunks: nothing is added to the app shell or to `/batches` (budget `e2e/budget.spec.ts`).
 
 ## 8. Open questions
 

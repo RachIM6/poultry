@@ -232,3 +232,28 @@ describe("pay (SPEC-m4 WF10, WF12; accounts to confirm with the accountant)", ()
     ]);
   });
 });
+
+describe("manure sold (SPEC-m2-compliance BS7, SPEC-finance §9 T135)", () => {
+  const sold = (over: object = {}) => postingOf({ type: "manureSale", id: "r", day, amount: 150_000n, method: "cash", ...over });
+
+  it("posts the money received at once on the cash box or the bank against 71213, in CA or BQ, no buyer", () => {
+    expect(sold()).toEqual({ journal: "CA", label: "Vente de fumier", lines: [{ account: "5161", debit: 150_000n, credit: 0n }, { account: "71213", debit: 0n, credit: 150_000n }] });
+    expect(sold({ method: "transfer", treasuryId: "bank-b" })?.lines).toEqual([{ account: "5141", debit: 150_000n, credit: 0n, treasuryId: "bank-b" }, { account: "71213", debit: 0n, credit: 150_000n }]);
+    expect(sold({ method: "transfer" })?.journal).toBe("BQ");
+  });
+
+  it("posts nothing without an amount (not sold, or a worker's sale not priced yet) or for money not received at once", () => {
+    expect(sold({ amount: 0n })).toBeNull();
+    expect(sold({ method: "cheque" })).toBeNull();
+    expect(sold({ method: "credit" })).toBeNull();
+  });
+
+  it("posts no VAT, even for a registered entity (FN9: its treatment is FQ34's)", () => {
+    expect(postingOf({ type: "manureSale", id: "r", day, amount: 150_000n, method: "cash" }, true)?.lines).toHaveLength(2);
+  });
+
+  it("lands on 7121 with the PCA off, as the eggs (FN2)", () => {
+    const rows = [acc("cgnc", "7", null), acc("cgnc", "71", "7"), acc("cgnc", "712", "71"), acc("cgnc", "7121", "712"), acc("pca", "71213", "7121", "7121"), acc("cgnc", "5", null), acc("cgnc", "5161", "5")];
+    expect(inChart(sold()!, chartOf(rows, "cgnc", ["pca"]), chartOf(rows, "cgnc", []))?.lines.map((l) => l.account)).toEqual(["5161", "7121"]);
+  });
+});

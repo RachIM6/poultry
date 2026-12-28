@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
+import { controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, pushAs, query, roleRemembered, scopeRemembered } from "./auth";
+import { orgOf } from "./screens";
 
 // T22 acceptance (browser part): what a buyer owes, their cheque with its due date, and later payments recorded offline,
 // no more than what is owed. The balance rule is unit-tested; the due-date reminder is checked on the server
@@ -161,4 +162,85 @@ test("the owner sees what a buyer owes by age, approves a credit past the limit 
       [e164],
     );
   await expect.poll(server).toEqual([{ approval: "approved", limit: "500000" }]);
+});
+
+// T142 (SPEC V2, FN11, CQ1, FN12): a sale paid by cheque typed on the sale form, with a new buyer's address and where the
+// birds go; on /receivables the cheque is remitted to the bank, then cashed. A manager's credit sale past the buyer's
+// limit waits for the owner, who alone sees « Approuver ». Rules: sale.test.ts, instruments.int.test.ts,
+// sales/register-fields.int.test.ts, sales/credit.int.test.ts.
+test("a cheque typed on the sale form is remitted then cashed; a manager's credit past the limit waits for the owner", async ({ page }) => {
+  test.setTimeout(150_000);
+  const e164 = await ownerWithFarm(page, "Élevage des Remises");
+  await scopeRemembered(page);
+  const ids = await farmWithBatch(page, "ross-308", farmDaysAgo(30));
+  const karim = crypto.randomUUID();
+  await pushAs(page, [
+    { type: "sales.createBuyer", payload: { id: karim, name: "Karim Volailles", phone: null, type: "trader" } },
+    { type: "sales.setCreditLimit", payload: { buyerId: karim, limitCentimes: "100000" } }, // 1 000 DH
+  ]);
+  const sell = async (fill: () => Promise<void>) => {
+    await page.goto(`/fr/batches?tab=ventes#${ids.batch}`);
+    await page.getByRole("button", { name: "Nouvelle vente" }).click();
+    await page.getByLabel("Nombre d’oiseaux").fill("100");
+    await page.getByLabel("Poids à la ferme (kg)").fill("200");
+    await page.getByLabel("Prix au kg (DH)").fill("15"); // 3 000 DH
+    await fill();
+    await page.getByRole("button", { name: "Enregistrer la vente" }).click();
+    await expect(page.getByRole("button", { name: "Nouvelle vente" })).toBeVisible(); // saved, the form closed
+  };
+
+  await sell(async () => {
+    await page.getByLabel("Acheteur", { exact: true }).selectOption({ label: "Nouvel acheteur" });
+    await page.getByLabel("Nom de l’acheteur").fill("Abattoir Atlas");
+    await page.getByLabel("Adresse de l’acheteur (facultatif)").fill("Zone industrielle, Berrechid");
+    await page.getByText("Destination des oiseaux, si ce n’est pas l’acheteur (facultatif)").click();
+    await page.getByLabel("Ferme ou établissement").fill("Rôtisserie Al Amal");
+    await page.getByLabel("Adresse (facultatif)", { exact: true }).fill("Settat");
+    await page.getByLabel("Mode de paiement").selectOption({ label: "Chèque" });
+    await page.getByLabel("Montant reçu maintenant (DH)").fill("3000");
+    await page.getByLabel("N° du chèque ou de la traite").fill("0077");
+    await page.getByLabel("Échéance").fill(farmDaysAgo(-10));
+  });
+
+  await page.goto("/fr/receivables");
+  const cheque = page.getByRole("list", { name: "Chèques et traites reçus" }).getByRole("listitem").filter({ hasText: "Chèque n° 0077" });
+  await expect(cheque).toContainText(/Chèque n° 0077 de Abattoir Atlas : 3.000,00\sDH/);
+  await expect(cheque).toContainText("En portefeuille");
+  await cheque.getByRole("button", { name: "Remis à la banque" }).click();
+  await expect(cheque).toContainText("Remis à la banque");
+  await page.goto("/ar/receivables");
+  await expect(page.getByRole("listitem").filter({ hasText: "0077" })).toContainText("مودع في البنك");
+  await page.goto("/fr/receivables");
+  await cheque.getByRole("button", { name: "Encaissé" }).click();
+  await expect(page.getByText("Aucun chèque ni traite en attente.")).toBeVisible();
+  await outboxEmpty(page);
+  const server = async () =>
+    await query<{ states: string; address: string; destination: string }>(
+      `SELECT (SELECT string_agg(st.state, ',' ORDER BY st.state) FROM "InstrumentStatus" st WHERE st."organizationId" = s."organizationId") AS states,
+              b.address, s."destinationName" || ', ' || s."destinationAddress" AS destination
+       FROM "Sale" s JOIN "Buyer" b ON b.id = s."buyerId" JOIN "Membership" m ON m."organizationId" = s."organizationId"
+       JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1 AND b.name = 'Abattoir Atlas'`,
+      [e164],
+    );
+  await expect.poll(server).toEqual([{ states: "cashed,remitted", address: "Zone industrielle, Berrechid", destination: "Rôtisserie Al Amal, Settat" }]);
+
+  // A manager sells 3 000 DH on credit to a buyer with a 1 000 DH limit: recorded, waiting for the owner.
+  await query(`UPDATE "Membership" SET role = 'manager' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto("/fr/dashboard");
+  await roleRemembered(page, "manager");
+  await sell(async () => {
+    await page.getByLabel("Acheteur", { exact: true }).selectOption({ label: "Karim Volailles" });
+    await page.getByLabel("Mode de paiement").selectOption({ label: "Crédit" });
+    await page.getByLabel("Montant reçu maintenant (DH)").fill("0");
+  });
+  await outboxEmpty(page);
+  await page.goto("/fr/receivables");
+  const awaiting = page.getByRole("list", { name: "Crédits à approuver" }).getByRole("listitem");
+  await expect(awaiting).toContainText(/Vente à crédit de 3.000,00\sDH à Karim Volailles/);
+  await expect(awaiting.getByRole("button", { name: "Approuver" })).toHaveCount(0);
+  await query(`UPDATE "Membership" SET role = 'owner' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto("/fr/dashboard");
+  await roleRemembered(page, "owner");
+  await page.goto("/fr/receivables");
+  await expect(awaiting.getByRole("button", { name: "Approuver" })).toBeVisible();
 });

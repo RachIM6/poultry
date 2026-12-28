@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { farmWithBatch, login, ownerWithFarm, pushAs, query, randomMobile, scopeRemembered, inviteCode } from "./auth";
+import { farmWithBatch, login, ownerWithFarm, pushAs, query, randomMobile, roleRemembered, scopeRemembered, inviteCode } from "./auth";
 
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
 
@@ -37,23 +37,10 @@ test("the owner invites a vet with an end day; the vet signs in and is listed un
   await expect(page.getByRole("listitem").filter({ hasText: phone.replace(/(\d{2})(?=\d)/g, "$1 ") })).toContainText("jusqu’au"); // now a member, "06 12 34 56 78"
 });
 
-/** The role the phone remembers, once the dashboard has seen the new one (a new role pulls everything again, T25 S5). */
-const rememberedRole = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<string | undefined>((resolve) => {
-        const req = indexedDB.open("poultry-device");
-        req.onsuccess = () => {
-          const get = req.result.transaction("session").objectStore("session").get("current");
-          get.onsuccess = () => (req.result.close(), resolve(get.result?.scope.role));
-        };
-      }),
-  );
-
 async function becomes(page: Page, e164: string, role: string) {
   await query(`UPDATE "Membership" SET role = '${role}' WHERE "organizationId" = ${orgOf}`, [e164]);
   await page.goto("/fr/dashboard");
-  await expect.poll(() => rememberedRole(page), { timeout: 15_000 }).toBe(role);
+  await roleRemembered(page, role); // a new role pulls everything again (T25 S5)
   await expect(page.getByRole("link", { name: /^Bâtiment 1/ })).toBeVisible({ timeout: 30_000 }); // the batch, pulled again
 }
 

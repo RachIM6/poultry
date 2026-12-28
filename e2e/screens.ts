@@ -205,4 +205,6 @@ export async function openScreen(tab: Page, url: string) {
   await tab.locator("h1").first().waitFor();
   // A batch's details render from the phone's storage after the list's heading.
   if (/\/batches(\?[^#]*)?#/.test(url)) await tab.locator('a[href*="/register#"]').first().waitFor();
+  // So do the expenses: the a11y sweep then opens a row's correction form too (T144: it was wider than the phone).
+  if (url.endsWith("/expenses")) await tab.getByRole("button", { name: /^(Corriger la dépense|تصحيح المصروف)/ }).first().waitFor();
 }

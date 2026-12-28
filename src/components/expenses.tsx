@@ -144,7 +144,8 @@ function Expenses(scope: Scope) {
                   <span aria-hidden="true" className="hidden lg:block">{t(`Expenses.categories.${e.category}`)}</span>
                   <span aria-hidden="true" className="hidden text-end tabular-nums whitespace-nowrap lg:block"><bdi dir="ltr">{formatMoney(BigInt(e.amountCentimes))}</bdi></span>
                   {correcting === e.id ? (
-                    <div className="basis-full lg:order-1 lg:col-span-full">
+                    // min-w-0: a flex item is never narrower than its content, here the category select's longest name
+                    <div className="min-w-0 basis-full lg:order-1 lg:col-span-full">
                       <ExpenseForm
                         prefill={fieldsOf(e)}
                         accounts={accounts}
@@ -159,7 +160,7 @@ function Expenses(scope: Scope) {
                     </div>
                   ) : (
                     <span className="flex flex-wrap gap-x-4 lg:order-1 lg:flex-nowrap lg:justify-end">
-                      <button type="button" {...corrector(e.id)} aria-label={t("Expenses.correctOf", { expense: line(e) })} className={`${link} text-sm`}>{t("Expenses.correct")}</button>
+                      <button type="button" aria-expanded={false} {...corrector(e.id)} aria-label={t("Expenses.correctOf", { expense: line(e) })} className={`${link} text-sm`}>{t("Expenses.correct")}</button>
                       <button
                         type="button"
                         onClick={() => confirm(t("Expenses.voidConfirm", { expense: line(e) })) && write({ type: F.cancelExpense, payload: { expenseId: e.id } }, "expense", e, null)}

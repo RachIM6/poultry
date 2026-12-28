@@ -149,8 +149,9 @@ test("a quick expense is cancelled; one in a locked month is refused and /sync s
 });
 
 // T142 (SPEC-finance FN7): a quick expense corrected in its row's form, on a phone. Rules: expense-corrections.int.test.ts.
-test.fixme("a quick expense is corrected in its own form, on a phone", async ({ page }) => {
-  // fixme: the row's correction form is wider than the phone (src/components/expenses.tsx), its save button intermittently covered.
+// T144: the form once took its widest select's width (614 px), past the 412 px phone; the page sweep
+// (no-overflow.spec.ts) opens no row's form, so this is its guard, in both directions.
+test("a quick expense is corrected in its own form, on a phone", async ({ page }) => {
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage des Corrections");
   await scopeRemembered(page);
@@ -171,4 +172,9 @@ test.fixme("a quick expense is corrected in its own form, on a phone", async ({ 
   await outboxEmpty(page);
   const server = async () => await query<{ amount: string }>(`SELECT x."amountCentimes"::text AS amount FROM "Expense" x WHERE x."organizationId" = ${orgOf}`, [e164]);
   await expect.poll(server).toEqual([{ amount: "135000" }]);
+
+  await page.goto("/ar/expenses"); // right to left: within the phone on its other edge too
+  await page.getByRole("list", { name: "آخر المصاريف" }).getByRole("button", { name: /^تصحيح المصروف: / }).click();
+  const rtl = await page.getByRole("form", { name: /^تصحيح: / }).evaluate((f) => f.getBoundingClientRect().toJSON());
+  expect([rtl.left >= 0, rtl.right <= width]).toEqual([true, true]);
 });

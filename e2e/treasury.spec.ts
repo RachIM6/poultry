@@ -110,9 +110,11 @@ test("« Payer » and « Apport ou retrait » open their forms in a sheet", asyn
   await paySheet.getByLabel("Caisse ou compte bancaire (facultatif)").selectOption({ label: "Caisse ferme" });
   await paySheet.getByRole("button", { name: "Enregistrer le paiement" }).click();
   await expect(paySheet.getByRole("alert")).toHaveText("Choisissez un compte bancaire pour un paiement par banque (virement, chèque), une caisse pour un paiement en espèces.");
-  await paySheet.getByLabel("Montant payé").fill("1500"); // a form action resets its fields once answered
+  // T144: refused, the sheet keeps what was typed; only the wrong field is changed
+  await expect(paySheet.getByLabel("Montant payé")).toHaveValue("1500");
+  await expect(paySheet.getByRole("combobox", { name: /^Paiement/ })).toHaveValue("transfer");
+  await expect(paySheet.getByLabel("Caisse ou compte bancaire (facultatif)").locator("option:checked")).toHaveText("Caisse ferme");
   await paySheet.getByRole("combobox", { name: /^Paiement/ }).selectOption({ label: "Espèces" });
-  await paySheet.getByLabel("Caisse ou compte bancaire (facultatif)").selectOption({ label: "Caisse ferme" });
   await paySheet.getByRole("button", { name: "Enregistrer le paiement" }).click();
   await expect(page.getByRole("status")).toHaveText("Paiement enregistré.");
   await expect(chicks).toContainText(/3.000,00\sDH/);

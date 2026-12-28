@@ -84,6 +84,30 @@ describe("farms and houses through sync (SPEC F2–F4, X2, X3)", () => {
     expect((await db.farm.findUniqueOrThrow({ where: { id } })).name).toBe(farm.name);
   });
 
+  it("F4: a house is edited through the push, audited; never by a worker nor by another organisation", async () => {
+    const [farmId, id] = [uuidv7(), uuidv7()];
+    await push(a, [m(M.createFarm, { id: farmId, ...farm }), m(M.createHouse, { id, farmId, ...house })], registry);
+    const cursor = (await pull(a, 0, registry)).version;
+
+    expect(await statuses({ ...a, role: "worker" }, [m(M.updateHouse, { id, changes: { name: "Pris" } })])).toEqual(["errors.FORBIDDEN"]);
+    expect(await statuses(b, [m(M.updateHouse, { id, changes: { name: "Volé" } })])).toEqual(["errors.NOT_FOUND"]);
+    expect(await statuses(a, [m(M.updateHouse, { id, changes: {} })])).toEqual(["errors.INVALID_INPUT"]);
+    expect(await db.auditEvent.count({ where: { entity: "House", entityId: id, action: "update" } })).toBe(0);
+
+    const edit = m(M.updateHouse, { id, changes: { name: "Bâtiment Nord", capacity: 15000 } });
+    expect(await statuses({ ...a, role: "manager" }, [edit])).toEqual(["applied"]);
+    expect(await db.house.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: "Bâtiment Nord", capacity: 15000, areaM2: house.areaM2, type: house.type });
+    expect(await db.auditEvent.findFirstOrThrow({ where: { mutationId: edit.id } })).toMatchObject({
+      entity: "House",
+      entityId: id,
+      action: "update",
+      before: { name: house.name, capacity: house.capacity },
+      after: { name: "Bâtiment Nord", capacity: 15000 },
+    });
+    expect((await pull(a, cursor, registry)).changes.map((c) => c.data)).toEqual([{ id, farmId, ...house, name: "Bâtiment Nord", capacity: 15000 }]);
+    expect((await pull(b, 0, registry)).changes.filter((c) => c.id === id)).toEqual([]);
+  });
+
   it("lets workers see farms but not create or edit them, and validates every field", async () => {
     const worker = { ...a, role: "worker" as const };
     const id = uuidv7();

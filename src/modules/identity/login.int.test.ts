@@ -91,6 +91,27 @@ describe("phone + code login (SPEC I1–I2)", () => {
     expect(await db.authEvent.findMany({ where: { action: "logout", userId: user.id } })).toMatchObject([{ reason: "everywhere", phone: "+2126•••••77" }]);
   });
 
+  it("keeps a session 30 days on the device, pushed back 30 days when it is used a day or more later (SPEC I2)", async () => {
+    const cookie = cookieHeader(await login("0699999999", "+212699999999"));
+    const user = await db.user.findUniqueOrThrow({ where: { phoneNumber: "+212699999999" } });
+    const DAY = 86_400_000;
+    const endsIn = async () => ((await db.session.findFirstOrThrow({ where: { userId: user.id } })).expiresAt.getTime() - Date.now()) / DAY;
+
+    expect(await endsIn()).toBeCloseTo(30, 2);
+    const set = (expiresAt: Date) => db.session.updateMany({ where: { userId: user.id }, data: { expiresAt } });
+    // Used again the same day: left as it is (refreshed at most once a day).
+    await set(new Date(Date.now() + 29.5 * DAY));
+    expect(await getSession(cookie)).not.toBeNull();
+    expect(await endsIn()).toBeCloseTo(29.5, 2);
+    // Used two days after it was last refreshed: 30 days from now again.
+    await set(new Date(Date.now() + 28 * DAY));
+    expect(await getSession(cookie)).not.toBeNull();
+    expect(await endsIn()).toBeCloseTo(30, 2);
+    // Not used for 30 days: over.
+    await set(new Date(Date.now() - 1000));
+    expect(await getSession(cookie)).toBeNull();
+  });
+
   it("ends a session 90 days after login even if it kept sliding", async () => {
     const cookie = cookieHeader(await login("0666666666", "+212666666666"));
     const ninetyOneDaysLater = fixedClock(new Date(Date.now() + 91 * 86_400_000).toISOString());

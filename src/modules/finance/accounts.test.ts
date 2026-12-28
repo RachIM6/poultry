@@ -230,9 +230,9 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
 
   // T108 (FC5, FQ1): the stock account follows the purchase's family in each chart (FN6: 6121 → 3121 / 61241x,
   // 6122 → 3122x / 61242, 6123 → 3123x / 61243), and with the PCA off each line lands on a CGNC posting account.
-  // T128: vaccines and medicines are 6121 → 3121 / 61241 with the PCA off too (FQ29); packaging by its use (FQ26).
+  // T128: vaccines and medicines (and disinfectants, T143) are 6121 → 3121 / 61241 with the PCA off too (FQ29); packaging by its use (FQ26).
   it("posts bought stock by kind to the purchase's family, on a 6124 leaf, and on CGNC leaves with the PCA off", () => {
-    const op: Record<string, string> = { vaccine: "vetProducts", medicine: "vetProducts", other: "litter", packaging_lost: "packagingLost", packaging_returnable: "packagingReturnable" };
+    const op: Record<string, string> = { vaccine: "vetProducts", medicine: "vetProducts", disinfectant: "vetProducts", other: "litter", packaging_lost: "packagingLost", packaging_returnable: "packagingReturnable" };
     const charge = (kind: string) => POSTED_ACCOUNTS.find((o) => o.op === (op[kind] ?? kind))!.account; // other: as litter
     const rows = (pca: boolean) => {
       const chart = pca ? withPca : cgncOnly;
@@ -245,6 +245,7 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["feed", "6121", "3121", "612412"],
       ["vaccine", "6121", "3121", "612412"],
       ["medicine", "6121", "3121", "612412"],
+      ["disinfectant", "6121", "3121", "612412"],
       ["litter", "6122", "31221", "61242"],
       ["other", "6122", "31221", "61242"],
       ["gas", "6122", "31223", "61242"],
@@ -255,6 +256,7 @@ describe("charts of accounts (SPEC-finance FN2, ADR-010 §2)", () => {
       ["feed", "6121", "3121", "61241"],
       ["vaccine", "6121", "3121", "61241"],
       ["medicine", "6121", "3121", "61241"],
+      ["disinfectant", "6121", "3121", "61241"],
       ["litter", "6122", "31221", "61242"],
       ["other", "6122", "31221", "61242"],
       ["gas", "6122", "31223", "61242"],

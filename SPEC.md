@@ -199,7 +199,7 @@ These are the testable requirements per module id for M1. They become `SPEC-<id>
 - N4. A WhatsApp channel is added as soon as a provider is chosen (an open question).
 
 ### `inventory`
-- S1. Stock items per farm: feed (with phase), vaccines and medicines (**lot + expiry**), litter, gas, other.
+- S1. Stock items per farm: feed (with phase), vaccines and medicines (**lot + expiry**), disinfectants (SPEC-finance FN6, T143), litter, gas, other.
 - S2. A purchase records supplier, date, quantity, unit price, and amount paid now. The rest becomes **supplier credit** with an optional due date. Supplier balance = purchases − payments.
 - S3. Stock is a **ledger of movements** (purchase, consumption, adjustment). Quantities are never edited in place. Stock on hand = sum of movements.
 - S4. Recording feed consumption (flock) or vaccine / medicine use (health) **creates the consumption movement automatically**.

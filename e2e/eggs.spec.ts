@@ -118,6 +118,70 @@ test("egg stock: grade a day's eggs, discard some, offline", async ({ page, cont
   await expect.poll(written).toEqual([{ graded: 1, discarded: 10 }]);
 });
 
+// T143 (SPEC-m3 R8): a grade's weight limits show once known, and the "limits to confirm" note only while a grade has
+// none. EggGrade is shared by every spec running at once (some pick "M" by its exact label), so the database gets a grade
+// of this test's own, removed after; "every grade has its limits" is set on this phone's cached copy only. Test values:
+// no limit is seeded (MQ2).
+test("egg grades: the limits show once known, the note goes when every grade has them", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  const grade = { id: `t${Date.now().toString(36)}`, label: `T${Math.floor(Math.random() * 9000) + 1000}` };
+  await query(`INSERT INTO "EggGrade" (id, label, "sortOrder", "minGrams", "maxGrams") VALUES ($1, $2, 99, 53, 63)`, [grade.id, grade.label]);
+  try {
+    await ownerWithFarm(page, "Élevage des Calibres");
+    await scopeRemembered(page);
+    const ids = { farm: crypto.randomUUID(), house: crypto.randomUUID(), batch: crypto.randomUUID() };
+    await pushAs(page, [
+      { type: "farm-registry.createFarm", payload: { id: ids.farm, name: "Ferme Calibres", region: "R", province: "P", commune: "C", gps: null, onssa: null } },
+      { type: "farm-registry.createHouse", payload: { id: ids.house, farmId: ids.farm, name: "Bâtiment C1", areaM2: 1000, capacity: 6000, type: "closed" } },
+      {
+        type: "flock.placeBatch",
+        payload: { id: ids.batch, houseId: ids.house, species: "layer", strainId: "lohmann-brown", placedOn: farmDaysAgo(3), chicksPlaced: 6000, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: "0", dayOldWeightGrams: null, ageAtPlacementDays: 273 },
+      },
+      { type: "eggs.recordCollection", payload: { id: uuidv7(), batchId: ids.batch, day: farmDaysAgo(1), counts: { normal: 900, cracked: 0, dirty: 0, doubleYolk: 0, floor: 0, broken: 0 }, sample: null } },
+    ]);
+    await page.goto("/fr/eggs");
+    await controlled(page);
+    await referenceCached(page);
+    const note = page.getByText("Limites de poids des calibres à confirmer selon la norme marocaine.");
+    await expect(note).toBeVisible(); // S, M, L and XL have none yet
+
+    const sheet = page.getByRole("dialog");
+    await page.getByRole("table", { name: "Ramassages" }).getByRole("row").filter({ hasText: "Non calibrés" }).getByRole("button", { name: "Calibrer" }).click();
+    await expect(sheet.getByLabel(`Calibre ${grade.label} · 53–63 g`, { exact: true })).toBeVisible();
+    await expect(sheet.getByLabel("Calibre M", { exact: true })).toBeVisible(); // no limits: the label alone
+    await sheet.getByRole("button", { name: "Annuler" }).click();
+
+    // Offline, so the reload keeps this copy (no reference pull)
+    await context.setOffline(true);
+    await context.route("**", (route) => route.abort("internetdisconnected"));
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open("poultry-device");
+          req.onsuccess = () => {
+            const store = req.result.transaction("reference", "readwrite").objectStore("reference");
+            const get = store.get("current");
+            get.onsuccess = () => {
+              const copy = get.result;
+              copy.data.eggGrades = copy.data.eggGrades.map((g: { minGrams: number | null; maxGrams: number | null }) => ({ ...g, minGrams: g.minGrams ?? 40, maxGrams: g.maxGrams ?? 90 }));
+              const put = store.put(copy);
+              put.onsuccess = () => (req.result.close(), resolve());
+              put.onerror = () => reject(put.error);
+            };
+          };
+          req.onerror = () => reject(req.error);
+        }),
+    );
+    await page.reload();
+    await expect(page.getByText(/900 œufs en stock/)).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await page.getByRole("table", { name: "Ramassages" }).getByRole("row").filter({ hasText: "Non calibrés" }).getByRole("button", { name: "Calibrer" }).click();
+    await expect(sheet.getByLabel("Calibre M · 40–90 g", { exact: true })).toBeVisible();
+  } finally {
+    await query(`DELETE FROM "EggGrade" WHERE id = $1`, [grade.id]);
+  }
+});
+
 // T61 acceptance (SPEC-m3 E5, B14): a layer batch's KPIs from its records, offline, in French and Arabic.
 test("layer KPIs: hens, laying rate, eggs per hen housed, downgraded, weekly table", async ({ page, context }) => {
   test.setTimeout(120_000);

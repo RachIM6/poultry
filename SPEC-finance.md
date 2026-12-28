@@ -180,13 +180,13 @@ The "d’exploitation / hors exploitation" split follows the text: "hors exploit
 
 | Stock kind | Purchase (FN6) | Stock | Variation |
 |---|---|---|---|
-| Feed, vaccines, medicines | 612122, 612123 (6121 Achats de matières premières) | 3121 Matières premières | 612412 Variation des stocks de matières premières Agricoles – Animaux |
+| Feed, vaccines, medicines, disinfectants (T143) | 612122, 612123 (6121 Achats de matières premières) | 3121 Matières premières | 612412 Variation des stocks de matières premières Agricoles – Animaux |
 | Litter, other | 61221 | 31221 Matières consommables | 61242 Variation des stocks de Matières et Fournitures consommables |
 | Gas | 61223 | 31223 Combustibles | 61242 |
 | Packaging, lost (sold with the product) | 61231 Achats d’emballages perdus | 31231 Emballages perdus | 61243 Variation des stocks d’emballage |
 | Packaging, recoverable, not identifiable one by one | 61232 Achats d’emballages récupérables non identifiables | 31232 Emballages récupérables non identifiables | 61243 |
 
-With the PCA off, 612412 lands on 61241 Variation des stocks de Matières Premières, a leaf in the CGNC chart, and vaccines and medicines are bought on 6121 (612123's fallback), so they stay on 3121 / 61241 with the feed (FQ29). The packaging accounts are CGNC accounts, the same in both charts (FQ26). 31233 Emballages à usage mixte is not used: the texts don't define it. Recoverable packaging identifiable one by one is a fixed asset, 2333 Emballages récupérables identifiables, entered in the fixed-assets register, not stock (§9 T128).
+With the PCA off, 612412 lands on 61241 Variation des stocks de Matières Premières, a leaf in the CGNC chart, and vaccines, medicines and disinfectants are bought on 6121 (612123's fallback), so they stay on 3121 / 61241 with the feed (FQ29). The packaging accounts are CGNC accounts, the same in both charts (FQ26). 31233 Emballages à usage mixte is not used: the texts don't define it. Recoverable packaging identifiable one by one is a fixed asset, 2333 Emballages récupérables identifiables, entered in the fixed-assets register, not stock (§9 T128).
 
 **Laying hens, what the text says (FC6, FQ7).**
 - Valuation (chapter 4, p. 52, "animaux reproducteurs traités selon la méthode simplifiée"):

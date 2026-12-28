@@ -11,13 +11,17 @@ import type { TrialBalanceRow } from "@/modules/finance/domain/books";
  * Each line lists the normal-model accounts (the seeded chart) by number prefix; an account goes to the line with its
  * longest matching prefix. A simplified poste takes the normal postes of the same number, and the rubrique's "divers"
  * poste takes the others (pp. 171–172, and the simplified plan's 117, 227, 237, 317, 347, 447).
+ * T134, the normal model (loi 9-88, art. 9): PCA 2015 Annexe A, PDF pages: bilan actif p. 146, passif p. 147, CPC p. 148,
+ * ESG p. 149, tableau de financement p. 150. The CGNC's printed normal-model forms are not in docs/sources: without the
+ * overlay the same forms are used minus the PCA's own lines (accounts tagged `pca` in the seed). CGNC scan p. 156 (and PCA
+ * p. 27, word for word): the normal bilan's masses, rubriques and postes are the 1-, 2- and 3-digit accounts of classes 1–5.
  * Arabic: no official Arabic version in the sources (FQ12); faithful translations, to review.
  */
 
 export type Label = { fr: string; ar: string };
 type Poste = Label & { key: string; accounts: string[]; contra?: string[]; pca?: true; creditTo?: string };
 type Rubrique = Label & { key: string; postes: Poste[]; accounts?: string[]; contra?: string[]; optional?: true };
-type Masse = Label & { key: string; rubriques: Rubrique[] };
+type Masse = Label & { key: string; rubriques: Rubrique[]; total?: Label };
 
 const p = (key: string, fr: string, ar: string, accounts: string[], more: Partial<Poste> = {}): Poste => ({ key, fr, ar, accounts, ...more });
 
@@ -135,6 +139,199 @@ export const BILAN_PASSIF: Masse[] = [
         key: "tresoreriePassif", fr: "Trésorerie – passif", ar: "الخزينة – خصوم",
         postes: [
           p("escompte", "Crédits d’escompte et de trésorerie", "اعتمادات الخصم والخزينة", ["552", "553"]),
+          p("banquesCrediteurs", "Banques (soldes créditeurs)", "الأبناك (أرصدة دائنة)", ["554"]),
+        ],
+      },
+    ],
+  },
+];
+
+// T134: the normal bilan, PCA Annexe A p. 146 (actif) and p. 147 (passif); "Plantations", "Animaux immobilisés" and
+// "Animaux en stock" are the PCA's (236, 237, 316). A poste is its 3-digit account; its amortissements and provisions are
+// the 28/29/39 accounts of the same digits (2811 → 211, 3942 → 342), the undivided ones (2920, 2930, 395, 59) on the
+// rubrique. 317 (a simplified-model account, CGNC scan p. 324) has no normal poste: it is shown on the Stocks rubrique.
+// The page prints "TITRES VALEURS DE PLACEMENT (H)" in its text layer only, under "Comptes de régularisation-Actif";
+// TOTAL II (F+G+H+I) counts it. Typos of the page corrected to the account's label: "Matériel transport" (234),
+// "Charges à repartir" (212).
+const total = (fr: string, ar: string): Label => ({ fr, ar });
+export const BILAN_ACTIF_NORMAL: Masse[] = [
+  {
+    key: "actifImmobilise", fr: "Actif immobilisé", ar: "الأصول الثابتة", total: total("Total I (A+B+C+D+E)", "المجموع I (أ+ب+ج+د+هـ)"),
+    rubriques: [
+      {
+        key: "nonValeurs", fr: "Immobilisations en non-valeurs (A)", ar: "التثبيتات عديمة القيمة (أ)",
+        postes: [
+          p("fraisPreliminaires", "Frais préliminaires", "مصاريف إعدادية", ["211"], { contra: ["2811"] }),
+          p("chargesARepartir", "Charges à répartir sur plusieurs exercices", "تكاليف موزعة على عدة سنوات مالية", ["212"], { contra: ["2812"] }),
+          p("primesRemboursement", "Primes de remboursement des obligations", "علاوات تسديد السندات", ["213"], { contra: ["2813"] }),
+        ],
+      },
+      {
+        key: "incorporelles", fr: "Immobilisations incorporelles (B)", ar: "التثبيتات غير المادية (ب)", contra: ["292"],
+        postes: [
+          p("rechercheDeveloppement", "Immobilisation en recherche et développement", "التثبيتات في البحث والتنمية", ["221"], { contra: ["2821"] }),
+          p("brevets", "Brevets, marques, droits et valeurs similaires", "البراءات والعلامات والحقوق والقيم المماثلة", ["222"], { contra: ["2822"] }),
+          p("fondsCommercial", "Fonds commercial", "الأصل التجاري", ["223"], { contra: ["2823"] }),
+          p("autresIncorporelles", "Autres immobilisations incorporelles", "تثبيتات غير مادية أخرى", ["228"], { contra: ["2828"] }),
+        ],
+      },
+      {
+        key: "corporelles", fr: "Immobilisations corporelles (C)", ar: "التثبيتات المادية (ج)", contra: ["293"],
+        postes: [
+          p("terrains", "Terrains", "الأراضي", ["231"], { contra: ["2831"] }),
+          p("constructions", "Constructions", "البنايات", ["232"], { contra: ["2832"] }),
+          p("installations", "Installations techniques, matériel et outillage", "المنشآت التقنية والمعدات والأدوات", ["233"], { contra: ["2833"] }),
+          p("transport", "Matériel de transport", "معدات النقل", ["234"], { contra: ["2834"] }),
+          p("mobilier", "Mobilier, matériel de bureau et aménagements divers", "الأثاث ومعدات المكتب والتهيئات المختلفة", ["235"], { contra: ["2835"] }),
+          p("plantations", "Plantations", "الأغراس", ["236"], { contra: ["2836", "2936"], pca: true }),
+          p("animaux", "Animaux immobilisés", "الحيوانات المثبتة", ["237"], { contra: ["2837", "2937"], pca: true }),
+          p("autresCorporelles", "Autres immobilisations corporelles", "تثبيتات مادية أخرى", ["238"], { contra: ["2838"] }),
+          p("corporellesEnCours", "Immobilisations corporelles en cours", "التثبيتات المادية الجارية", ["239"]),
+        ],
+      },
+      {
+        key: "financieres", fr: "Immobilisations financières (D)", ar: "التثبيتات المالية (د)",
+        postes: [
+          p("pretsImmobilises", "Prêts immobilisés", "القروض المثبتة", ["241"], { contra: ["2941"] }),
+          p("autresCreancesFinancieres", "Autres créances financières", "ديون مالية أخرى", ["248"], { contra: ["2948"] }),
+          p("titresParticipation", "Titres de participation", "سندات المساهمة", ["251"], { contra: ["2951"] }),
+          p("autresTitresImmobilises", "Autres titres immobilisés", "سندات مثبتة أخرى", ["258"], { contra: ["2958"] }),
+        ],
+      },
+      {
+        key: "ecartsActifImmobilise", fr: "Écarts de conversion – actif (E)", ar: "فروق التحويل – أصول (هـ)",
+        postes: [
+          p("diminutionCreancesImmobilisees", "Diminution des créances immobilisées", "نقصان الديون المثبتة", ["271"]),
+          p("augmentationDettesFinancieres", "Augmentation des dettes financières", "زيادة الديون المالية", ["272"]),
+        ],
+      },
+    ],
+  },
+  {
+    key: "actifCirculant", fr: "Actif circulant (hors trésorerie)", ar: "الأصول المتداولة (خارج الخزينة)", total: total("Total II (F+G+H+I)", "المجموع II (و+ز+ح+ط)"),
+    rubriques: [
+      {
+        key: "stocks", fr: "Stocks (F)", ar: "المخزونات (و)", accounts: ["317"], contra: ["3917"],
+        postes: [
+          p("marchandises", "Marchandises", "البضائع", ["311"], { contra: ["3911"] }),
+          p("matieres", "Matières et fournitures consommables", "المواد واللوازم المستهلكة", ["312"], { contra: ["3912"] }),
+          p("produitsEnCours", "Produits en cours", "المنتجات الجارية", ["313"], { contra: ["3913"] }),
+          p("produitsIntermediaires", "Produits intermédiaires et produits résiduels", "المنتجات الوسيطة والمنتجات المتبقية", ["314"], { contra: ["3914"] }),
+          p("produitsFinis", "Produits finis", "المنتجات التامة", ["315"], { contra: ["3915"] }),
+          p("animauxStock", "Animaux en stock", "الحيوانات في المخزون", ["316"], { contra: ["3916"], pca: true }),
+        ],
+      },
+      {
+        key: "creances", fr: "Créances de l’actif circulant (G)", ar: "ديون الأصول المتداولة (ز)",
+        postes: [
+          p("fournisseursDebiteurs", "Fournisseurs débiteurs, avances et acomptes", "الموردون المدينون والتسبيقات والدفعات على الحساب", ["341"], { contra: ["3941"] }),
+          p("clients", "Clients et comptes rattachés", "الزبناء والحسابات الملحقة", ["342"], { contra: ["3942"] }),
+          p("personnelActif", "Personnel", "المستخدمون", ["343"], { contra: ["3943"] }),
+          p("etatActif", "État", "الدولة", ["345"]),
+          p("associesActif", "Comptes d’associés", "حسابات الشركاء", ["346"], { contra: ["3946"] }),
+          p("autresDebiteurs", "Autres débiteurs", "مدينون آخرون", ["348"], { contra: ["3948"] }),
+          p("regularisationActif", "Comptes de régularisation – actif", "حسابات التسوية – أصول", ["349"]),
+        ],
+      },
+      { key: "placements", fr: "Titres et valeurs de placement (H)", ar: "سندات وقيم التوظيف (ح)", postes: [], accounts: ["35"], contra: ["395"] },
+      { key: "ecartsActifCirculant", fr: "Écarts de conversion – actif (éléments circulants) (I)", ar: "فروق التحويل – أصول (عناصر متداولة) (ط)", postes: [], accounts: ["37"] },
+    ],
+  },
+  {
+    key: "tresorerieActif", fr: "Trésorerie", ar: "الخزينة", total: total("Total III", "المجموع III"),
+    rubriques: [
+      {
+        key: "tresorerieActif", fr: "Trésorerie – actif", ar: "الخزينة – أصول", contra: ["59"],
+        postes: [
+          p("cheques", "Chèques et valeurs à encaisser", "شيكات وقيم للتحصيل", ["511"]),
+          p("banques", "Banques, TG et CCP", "الأبناك والخزينة العامة والحسابات الجارية البريدية", ["514"], { creditTo: "banquesCrediteurs" }),
+          p("caisses", "Caisse, régie d’avances et accréditifs", "الصندوق ووكالة التسبيقات والاعتمادات", ["516"]),
+        ],
+      },
+    ],
+  },
+];
+
+// PCA p. 147. "Capital appelé, dont versé" is left out: the sum of the two lines above it, and the paid part is not in
+// the ledger. 119 sits with 118 as for the simplified model (last year's result until allocated, FN3). The comptes de
+// liaison (16), not on the page, are added when non-zero as in the simplified model.
+export const BILAN_PASSIF_NORMAL: Masse[] = [
+  {
+    key: "financementPermanent", fr: "Financement permanent", ar: "التمويل الدائم", total: total("Total I (A+B+C+D+E)", "المجموع I (أ+ب+ج+د+هـ)"),
+    rubriques: [
+      {
+        key: "capitauxPropres", fr: "Capitaux propres (A)", ar: "رؤوس الأموال الذاتية (أ)",
+        postes: [
+          p("capital", "Capital social ou personnel", "رأس المال الاجتماعي أو الشخصي", ["111"]),
+          p("nonAppele", "Moins : associés, capital souscrit non appelé", "ناقص: الشركاء، رأس المال المكتتب غير المطلوب", ["1119"]),
+          p("primes", "Prime d’émission, de fusion, d’apport", "علاوة الإصدار والاندماج والمساهمة", ["112"]),
+          p("reevaluation", "Écarts de réévaluation", "فروق إعادة التقييم", ["113"]),
+          p("reserveLegale", "Réserve légale", "الاحتياطي القانوني", ["114"]),
+          p("autresReserves", "Autres réserves", "احتياطيات أخرى", ["115"]),
+          p("reportANouveau", "Report à nouveau", "المرحل من جديد", ["116"]),
+          p("instanceAffectation", "Résultats nets en instance d’affectation", "النتائج الصافية في انتظار التخصيص", ["118", "119"]),
+          p("resultatNet", "Résultat net de l’exercice", "النتيجة الصافية للسنة المالية", []),
+        ],
+      },
+      {
+        key: "assimiles", fr: "Capitaux propres assimilés (B)", ar: "رؤوس الأموال الذاتية المماثلة (ب)",
+        postes: [
+          p("subventionsInvestissement", "Subvention d’investissement", "إعانة الاستثمار", ["131"]),
+          p("provisionsReglementees", "Provisions réglementées", "المؤونات المنظمة", ["135"]),
+        ],
+      },
+      {
+        key: "dettesFinancement", fr: "Dettes de financement (C)", ar: "ديون التمويل (ج)",
+        postes: [
+          p("empruntsObligataires", "Emprunts obligataires", "الاقتراضات السندية", ["141"]),
+          p("autresDettesFinancement", "Autres dettes de financement", "ديون تمويل أخرى", ["148"]),
+        ],
+      },
+      {
+        key: "provisionsDurables", fr: "Provisions durables pour risques et charges (D)", ar: "مؤونات دائمة للمخاطر والتكاليف (د)",
+        postes: [
+          p("provisionsRisques", "Provisions pour risques", "مؤونات للمخاطر", ["151"]),
+          p("provisionsCharges", "Provisions pour charges", "مؤونات للتكاليف", ["155"]),
+        ],
+      },
+      { key: "liaison", fr: "Comptes de liaison des établissements et succursales", ar: "حسابات الربط بين المؤسسات والفروع", postes: [], accounts: ["16"], optional: true },
+      {
+        key: "ecartsPassifPermanent", fr: "Écarts de conversion – passif (E)", ar: "فروق التحويل – خصوم (هـ)",
+        postes: [
+          p("augmentationCreancesImmobilisees", "Augmentation des créances immobilisées", "زيادة الديون المثبتة", ["171"]),
+          p("diminutionDettesFinancement", "Diminution des dettes de financement", "نقصان ديون التمويل", ["172"]),
+        ],
+      },
+    ],
+  },
+  {
+    key: "passifCirculant", fr: "Passif circulant (hors trésorerie)", ar: "الخصوم المتداولة (خارج الخزينة)", total: total("Total II (F+G+H)", "المجموع II (و+ز+ح)"),
+    rubriques: [
+      {
+        key: "dettesCirculant", fr: "Dettes du passif circulant (F)", ar: "ديون الخصوم المتداولة (و)",
+        postes: [
+          p("fournisseurs", "Fournisseurs et comptes rattachés", "الموردون والحسابات الملحقة", ["441"]),
+          p("clientsCrediteurs", "Clients créditeurs, avances et acomptes", "الزبناء الدائنون والتسبيقات والدفعات على الحساب", ["442"]),
+          p("personnelPassif", "Personnel", "المستخدمون", ["443"]),
+          p("organismesSociaux", "Organismes sociaux", "الهيئات الاجتماعية", ["444"]),
+          p("etatPassif", "État", "الدولة", ["445"]),
+          p("associesPassif", "Comptes d’associés", "حسابات الشركاء", ["446"]),
+          p("autresCreanciers", "Autres créanciers", "دائنون آخرون", ["448"]),
+          p("regularisationPassif", "Comptes de régularisation – passif", "حسابات التسوية – خصوم", ["449"]),
+        ],
+      },
+      { key: "autresProvisions", fr: "Autres provisions pour risques et charges (G)", ar: "مؤونات أخرى للمخاطر والتكاليف (ز)", postes: [], accounts: ["45"] },
+      { key: "ecartsPassifCirculant", fr: "Écarts de conversion – passif (éléments circulants) (H)", ar: "فروق التحويل – خصوم (عناصر متداولة) (ح)", postes: [], accounts: ["47"] },
+    ],
+  },
+  {
+    key: "tresoreriePassif", fr: "Trésorerie", ar: "الخزينة", total: total("Total III", "المجموع III"),
+    rubriques: [
+      {
+        key: "tresoreriePassif", fr: "Trésorerie – passif", ar: "الخزينة – خصوم",
+        postes: [
+          p("creditsEscompte", "Crédits d’escompte", "اعتمادات الخصم", ["552"]),
+          p("creditsTresorerie", "Crédits de trésorerie", "اعتمادات الخزينة", ["553"]),
           p("banquesCrediteurs", "Banques (soldes créditeurs)", "الأبناك (أرصدة دائنة)", ["554"]),
         ],
       },
@@ -271,6 +468,21 @@ export const CPC_PCA: CpcModel = {
   ],
 };
 
+// T134: the normal CPC, PCA Annexe A p. 148: the same lines as p. 182 but "Variation d'inventaire (animaux)" (715, the
+// PCA's), and its results I–XVI without the simplified model's "marge" (the ESG has it). Without the overlay, the same
+// cascade without 715: CGNC scan p. 173 says the simplified "produits courants" and "charges courantes" are the normal
+// model's exploitation postes plus the financial ones, which is p. 52 without 715.
+const normalGroups = CPC_PCA.groups.map((g) => ({
+  ...g,
+  lines: g.lines.map((x): CpcLine => (x.key === "variationInventaire" ? { ...x, fr: "Variation d’inventaire (animaux)", ar: "تغير الجرد (الحيوانات)", pca: true } : x)),
+}));
+const normalResults = [
+  ...CPC_PCA.results.filter((x) => x.key !== "marge"),
+  r("XVI", "Résultat net (total des produits − total des charges)", "النتيجة الصافية (مجموع المنتجات − مجموع التكاليف)", (v) => v.I + v.IV + v.VIII - v.II - v.V - v.IX - v.XII),
+];
+export const CPC_NORMAL_PCA: CpcModel = { key: "pca", groups: normalGroups, results: normalResults };
+export const CPC_NORMAL_CGNC: CpcModel = { key: "cgnc", groups: normalGroups.map((g) => ({ ...g, lines: g.lines.filter((x) => !x.pca) })), results: normalResults };
+
 // ETIC tables computable from the ledger: S1 and S1 bis (CGNC p. 55, PCA pp. 184, 186) by the bilan's postes;
 // S1-1 and S1 ter (PCA pp. 185, 187) with the PCA overlay only.
 type EticRow = Label & { key: string; accounts: string[]; pca?: true };
@@ -306,34 +518,40 @@ export function lineOf<T>(account: string, targets: readonly (readonly [string, 
   return best?.target ?? null;
 }
 
+const bilanModel = (normal: boolean) => (normal ? { actif: BILAN_ACTIF_NORMAL, passif: BILAN_PASSIF_NORMAL } : { actif: BILAN_ACTIF, passif: BILAN_PASSIF });
+
 type Target = { poste: string; contra: boolean };
 /** The bilan's prefixes → poste (gross or contra), the PCA postes only with the overlay. Rubrique-level accounts use the rubrique key. */
-export function bilanTargets(pca: boolean): [string, Target][] {
+export function bilanTargets(pca: boolean, normal = false): [string, Target][] {
   const out: [string, Target][] = [];
-  for (const m of [...BILAN_ACTIF, ...BILAN_PASSIF])
+  const { actif, passif } = bilanModel(normal);
+  for (const m of [...actif, ...passif])
     for (const rb of m.rubriques) {
       for (const a of rb.accounts ?? []) out.push([a, { poste: rb.key, contra: false }]);
       for (const a of rb.contra ?? []) out.push([a, { poste: rb.key, contra: true }]);
       for (const x of rb.postes) {
-        if (x.pca && !pca) continue;
-        for (const a of x.accounts) out.push([a, { poste: x.key, contra: false }]);
-        for (const a of x.contra ?? []) out.push([a, { poste: x.key, contra: true }]);
+        // Without the overlay a PCA poste is not shown. The simplified model's "divers" postes take its accounts; in the
+        // normal model the rubrique does, as the seed's fallbacks mostly say (236 → 23, 2836 → 283, 316 → 31, 3916 → 391).
+        const poste = x.pca && !pca ? (normal ? rb.key : null) : x.key;
+        if (!poste) continue;
+        for (const a of x.accounts) out.push([a, { poste, contra: false }]);
+        for (const a of x.contra ?? []) out.push([a, { poste, contra: true }]);
       }
     }
   return out;
 }
 
-export const cpcModel = (pca: boolean) => (pca ? CPC_PCA : CPC_CGNC);
+export const cpcModel = (pca: boolean, normal = false) => (normal ? (pca ? CPC_NORMAL_PCA : CPC_NORMAL_CGNC) : pca ? CPC_PCA : CPC_CGNC);
 export const cpcTargets = (model: CpcModel): [string, string][] => model.groups.flatMap((g) => g.lines.flatMap((x) => x.accounts.map((a): [string, string] => [a, x.key])));
 
 export type Amounts = { gross: bigint; contra: bigint; net: bigint };
 export type BilanLine = Label & Amounts & { key: string };
 export type BilanRubrique = BilanLine & { optional: boolean; postes: BilanLine[] };
-export type BilanMasse = Label & { key: string; net: bigint; rubriques: BilanRubrique[] };
+export type BilanMasse = Label & Amounts & { key: string; total: Label | null; rubriques: BilanRubrique[] };
 
-/** FC8: the CPC of the model for these trial-balance rows: each line, each group's total, the results. */
-export function officialCpc(rows: readonly TrialBalanceRow[], pca: boolean) {
-  const model = cpcModel(pca);
+/** FC8: the CPC of the model (simplified, or normal for T134) for these trial-balance rows: each line, each group's total, the results. */
+export function officialCpc(rows: readonly TrialBalanceRow[], pca: boolean, normal = false) {
+  const model = cpcModel(pca, normal);
   const targets = cpcTargets(model);
   const v: Record<string, bigint> = {};
   for (const g of model.groups) for (const x of g.lines) v[x.key] = 0n;
@@ -357,15 +575,16 @@ export function officialCpc(rows: readonly TrialBalanceRow[], pca: boolean) {
 }
 
 /** FC8: the bilan of the model: gross, amortissements et provisions, net per poste; the result line is the CPC's net. */
-export function officialBilan(rows: readonly TrialBalanceRow[], pca: boolean) {
-  const targets = bilanTargets(pca);
+export function officialBilan(rows: readonly TrialBalanceRow[], pca: boolean, normal = false) {
+  const targets = bilanTargets(pca, normal);
+  const model = bilanModel(normal);
   const amounts = new Map<string, { gross: bigint; contra: bigint }>();
   const add = (key: string, gross: bigint, contra: bigint) => {
     const a = amounts.get(key) ?? { gross: 0n, contra: 0n };
     amounts.set(key, { gross: a.gross + gross, contra: a.contra + contra });
   };
-  const postes = new Map([...BILAN_ACTIF, ...BILAN_PASSIF].flatMap((m) => m.rubriques.flatMap((rb) => rb.postes.map((x) => [x.key, x] as const))));
-  const actif = new Set(BILAN_ACTIF.flatMap((m) => m.rubriques.flatMap((rb) => [rb.key, ...rb.postes.map((x) => x.key)])));
+  const postes = new Map([...model.actif, ...model.passif].flatMap((m) => m.rubriques.flatMap((rb) => rb.postes.map((x) => [x.key, x] as const))));
+  const actif = new Set(model.actif.flatMap((m) => m.rubriques.flatMap((rb) => [rb.key, ...rb.postes.map((x) => x.key)])));
   const unmapped: string[] = [];
   for (const row of rows) {
     if (!/^[1-5]/.test(row.account) || row.balance === 0n) continue;
@@ -381,7 +600,7 @@ export function officialBilan(rows: readonly TrialBalanceRow[], pca: boolean) {
     else if (t.contra) add(t.poste, 0n, -row.balance);
     else add(t.poste, row.balance, 0n);
   }
-  const cpc = officialCpc(rows, pca);
+  const cpc = officialCpc(rows, pca, normal);
   add("resultatNet", cpc.net, 0n);
   const line = (x: Label & { key: string }): BilanLine => {
     const a = amounts.get(x.key) ?? { gross: 0n, contra: 0n };
@@ -396,10 +615,12 @@ export function officialBilan(rows: readonly TrialBalanceRow[], pca: boolean) {
         const contra = ps.reduce((s, x) => s + x.contra, own.contra);
         return { ...own, gross, contra, net: gross - contra, optional: rb.optional === true, postes: ps };
       });
-      return { key: m.key, fr: m.fr, ar: m.ar, net: rubriques.reduce((s, x) => s + x.net, 0n), rubriques };
+      const gross = rubriques.reduce((s, x) => s + x.gross, 0n);
+      const contra = rubriques.reduce((s, x) => s + x.contra, 0n);
+      return { key: m.key, fr: m.fr, ar: m.ar, gross, contra, net: gross - contra, total: m.total ?? null, rubriques };
     });
-  const a = masses(BILAN_ACTIF);
-  const pa = masses(BILAN_PASSIF);
+  const a = masses(model.actif);
+  const pa = masses(model.passif);
   return { actif: a, passif: pa, totalActif: a.reduce((s, m) => s + m.net, 0n), totalPassif: pa.reduce((s, m) => s + m.net, 0n), result: cpc.net, unmapped };
 }
 

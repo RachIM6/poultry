@@ -4,7 +4,7 @@ import { AccountsFile } from "@/modules/finance/schema";
 import { chartOf, leafAccounts } from "@/modules/finance/domain/chart";
 import { trialBalance } from "@/modules/finance/domain/books";
 import { incomeStatement } from "@/modules/finance/domain/statements";
-import { aboveSimplifiedLimit, bilanTargets, CPC_CGNC, CPC_PCA, cpcTargets, eticTables, lineOf, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
+import { aboveSimplifiedLimit, bilanTargets, CPC_CGNC, CPC_PCA, cpcModel, cpcTargets, eticTables, lineOf, officialBilan, officialCpc } from "@/modules/finance/domain/official-statements";
 
 const seed = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
 const charts = { cgnc: leafAccounts(chartOf(seed.accounts, "cgnc", [])), pca: leafAccounts(chartOf(seed.accounts, "cgnc", ["pca"])) };
@@ -17,6 +17,31 @@ describe("official statements mapping (SPEC-finance FC8, FQ22)", () => {
       const unmapped = leaves.filter((a) => re.test(a.number) && lineOf<unknown>(a.number, targets) === null).map((a) => a.number);
       expect(unmapped).toEqual([]);
     }
+  });
+
+  // T134: the normal model (PCA Annexe A pp. 146–148; without the overlay, the same forms minus the PCA's lines).
+  it.each([false, true])("puts every class 1–5 posting account on one normal bilan line, and 6–7 on one normal CPC line (PCA %s)", (pca) => {
+    const leaves = pca ? charts.pca : charts.cgnc;
+    for (const [targets, re] of [[bilanTargets(pca, true), /^[1-5]/], [cpcTargets(cpcModel(pca, true)), /^[67]/]] as const) {
+      expect(new Set(targets.map(([prefix]) => prefix)).size, "a prefix listed twice").toBe(targets.length);
+      const unmapped = leaves.filter((a) => re.test(a.number) && lineOf<unknown>(a.number, targets) === null).map((a) => a.number);
+      expect(unmapped).toEqual([]);
+    }
+  });
+
+  it("gives each normal poste its 3-digit account and its amortissements, the PCA's lines only with the overlay", () => {
+    expect(lineOf("2353", bilanTargets(false, true))).toEqual({ poste: "mobilier", contra: false });
+    expect(lineOf("28351", bilanTargets(false, true))).toEqual({ poste: "mobilier", contra: true });
+    expect(lineOf("23711", bilanTargets(true, true))).toEqual({ poste: "animaux", contra: false });
+    expect(lineOf("3161", bilanTargets(true, true))).toEqual({ poste: "animauxStock", contra: false });
+    expect(lineOf("23711", bilanTargets(false, true))).toEqual({ poste: "corporelles", contra: false }); // overlay off: the rubrique
+    expect(lineOf("3916", bilanTargets(false, true))).toEqual({ poste: "stocks", contra: true });
+    expect(lineOf("1191", bilanTargets(false, true))).toEqual({ poste: "instanceAffectation", contra: false });
+    expect(lineOf("4441", bilanTargets(false, true))).toEqual({ poste: "organismesSociaux", contra: false });
+    expect(lineOf("2930", bilanTargets(false, true))).toEqual({ poste: "corporelles", contra: true });
+    expect(lineOf("7151", cpcTargets(cpcModel(true, true)))).toBe("variationInventaire");
+    expect(cpcModel(false, true).groups.flatMap((g) => g.lines.map((x) => x.key))).not.toContain("variationInventaire");
+    expect(cpcModel(true, true).results.map((x) => x.key)).toEqual(["chiffreAffaires", "III", "VI", "VII", "X", "XI", "XIII", "XIV", "XV", "XVI"]);
   });
 
   it("lands the PCA's biological assets on the PCA lines, and on the CGNC's 'divers' postes without the overlay", () => {
@@ -74,6 +99,34 @@ describe("officialBilan and officialCpc on a fixture ledger", () => {
     expect(bilan.totalActif).toBe(bilan.totalPassif);
     expect(bilan.result).toBe(officialCpc(rows, pca).net);
     expect(bilan.result).toBe(incomeStatement(rows).net);
+  });
+
+  // T134: the normal model on the same lines: balanced, its result the CPC's, and the simplified model's totals.
+  it.each([false, true])("gives the normal model the simplified model's totals and result (PCA %s)", (pca) => {
+    const normal = officialBilan(rows, pca, true);
+    const simplified = officialBilan(rows, pca);
+    expect(normal.unmapped).toEqual([]);
+    expect(normal.totalActif).toBe(normal.totalPassif);
+    expect(normal.result).toBe(officialCpc(rows, pca, true).net);
+    expect({ actif: normal.totalActif, passif: normal.totalPassif, result: normal.result }).toEqual({ actif: simplified.totalActif, passif: simplified.totalPassif, result: simplified.result });
+    expect(normal.actif.reduce((s, m) => s + m.net, 0n)).toBe(normal.totalActif); // Total général = I + II + III
+    const cpc = officialCpc(rows, pca, true);
+    expect(cpc.unmapped).toEqual([]);
+    const res = (key: string) => cpc.results.find((r) => r.key === key)?.amount;
+    expect([res("XIII"), res("XVI")]).toEqual([cpc.net, cpc.net]);
+  });
+
+  it("shows the normal model's postes and masse totals", () => {
+    const bilan = officialBilan(rows, true, true);
+    const poste = (key: string) => [...bilan.actif, ...bilan.passif].flatMap((m) => m.rubriques.flatMap((r) => r.postes)).find((x) => x.key === key);
+    expect(poste("constructions")).toMatchObject({ gross: 8_000_000n, contra: 1_500_000n, net: 6_500_000n });
+    expect(poste("produitsEnCours")?.net).toBe(700_000n);
+    expect(poste("autresDettesFinancement")?.net).toBe(5_000_000n);
+    expect(poste("etatPassif")?.net).toBe(100_000n);
+    expect(poste("creditsTresorerie")?.net).toBe(0n);
+    expect(poste("banquesCrediteurs")?.net).toBe(1_000_000n);
+    const immobilise = bilan.actif.find((m) => m.key === "actifImmobilise");
+    expect(immobilise).toMatchObject({ gross: 14_000_000n, contra: 1_900_000n, net: 12_100_000n, total: { fr: "Total I (A+B+C+D+E)" } });
   });
 
   it("shows gross, amortissements and net per poste, and the overdrawn bank as a passif", () => {

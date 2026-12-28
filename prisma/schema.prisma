@@ -501,6 +501,8 @@ model SupplierPayment {
   instrumentNumber String?
   instrumentDueOn  DateTime? @db.Date
   instrumentRemindedAt DateTime? @db.Timestamptz // FN11: claimed by the reminder job, so it goes out once
+  // T132 (SPEC-finance §9 "Cash box or bank account on the forms"): the one chosen; null: the default (FN10)
+  treasuryId     String?  @db.Uuid
   recordedBy     String   @db.Uuid
   createdAt      DateTime @default(now()) @db.Timestamptz
 
@@ -570,6 +572,8 @@ model Purchase {
   paidCentimes      BigInt
   paidMethod        String    @default("cash") // SPEC-finance FN6: how the part paid at once was paid: cash | transfer | cheque | bill
   dueOn             DateTime? @db.Date
+  // T132 (SPEC-finance §9 "Cash box or bank account on the forms"): the one chosen; null: the default (FN10)
+  treasuryId        String?   @db.Uuid
   createdAt         DateTime  @default(now()) @db.Timestamptz
 
   @@index([organizationId, supplierId])
@@ -858,6 +862,8 @@ model Sale {
   // The register (arrêté 2126-05 art. 4): live birds going to a farm or an establishment that isn't the buyer's
   destinationName      String?
   destinationAddress   String?
+  // T132 (SPEC-finance §9 "Cash box or bank account on the forms"): the one chosen; null: the default (FN10)
+  treasuryId           String?   @db.Uuid
   recordedBy           String    @db.Uuid
   createdAt            DateTime  @default(now()) @db.Timestamptz
 
@@ -891,6 +897,8 @@ model BuyerPayment {
   instrumentNumber     String?
   instrumentDueOn      DateTime? @db.Date
   instrumentRemindedAt DateTime? @db.Timestamptz
+  // T132 (SPEC-finance §9 "Cash box or bank account on the forms"): the one chosen; null: the default (FN10)
+  treasuryId     String?  @db.Uuid
   recordedBy     String   @db.Uuid
   createdAt      DateTime @default(now()) @db.Timestamptz
 
@@ -1569,6 +1577,8 @@ model PayPayment {
   day            DateTime @db.Date
   paidFrom       String // cash | bank
   netCentimes    BigInt // the validated month's net, as paid
+  // T132 (SPEC-finance §9 "Cash box or bank account on the forms"): the one chosen; null: the default (FN10)
+  treasuryId     String?  @db.Uuid
   recordedBy     String   @db.Uuid
   createdAt      DateTime @default(now()) @db.Timestamptz
 

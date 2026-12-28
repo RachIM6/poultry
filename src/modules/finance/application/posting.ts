@@ -43,7 +43,7 @@ const SOURCES: Source[] = [
     read: async (tx, ctx, after) =>
       mapRead(await purchasesChangedSince(tx, ctx, after, PAGE), (p) => ("voided" in p ? p : {
         version: p.version,
-        event: { type: "purchase", id: p.id, day: p.day, itemKind: p.itemKind, amount: p.amountCentimes, paid: p.paidCentimes, vat: p.vatCentimes, method: p.paidMethod },
+        event: { type: "purchase", id: p.id, day: p.day, itemKind: p.itemKind, amount: p.amountCentimes, paid: p.paidCentimes, vat: p.vatCentimes, method: p.paidMethod, treasuryId: p.treasuryId },
       })),
   },
   {
@@ -53,7 +53,7 @@ const SOURCES: Source[] = [
     read: async (tx, ctx, after) =>
       mapRead(await supplierPaymentsChangedSince(tx, ctx, after, PAGE), (p) => ({
         version: p.version,
-        event: { type: "supplierPayment", id: p.id, day: p.day as FarmDay, amount: BigInt(p.amountCentimes), method: p.method },
+        event: { type: "supplierPayment", id: p.id, day: p.day as FarmDay, amount: BigInt(p.amountCentimes), method: p.method, treasuryId: p.treasuryId },
       })),
   },
   {
@@ -104,7 +104,7 @@ const SOURCES: Source[] = [
         version: s.version,
         event: s.takenBy
           ? { type: "consumption", id: s.id, day: s.day, amount: s.amountCentimes, takenBy: s.takenBy, individual: entity.form === "individual" } // FC7
-          : { type: "sale", id: s.id, day: s.day, amount: s.amountCentimes, paid: s.paidCentimes, method: s.method, kind: s.kind, vat: s.vatCentimes, layers: batches.get(s.batchId)?.species === "layer" },
+          : { type: "sale", id: s.id, day: s.day, amount: s.amountCentimes, paid: s.paidCentimes, method: s.method, kind: s.kind, vat: s.vatCentimes, layers: batches.get(s.batchId)?.species === "layer", treasuryId: s.treasuryId },
       }));
     },
   },
@@ -115,7 +115,7 @@ const SOURCES: Source[] = [
     read: async (tx, ctx, after) =>
       mapRead(await paymentsChangedSince(tx, ctx, after, PAGE), (p) => ({
         version: p.version,
-        event: { type: "receipt", id: p.id, day: p.day, amount: p.amountCentimes, method: p.method },
+        event: { type: "receipt", id: p.id, day: p.day, amount: p.amountCentimes, method: p.method, treasuryId: p.treasuryId },
       })),
   },
   {
@@ -140,7 +140,7 @@ const SOURCES: Source[] = [
     module: "workforce",
     entity: "payPayment",
     read: async (tx, ctx, after) =>
-      mapRead(await payPaymentsChangedSince(tx, ctx, after, PAGE), (p) => ({ version: p.version, event: { type: "wagesPaid", id: p.id, day: p.day as FarmDay, amount: BigInt(p.netCentimes), from: p.paidFrom } })),
+      mapRead(await payPaymentsChangedSince(tx, ctx, after, PAGE), (p) => ({ version: p.version, event: { type: "wagesPaid", id: p.id, day: p.day as FarmDay, amount: BigInt(p.netCentimes), from: p.paidFrom, treasuryId: p.treasuryId } })),
   },
   {
     name: "workforce.payMonth",

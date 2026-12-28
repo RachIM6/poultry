@@ -76,6 +76,7 @@ export async function recordPurchase(tx: Tx, ctx: TenantContext, cmd: z.infer<ty
     vatCentimes,
     paidMethod: cmd.paidMethod,
     dueOn: cmd.dueOn,
+    treasuryId: cmd.treasuryId, // T132: finance checked it first, in the app's sync registry
   });
   const movement = await insertMovement(tx, ctx, { id: cmd.movementId, ...base, kind: "purchase", reason: null, purchaseId: purchase.id });
   await recordChange(tx, ctx, "purchase", purchase.id, purchase);

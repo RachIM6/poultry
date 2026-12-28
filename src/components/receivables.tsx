@@ -24,6 +24,7 @@ import {
   type PaymentDto,
   type SaleDto,
 } from "@/modules/sales/shared";
+import { treasuryKindOfMethod, type TreasuryAccountDto } from "@/modules/finance/shared";
 import { currentScope, localDb, scopeKey, type Scope } from "@/offline/db";
 import { writeLocal } from "@/offline/outbox";
 import { startSync } from "@/offline/sync";
@@ -33,6 +34,7 @@ import { cardRow, tightHead } from "@/components/layout-tight";
 import { Sheet } from "@/components/sheet";
 import { danger, field, ghost, link, primary, secondarySm } from "@/components/ui";
 import { SaveStatus } from "@/components/save-status";
+import { TreasuryChoice } from "@/components/treasury-choice";
 import { FirstPull } from "@/components/first-pull";
 
 // SPEC V4 on the static /receivables shell, offline: what each buyer owes, their cheques and bills with due dates, and
@@ -68,7 +70,7 @@ function Receivables(scope: Scope) {
   const locale = useLocale();
   useEffect(() => startSync({ userId, organizationId, role }), [userId, organizationId, role]);
   const db = localDb({ userId, organizationId });
-  const records = useLiveQuery(() => db.records.where("entity").anyOf("buyer", "sale", "buyerPayment", "instrumentStatus").toArray(), [userId, organizationId]);
+  const records = useLiveQuery(() => db.records.where("entity").anyOf("buyer", "sale", "buyerPayment", "instrumentStatus", "treasuryAccount").toArray(), [userId, organizationId]);
   const { open: paying, opener, close } = useInline<string>();
   const [message, setMessage] = useState<string>();
   if (!can(scope, "money.read")) return <p>{t("Receivables.forbidden")}</p>;
@@ -241,7 +243,7 @@ function Receivables(scope: Scope) {
       )}
       {/* §2.7: the payment form in a sheet; the focus goes back to its button once closed (useInline) */}
       <Sheet open={!!payingBuyer} onClose={close} title={payingBuyer && t("Receivables.payNamed", { buyer: payingBuyer.name, amount: formatMoney(balances.get(payingBuyer.id)!) })}>
-        {payingBuyer && <PaymentForm buyerId={payingBuyer.id} balance={balances.get(payingBuyer.id)!} onSave={save} onCancel={close} />}
+        {payingBuyer && <PaymentForm buyerId={payingBuyer.id} balance={balances.get(payingBuyer.id)!} accounts={of<TreasuryAccountDto>("treasuryAccount")} onSave={save} onCancel={close} />}
       </Sheet>
       {owner && buyers.length > 0 && (
         <>
@@ -336,7 +338,7 @@ function Field({ label, children }: { label: string; children: (id: string) => R
   );
 }
 
-function PaymentForm({ buyerId, balance, onSave, onCancel }: { buyerId: string; balance: bigint; onSave: (p: PaymentDto) => Promise<void>; onCancel: () => void }) {
+function PaymentForm({ buyerId, balance, accounts, onSave, onCancel }: { buyerId: string; balance: bigint; accounts: TreasuryAccountDto[]; onSave: (p: PaymentDto) => Promise<void>; onCancel: () => void }) {
   const t = useTranslations();
   const { id: errorId, error, set: setError, field: bad } = useFieldError();
   const [method, setMethod] = useState<PaymentDto["method"]>(METHODS[0]);
@@ -353,7 +355,7 @@ function PaymentForm({ buyerId, balance, onSave, onCancel }: { buyerId: string; 
     setError(undefined);
     // FN11: a cheque's or bill's number and agreed date, as for a sale; reminded on that day
     const instrument = method === "cheque" || method === "bill" ? { number: get("instrumentNumber"), dueOn: get("instrumentDueOn") } : null;
-    await onSave({ id: uuidv7(), buyerId, day: get("day") || today(), amountCentimes: String(amount), method, instrument });
+    await onSave({ id: uuidv7(), buyerId, day: get("day") || today(), amountCentimes: String(amount), method, instrument, treasuryId: get("treasuryId") || null });
   };
 
   return (
@@ -367,6 +369,7 @@ function PaymentForm({ buyerId, balance, onSave, onCancel }: { buyerId: string; 
           </select>
         )}
       </Field>
+      <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(method)} />
       {(method === "cheque" || method === "bill") && (
         <>
           <Field label={t("Sale.instrumentNumber")}>{(id) => <input id={id} name="instrumentNumber" required maxLength={40} dir="ltr" className={field} />}</Field>

@@ -47,8 +47,9 @@ export type PurchaseDto = {
   vatCentimes?: string; // SPEC-finance FN9: part of amountCentimes; absent from a purchase recorded before T39
   paidMethod?: (typeof SUPPLIER_PAYMENT_METHODS)[number]; // SPEC-finance FN6: how the part paid at once was paid; absent: cash
   dueOn?: string | null;
+  treasuryId?: string | null; // SPEC-finance §9 (T132): the cash box or bank account chosen; null or absent: the default
 };
-export const PURCHASE_MONEY = ["unitPriceCentimes", "amountCentimes", "paidCentimes", "vatCentimes", "paidMethod", "dueOn"] as const;
+export const PURCHASE_MONEY = ["unitPriceCentimes", "amountCentimes", "paidCentimes", "vatCentimes", "paidMethod", "dueOn", "treasuryId"] as const;
 
 /** S2, SPEC-finance FN6: how a supplier is paid later. A cheque leaves the bank on its issue date; a bill is accepted. */
 export const SUPPLIER_PAYMENT_METHODS = ["cash", "transfer", "cheque", "bill"] as const;
@@ -60,6 +61,7 @@ export type SupplierPaymentDto = {
   amountCentimes: string;
   method: (typeof SUPPLIER_PAYMENT_METHODS)[number];
   instrument?: { number: string | null; dueOn: string } | null; // FN11: an issued cheque's or bill's, when given
+  treasuryId?: string | null; // SPEC-finance §9 (T132): the cash box or bank account chosen; null or absent: the default
 };
 /** FN11: the bank debited an issued cheque or bill (its id: the purchase's or the later payment's). */
 export type IssuedDebitDto = { id: string; instrumentId: string; day: string };

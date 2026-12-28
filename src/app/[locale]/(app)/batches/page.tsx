@@ -22,9 +22,9 @@ const ERRORS = `
 
 // What this page's client components read (src/i18n/client-messages.tsx).
 const MESSAGES: MessagePath[] = [
-  "Batches", "Closing", "Correct", "Day", "EggStock", "Eggs", "Farms.saveFailed", "Farms.saved", "Farms.title", "Kpi",
+  "Batches", "Closing", "Correct", "Day", "EggStock", "Eggs", "Expenses.kinds", "Farms.saveFailed", "Farms.saved", "Farms.title", "Kpi",
   "Layers", "LocaleSwitcher", "Nav", "Notifiable", "Protocol", "Register.link", "Report.link", "Sale", "Stock.invalid", "Stock.units", "Strip",
-  "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Today", "Transfer", "Treatment", "Types", "Ui", "Vaccination", "VetVisit", "Weighing",
+  "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Today", "Transfer", "Treasury.default", "Treatment", "Types", "Ui", "Vaccination", "VetVisit", "Weighing",
   ...ERRORS,
 ];
 

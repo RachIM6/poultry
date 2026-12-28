@@ -108,11 +108,12 @@ export const paySync: SyncRegistry = {
         return ok(undefined);
       },
     }),
-    // WF12 follow-up: the validated month's net wages paid out, once, from the cash box or the bank. Finance posts it.
+    // WF12 follow-up: the validated month's net wages paid out, once, from the cash box or the bank. Finance posts it, on
+    // the account chosen (T132: finance checks it first, in the app's sync registry) or the default.
     [M.payWages]: defineMutation({
       schema: PayWages,
       action: "workforce.validatePay",
-      async apply(tx, ctx, { farmId, month, day, paidFrom }, meta) {
+      async apply(tx, ctx, { farmId, month, day, paidFrom, treasuryId }, meta) {
         if (!(await farmBelongsTo(tx, ctx, farmId))) return fail("NOT_FOUND");
         const frozen = await tx.payMonth.findUnique({ where: { farmId_month: { farmId, month } } });
         if (!frozen) return fail("PAY_MONTH_NOT_VALIDATED");
@@ -120,7 +121,7 @@ export const paySync: SyncRegistry = {
         const id = payPaymentId(farmId, month);
         if ((await tx.payPayment.count({ where: { id } })) > 0) return fail("ALREADY_DONE");
         const net = (frozen.lines as unknown as PayMonthDto["lines"]).reduce((s, l) => s + (BigInt(l.netCentimes) > 0n ? BigInt(l.netCentimes) : 0n), 0n); // a negative net pays nothing
-        const dto: PayPaymentDto = { id, farmId, month, day, paidFrom, netCentimes: String(net) };
+        const dto: PayPaymentDto = { id, farmId, month, day, paidFrom, netCentimes: String(net), treasuryId };
         await tx.payPayment.create({ data: { ...dto, day: date(day), netCentimes: net, organizationId: ctx.organizationId, recordedBy: ctx.userId } });
         await recordChange(tx, ctx, "payPayment", id, dto);
         await audit(tx, ctx, { entity: "PayPayment", entityId: id, action: "create", after: dto, ...meta });

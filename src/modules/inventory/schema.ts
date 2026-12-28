@@ -11,6 +11,8 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).transform((s) => s || null).nullable();
 const day = z.iso.date(); // a farm day
 const centimes = z.string().regex(/^\d{1,15}$/); // integer centimes; JSON has no bigint
+// SPEC-finance §9 "Cash box or bank account on the forms" (T132): the account chosen; null, or absent from an older phone: the default
+const treasuryId = z.uuid().nullable().default(null);
 
 export const CreateSupplier = z.object({ id: z.uuid(), name: text(120), phone: optionalText(32) });
 export const CreateStockItem = z.object({
@@ -39,6 +41,7 @@ export const RecordPurchase = z.object({
   vatCentimes: centimes.default("0"), // SPEC-finance FN9: the invoice's VAT, part of the total
   paidMethod: z.enum(SUPPLIER_PAYMENT_METHODS).default("cash"), // FN6; older queued writes without it were paid in cash
   dueOn: day.nullable(),
+  treasuryId,
 });
 export const RecordSupplierPayment = z.object({
   id: z.uuid(),
@@ -47,6 +50,7 @@ export const RecordSupplierPayment = z.object({
   amountCentimes: centimes,
   method: z.enum(SUPPLIER_PAYMENT_METHODS),
   instrument: z.object({ number: optionalText(40), dueOn: day }).nullable().default(null), // FN11: cheque or bill only
+  treasuryId,
 });
 export const DebitIssued = z.object({ id: z.uuidv7(), instrumentId: z.uuid(), day }); // FN11: issued → debited
 export const AdjustStock = z.object({

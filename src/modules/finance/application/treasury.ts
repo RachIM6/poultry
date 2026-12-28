@@ -71,6 +71,19 @@ const treasuryOf = (tx: Tx, ctx: TenantContext, id: string) =>
   tx.treasuryAccount.findFirst({ where: { id, organizationId: ctx.organizationId } }).then((a) => a && { id: a.id, kind: a.kind as TreasuryKind });
 
 /**
+ * SPEC-finance §9 "Cash box or bank account on the forms" (T132): the account chosen on a sale, purchase, payment or
+ * wages form, checked before the module that owns the record writes it (the app's sync registry chains the two). Only
+ * who holds the accounts on the phone (`money.read`) chooses; it is this organisation's and of the kind the payment
+ * method moves (`kind`: null when it moves none, as credit).
+ */
+export async function checkTreasuryChoice(tx: Tx, ctx: TenantContext, id: string, kind: TreasuryKind | null): Promise<Result<void, "FORBIDDEN" | "NOT_FOUND" | "TREASURY_ACCOUNT_MISMATCH">> {
+  if (!can(ctx, "money.read")) return fail("FORBIDDEN");
+  const account = await treasuryOf(tx, ctx, id);
+  if (!account) return fail("NOT_FOUND");
+  return account.kind === kind ? ok(undefined) : fail("TREASURY_ACCOUNT_MISMATCH");
+}
+
+/**
  * Posts a farm-side record's entries in the same transaction, into the first open month when its month is locked. The
  * rules' PCA accounts land in the entity's chart as the posting pipeline's do (FN2: PCA off → the CGNC fallback). As
  * A line with no leaf to go on posts nothing and invents no account (FN4): the record is kept, unposted.

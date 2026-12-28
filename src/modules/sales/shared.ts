@@ -60,11 +60,12 @@ export type SaleDto = {
   takenBy?: Taker | null; // FC7: who took the birds or eggs home; absent or null = a sale
   // The register (arrêté 2126-05 art. 4): where live birds went when not to the buyer; absent before it, null for eggs
   destination?: { name: string; address: string | null } | null;
+  treasuryId?: string | null; // SPEC-finance §9 (T132): the cash box or bank account chosen; null or absent: the default
 };
 /** SPEC-m3 V6, V7: a line of an egg sale, or of a per-head sale (then `eggs` counts birds and `eggsPerTray` is 1).
  * Money in centimes, as strings. */
 export type SaleLineDto = { item: string; eggs: number; eggsPerTray: number; unitPriceCentimes: string; amountCentimes: string };
-export const SALE_MONEY = ["pricePerKgCentimes", "amountCentimes", "paymentMethod", "paidCentimes", "vatCentimes", "instrument", "creditApproval", "lines"] as const;
+export const SALE_MONEY = ["pricePerKgCentimes", "amountCentimes", "paymentMethod", "paidCentimes", "vatCentimes", "instrument", "creditApproval", "lines", "treasuryId"] as const;
 
 /** V4: a later payment. All money: owners and managers only (I5). */
 export type PaymentDto = {
@@ -74,6 +75,7 @@ export type PaymentDto = {
   amountCentimes: string;
   method: (typeof LATER_PAYMENT_METHODS)[number];
   instrument?: { number: string; dueOn: string } | null; // FN11: a cheque's or bill's, when given
+  treasuryId?: string | null; // SPEC-finance §9 (T132): the cash box or bank account chosen; null or absent: the default
 };
 
 export const SALES_MUTATIONS = {

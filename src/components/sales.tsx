@@ -14,6 +14,8 @@ import { withdrawalUntil, type TreatmentDto } from "@/modules/health/shared";
 import { parseQuantity } from "@/modules/inventory/shared";
 import { card, danger, field, ghost, link, primary, secondary, secondarySm } from "@/components/ui";
 import { useInline } from "@/components/focus";
+import { TreasuryChoice } from "@/components/treasury-choice";
+import { treasuryKindOfMethod, type TreasuryAccountDto } from "@/modules/finance/shared";
 import { formActions, sectionHead, sectionTitle } from "@/components/layout";
 import { Sheet } from "@/components/sheet";
 import {
@@ -66,6 +68,7 @@ export function Sales({
   treatments,
   birdsOnHand,
   seller = true,
+  accounts = [],
   write,
 }: {
   batch: BatchDto;
@@ -74,6 +77,7 @@ export function Sales({
   treatments: TreatmentDto[];
   birdsOnHand: number;
   seller?: boolean;
+  accounts?: TreasuryAccountDto[]; // SPEC-finance §9 (T132): the cash boxes and bank accounts on the phone
   write: Write;
 }) {
   const t = useTranslations();
@@ -108,7 +112,7 @@ export function Sales({
           {list.map((s) => {
             const gap = weighingGap(s.farmWeightGrams, s.buyerWeightGrams);
             // SPEC-finance §9 "Cancelled records": birds can't come back to a closed batch (the owner reopens it first, SPEC B6)
-            const actions = seller && <SaleActions sale={s} label={labelOf(s)} cancellable={batch.status === "open" || s.kind === "eggs"} write={write} />;
+            const actions = seller && <SaleActions sale={s} label={labelOf(s)} cancellable={batch.status === "open" || s.kind === "eggs"} accounts={accounts} write={write} />;
             if (s.takenBy) {
               return (
                 <li key={s.id} className={`${card} ${row}`}>
@@ -147,7 +151,7 @@ export function Sales({
         </ul>
       )}
       <Sheet open={open === "add"} onClose={close} title={t(seller ? "Sale.add" : "Sale.addConsumption")}>
-        <SaleForm batch={batch} sales={sales} buyers={buyers} treatments={treatments} birdsOnHand={birdsOnHand} seller={seller} write={write} onDone={close} />
+        <SaleForm batch={batch} sales={sales} buyers={buyers} treatments={treatments} birdsOnHand={birdsOnHand} seller={seller} accounts={accounts} write={write} onDone={close} />
       </Sheet>
     </section>
   );
@@ -158,7 +162,7 @@ export function Sales({
  * weight, buyer, day) is cancelled, after a confirmation, then typed again. The server refuses either once a payment
  * covers it (SALE_HAS_PAYMENT), and a cancel once its batch is closed.
  */
-function SaleActions({ sale, label, cancellable, write }: { sale: SaleDto; label: string; cancellable: boolean; write: Write }) {
+function SaleActions({ sale, label, cancellable, accounts, write }: { sale: SaleDto; label: string; cancellable: boolean; accounts: TreasuryAccountDto[]; write: Write }) {
   const t = useTranslations();
   const { open, opener, close } = useInline<"price">();
   const [error, setError] = useState<string>();
@@ -185,8 +189,9 @@ function SaleActions({ sale, label, cancellable, write }: { sale: SaleDto; label
     const priced = repriceSale(sale, { pricePerKgCentimes: kg, linePrices: linePrices as bigint[], vatCentimes: vat });
     if (!priced.ok) return setError(`errors.${priced.error}`);
     setError(undefined);
-    const payload = { saleId: sale.id, pricePerKgCentimes: kg === null ? null : String(kg), linePrices: linePrices.map(String), vatCentimes: String(vat) };
-    const corrected: SaleDto = { ...sale, pricePerKgCentimes: String(priced.value.pricePerKgCentimes), amountCentimes: String(priced.value.amountCentimes), vatCentimes: String(vat), lines: priced.value.lines };
+    const account = data.has("treasuryId") ? { treasuryId: text("treasuryId") || null } : {}; // T132: shown, it is sent; else the sale keeps its own
+    const payload = { saleId: sale.id, pricePerKgCentimes: kg === null ? null : String(kg), linePrices: linePrices.map(String), vatCentimes: String(vat), ...account };
+    const corrected: SaleDto = { ...sale, pricePerKgCentimes: String(priced.value.pricePerKgCentimes), amountCentimes: String(priced.value.amountCentimes), vatCentimes: String(vat), lines: priced.value.lines, ...account };
     if (await write({ type: S.correctSale, payload }, [{ entity: "sale", id: sale.id, data: corrected }])) close();
   };
 
@@ -202,6 +207,7 @@ function SaleActions({ sale, label, cancellable, write }: { sale: SaleDto; label
           ))
         )}
         {!sale.takenBy && <Input label={t("Sale.vat")} name="vat" defaultValue={sale.vatCentimes && sale.vatCentimes !== "0" ? typedPrice(BigInt(sale.vatCentimes)) : ""} inputMode="decimal" dir="ltr" />}
+        <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(sale.paymentMethod ?? "")} defaultValue={sale.treasuryId} />
         {error && <p role="alert" className={danger}>{t(error)}</p>}
         <div className={formActions}>
           <button type="submit" className={primary}>{t("Sale.saveCorrection")}</button>
@@ -225,6 +231,7 @@ function SaleForm({
   treatments,
   birdsOnHand,
   seller,
+  accounts,
   write,
   onDone,
 }: {
@@ -234,6 +241,7 @@ function SaleForm({
   treatments: TreatmentDto[];
   birdsOnHand: number;
   seller: boolean;
+  accounts: TreasuryAccountDto[];
   write: Write;
   onDone: () => void;
 }) {
@@ -316,6 +324,7 @@ function SaleForm({
       vatCentimes: String(vat),
       instrument,
       destination,
+      treasuryId: get("treasuryId") || null, // T132
     };
     const sale: SaleDto = { ...payload, amountCentimes: String(checked.value.amountCentimes) };
     const sold: SoldBirdsDto = { id: payload.id, batchId: batch.id, day, birds, liveWeightGrams: farmGrams };
@@ -347,7 +356,7 @@ function SaleForm({
 
     if (!(await saveBuyer(newBuyer, get))) return;
     const lines = headLines.map((l) => ({ item: l.item, birds: l.birds, pricePerHeadCentimes: String(l.pricePerHeadCentimes) }));
-    const payload = { id: uuidv7(), batchId: batch.id, buyerId: newBuyer?.id ?? buyerId, day, lines, farmWeightGrams: weighed, paymentMethod: method, paidCentimes: String(paid), vatCentimes: String(vat), instrument, destination };
+    const payload = { id: uuidv7(), batchId: batch.id, buyerId: newBuyer?.id ?? buyerId, day, lines, farmWeightGrams: weighed, paymentMethod: method, paidCentimes: String(paid), vatCentimes: String(vat), instrument, destination, treasuryId: get("treasuryId") || null };
     const sale: SaleDto = {
       ...payload,
       birds,
@@ -514,6 +523,7 @@ function SaleForm({
         )}
       </Field>
       <Input label={t("Sale.paid")} name="paid" inputMode="decimal" required dir="ltr" />
+      <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(method)} />
       <Input label={t("Sale.vat")} name="vat" inputMode="decimal" dir="ltr" />
       {withInstrument && (
         <>

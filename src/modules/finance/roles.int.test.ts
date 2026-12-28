@@ -31,6 +31,7 @@ const SKIPPED: Record<string, string> = {
   budgetOf: "pure",
   budgetCash: "pure",
   plainTiming: "pure",
+  treasuryKindOfMethod: "pure",
   batchOf: "pure",
   postPending: "posting job: runs as the server after a push, whoever pushed (§9)",
   postAllPending: "posting job: the scheduler's, no user",
@@ -164,6 +165,7 @@ const ROWS: Row[] = [
   },
   { name: "saveBudget", gate: "record", kind: "write", run: (c) => finance.saveBudget(c, budget()) },
   { name: "saveYearEndCount", gate: "record", kind: "write", run: (c) => finance.saveYearEndCount(c, { year: 2026, counts: {} }) },
+  { name: "checkTreasuryChoice", gate: "read", kind: "read", ours: true, run: (c, s) => db.$transaction((tx) => finance.checkTreasuryChoice(tx, c, s.bank, "bank")) }, // §9 "Built by T132"
   { name: "setDefaultTreasuryAccount", gate: "record", kind: "write", ours: true, run: (c, s) => finance.setDefaultTreasuryAccount(c, s.bank) }, // §9 "Default cash box and bank account"
   { name: "payLoanInstallment", gate: "record", kind: "write", ours: true, run: (c, s) => finance.payLoanInstallment(c, { loanId: s.loan, number: 1, day: "2026-03-31" }, clock) },
 

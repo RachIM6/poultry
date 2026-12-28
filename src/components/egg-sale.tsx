@@ -4,11 +4,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { formActions } from "@/components/layout";
+import { TreasuryChoice } from "@/components/treasury-choice";
 import { danger, field, ghost, primary, secondary } from "@/components/ui";
 import { formatDay, formatMoney } from "@/lib/format";
 import { farmDayOf, type FarmDay } from "@/lib/kernel/farm-day";
 import { parseCentimes } from "@/lib/kernel/money";
 import { drawFifo, drawId, type DrawRefusal, type EggDrawDto, type EggItem, type Lot } from "@/modules/eggs/shared";
+import { treasuryKindOfMethod, type TreasuryAccountDto } from "@/modules/finance/shared";
 import type { BatchDto } from "@/modules/flock/shared";
 import { eggWithdrawalWindows, type TreatmentDto } from "@/modules/health/shared";
 import { PAYMENT_METHODS, SALES_MUTATIONS as S, TAKERS, checkEggSale, eggLineAmount, lastPrices, typedPrice, type BuyerDto, type PaymentMethod, type SaleDto, type Taker } from "@/modules/sales/shared";
@@ -29,6 +31,7 @@ export function EggSaleForm({
   sales,
   seller,
   treatments,
+  accounts,
   itemName,
   onSave,
   onCancel,
@@ -40,6 +43,7 @@ export function EggSaleForm({
   seller: boolean; // sales.manage: sells, and sees prices
 
   treatments: TreatmentDto[];
+  accounts: TreasuryAccountDto[]; // SPEC-finance §9 (T132): the cash boxes and bank accounts on the phone
   itemName: (item: EggItem) => string;
   onSave: (mutation: { type: string; payload: unknown }, records: Records) => Promise<void>;
   onCancel: () => void;
@@ -100,7 +104,7 @@ export function EggSaleForm({
     setError(undefined);
 
     const id = uuidv7();
-    const payload = { id, batchId, buyerId: get("buyerId"), day: get("day") || today(), lines: parsed.map((l) => ({ ...l, unitPriceCentimes: String(l.unitPriceCentimes) })), paymentMethod: method, paidCentimes: String(paid), vatCentimes: String(vat), instrument };
+    const payload = { id, batchId, buyerId: get("buyerId"), day: get("day") || today(), lines: parsed.map((l) => ({ ...l, unitPriceCentimes: String(l.unitPriceCentimes) })), paymentMethod: method, paidCentimes: String(paid), vatCentimes: String(vat), instrument, treasuryId: get("treasuryId") || null };
     const sale: SaleDto = {
       ...payload,
       birds: 0,
@@ -210,6 +214,7 @@ export function EggSaleForm({
           <input name="paid" inputMode="decimal" defaultValue="" dir="ltr" className={field} />
         </label>
       )}
+      <TreasuryChoice accounts={accounts} kind={treasuryKindOfMethod(method)} />
       <label className="flex flex-col gap-1">
         {t("Sale.vat")}
         <input name="vat" inputMode="decimal" dir="ltr" className={field} />

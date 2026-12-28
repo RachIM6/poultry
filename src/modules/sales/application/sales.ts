@@ -165,6 +165,7 @@ export async function recordEggSale(tx: Tx, ctx: TenantContext, cmd: z.infer<typ
     kind: "eggs",
     takenBy: null,
     destination: null,
+    treasuryId: cmd.treasuryId,
     lines: lines.map((l) => ({ ...l, unitPriceCentimes: String(l.unitPriceCentimes), amountCentimes: String(eggLineAmount(l)) })),
   };
   await saveSale(tx, ctx, sale);
@@ -280,6 +281,7 @@ export async function recordHeadSale(tx: Tx, ctx: TenantContext, cmd: z.infer<ty
     kind: "perHead",
     takenBy: null,
     destination: cmd.destination,
+    treasuryId: cmd.treasuryId,
     lines: lines.map((l) => ({ item: l.item, eggs: l.birds, eggsPerTray: 1, unitPriceCentimes: String(l.pricePerHeadCentimes), amountCentimes: String(BigInt(l.birds) * l.pricePerHeadCentimes) })),
   };
   await saveSale(tx, ctx, sale);

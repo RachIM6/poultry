@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { controlled, login, outboxEmpty, ownerWithFarm, query, scopeRemembered } from "./auth";
+import { controlled, login, outboxEmpty, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
+import { orgOf } from "./screens";
 
 // T10 acceptance: a farm and 2 houses created offline survive a reload, then sync; a second phone sees them.
 test("a farm and two houses created offline survive a reload, sync, and reach a second phone", async ({ page, context, browser }) => {
@@ -69,4 +70,49 @@ test("a farm and two houses created offline survive a reload, sync, and reach a 
   await expect(second.getByText("Bâtiment 2")).toBeVisible();
   await expect(second.getByText(/ONSSA\/26\/0412/)).toBeVisible();
   await otherPhone.close();
+});
+
+// T142 (SPEC F2, F4, CQ1, SPEC-m3 B10): the owner edits a farm (GPS, the register's people, the dead-on-arrival claim
+// threshold) and a house. Half a GPS position is refused on the phone. Rules: farm-registry farms.int.test.ts,
+// register-fields.int.test.ts, flock/domain/batch.test.ts.
+test("the owner edits a farm's GPS, register fields and claim threshold, and a house", async ({ page }) => {
+  test.setTimeout(90_000);
+  const e164 = await ownerWithFarm(page, "Exploitation des Modifications");
+  await scopeRemembered(page);
+  const [farm, house] = [crypto.randomUUID(), crypto.randomUUID()];
+  await pushAs(page, [
+    { type: "farm-registry.createFarm", payload: { id: farm, name: "Ferme Atlas", region: "R", province: "P", commune: "C", gps: null, onssa: null } },
+    { type: "farm-registry.createHouse", payload: { id: house, farmId: farm, name: "Bâtiment 1", areaM2: 1200, capacity: 12000, type: "closed" } },
+  ]);
+
+  await page.goto(`/fr/farms#${farm}`);
+  await page.getByRole("button", { name: "Modifier : Ferme Atlas" }).click();
+  await page.getByLabel("Latitude").fill("33,1");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "La position GPS et l’autorisation ONSSA se remplissent en entier ou pas du tout." })).toBeVisible();
+  await page.getByLabel("Longitude").fill("-7,6");
+  await page.getByLabel("Seuil de réclamation au couvoir (% de morts à l’arrivée, facultatif)").fill("1,5");
+  await page.getByLabel("Détenteur des animaux").fill("Ahmed Bennani");
+  await page.getByLabel("Vétérinaire sanitaire").fill("Dr Alaoui");
+  await page.getByLabel("Technicien").fill("Youssef K.");
+  await page.getByLabel("N° d’agrément d’importateur de poussins").fill("AGR-12");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText("33.1, -7.6")).toBeVisible();
+
+  await page.getByRole("button", { name: "Modifier : Bâtiment 1" }).click();
+  await page.getByLabel("Surface (m²)").fill("1500");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText(/^1.500 m² · 12.000 oiseaux/)).toBeVisible();
+  await outboxEmpty(page);
+  const server = async () =>
+    await query<{ latitude: number; longitude: number; claim: number; holder: string; vet: string; technician: string; approval: string; area: number }>(
+      `SELECT f.latitude, f.longitude, f."doaClaimThresholdPermille" AS claim, f."holderName" AS holder, f."vetName" AS vet, f."technicianName" AS technician,
+              f."chickImportApproval" AS approval, h."areaM2" AS area
+       FROM "Farm" f JOIN "House" h ON h."farmId" = f.id WHERE f."organizationId" = ${orgOf}`,
+      [e164],
+    );
+  await expect.poll(server).toEqual([{ latitude: 33.1, longitude: -7.6, claim: 15, holder: "Ahmed Bennani", vet: "Dr Alaoui", technician: "Youssef K.", approval: "AGR-12", area: 1500 }]);
+
+  await page.goto(`/ar/farms#${farm}`);
+  await expect(page.getByText(/^1.500 م² · 12.000 طير/)).toBeVisible();
 });

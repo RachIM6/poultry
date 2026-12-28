@@ -38,6 +38,7 @@ import {
   type Lot,
 } from "@/modules/eggs/shared";
 import type { FarmDto, HouseDto } from "@/modules/farm-registry/schema";
+import type { TreasuryAccountDto } from "@/modules/finance/shared";
 import type { BatchDto } from "@/modules/flock/shared";
 import { cachedReference, currentScope, localDb, scopeKey, type Scope } from "@/offline/db";
 import { writeLocal } from "@/offline/outbox";
@@ -77,7 +78,7 @@ function EggStock({ userId, organizationId, role }: Scope) {
   const locale = useLocale();
   useEffect(() => startSync({ userId, organizationId, role }), [userId, organizationId, role]);
   const db = localDb({ userId, organizationId });
-  const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "batch", "eggCollection", "eggGrading", "eggDiscard", "eggDraw", "buyer", "sale", "treatment").toArray(), [userId, organizationId]);
+  const records = useLiveQuery(() => db.records.where("entity").anyOf("farm", "house", "batch", "eggCollection", "eggGrading", "eggDiscard", "eggDraw", "buyer", "sale", "treatment", "treasuryAccount").toArray(), [userId, organizationId]);
   const reference = useLiveQuery(() => cachedReference().then((r) => r ?? null), []);
   const [farmId, setFarmId] = useState<string>();
   // "sell", or "grade:" / "discard:" and the lot's key: the open sheet; on close the focus goes back to its opener
@@ -152,6 +153,7 @@ function EggStock({ userId, organizationId, role }: Scope) {
           sales={of<SaleDto>("sale")}
           seller={seller}
           treatments={treatments}
+          accounts={of<TreasuryAccountDto>("treasuryAccount")}
           itemName={itemName}
           onSave={saveAll}
           onCancel={close}

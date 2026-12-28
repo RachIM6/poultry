@@ -19,7 +19,7 @@ import { entryTags } from "@/modules/finance/application/tags";
 import { loanInstallmentsDue } from "@/modules/finance/application/loans";
 import { assetDues } from "@/modules/finance/application/assets";
 import { creditExpenseDues, expensePaid } from "@/modules/finance/application/expense-debts";
-import { placementDues } from "@/modules/finance/application/placements";
+import { atomically, placementDues } from "@/modules/finance/application/placements";
 import { overridesFor } from "@/modules/finance/application/overrides";
 import { monthPeriod } from "@/modules/finance/domain/batch";
 import { OPENING_PREFIX } from "@/modules/finance/domain/close";
@@ -30,7 +30,8 @@ import { chartOf, leafAccounts } from "@/modules/finance/domain/chart";
 import { inChart, type Posting } from "@/modules/finance/domain/posting";
 import { bankOnly, expensePosting, transferPostings, type ExpenseCategory, type TreasuryKind } from "@/modules/finance/domain/treasury";
 import { defaultTreasuryAccounts, firstPostedAt, lastSourceVersion, ledgerAccounts, lockedMonths, standingEntryFor } from "@/modules/finance/infrastructure/ledger";
-import type { CancelExpense, CreateTreasuryAccount, ExpenseDto, RecordExpense, RecordTransfer, TransferDto, TreasuryAccountDto } from "@/modules/finance/schema";
+import { RecordTransfer } from "@/modules/finance/schema";
+import type { CancelExpense, CreateTreasuryAccount, ExpenseDto, RecordExpense, TransferDto, TreasuryAccountDto } from "@/modules/finance/schema";
 
 type Meta = { mutationId: string; deviceCreatedAt: Date };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -69,6 +70,19 @@ export async function setDefaultTreasuryAccount(ctx: TenantContext, id: unknown)
 
 const treasuryOf = (tx: Tx, ctx: TenantContext, id: string) =>
   tx.treasuryAccount.findFirst({ where: { id, organizationId: ctx.organizationId } }).then((a) => a && { id: a.id, kind: a.kind as TreasuryKind });
+
+/**
+ * SPEC-finance §9 "Cash box or bank account on the forms" (T132): the account chosen on a sale, purchase, payment or
+ * wages form, checked before the module that owns the record writes it (the app's sync registry chains the two). Only
+ * who holds the accounts on the phone (`money.read`) chooses; it is this organisation's and of the kind the payment
+ * method moves (`kind`: null when it moves none, as credit).
+ */
+export async function checkTreasuryChoice(tx: Tx, ctx: TenantContext, id: string, kind: TreasuryKind | null): Promise<Result<void, "FORBIDDEN" | "NOT_FOUND" | "TREASURY_ACCOUNT_MISMATCH">> {
+  if (!can(ctx, "money.read")) return fail("FORBIDDEN");
+  const account = await treasuryOf(tx, ctx, id);
+  if (!account) return fail("NOT_FOUND");
+  return account.kind === kind ? ok(undefined) : fail("TREASURY_ACCOUNT_MISMATCH");
+}
 
 /**
  * Posts a farm-side record's entries in the same transaction, into the first open month when its month is locked. The
@@ -255,8 +269,11 @@ export async function attachExpenseReceipt(ctx: TenantContext, expenseId: string
   return inTx ? attach(inTx) : db.$transaction(attach); // inTx: the upload's own transaction
 }
 
-/** FN6, applied by the sync push: cash deposited in the bank, cash withdrawn, or between two accounts, through 5115. */
-export async function recordTransfer(tx: Tx, ctx: TenantContext, cmd: z.output<typeof RecordTransfer>, meta: Meta, clock: Clock = systemClock) {
+/**
+ * FN6, applied by the sync push: cash deposited in the bank, cash withdrawn, or between two accounts, through 5115.
+ * `meta`: none when /treasury's form sends it (recordTransferOnline).
+ */
+export async function recordTransfer(tx: Tx, ctx: TenantContext, cmd: z.output<typeof RecordTransfer>, meta: Partial<Meta>, clock: Clock = systemClock) {
   if ((await tx.treasuryTransfer.count({ where: { id: cmd.id } })) > 0) return fail("ALREADY_EXISTS");
   if (inFuture(cmd.day, clock)) return fail("DAY_IN_FUTURE");
   if (cmd.fromId === cmd.toId) return fail("INVALID_INPUT");
@@ -269,6 +286,17 @@ export async function recordTransfer(tx: Tx, ctx: TenantContext, cmd: z.output<t
   await recordChange(tx, ctx, "transfer", transfer.id, transfer);
   await audit(tx, ctx, { entity: "TreasuryTransfer", entityId: transfer.id, action: "create", after: transfer, ...meta });
   return ok(undefined);
+}
+
+/**
+ * FN6 from /treasury's form (T137): the transfer `finance.recordTransfer` applies, checked as the sync push checks it
+ * (`finance.record`, the same schema), in one transaction that a refusal rolls back. Owner, manager.
+ */
+export async function recordTransferOnline(ctx: TenantContext, input: unknown, clock: Clock = systemClock): Promise<Result<void>> {
+  if (!can(ctx, "finance.record")) return fail("FORBIDDEN");
+  const cmd = RecordTransfer.safeParse(input);
+  if (!cmd.success) return fail("INVALID_INPUT");
+  return atomically((tx) => recordTransfer(tx, ctx, cmd.data, {}, clock));
 }
 
 export type TreasuryOverview = {
@@ -292,7 +320,11 @@ export type TreasuryOverview = {
     creditCentimes: bigint;
     receipt?: string | null;
   }[];
+  // FN6 (T137): the latest transfers between two accounts, whatever the month, newest first (a table's page)
+  transfers: { id: string; day: string; fromId: string; toId: string; amountCentimes: bigint }[];
 };
+
+const RECENT_TRANSFERS = 25; // /treasury's TABLE_PAGE (src/components/paging.ts), which a module can't import
 
 /**
  * FN10: Σdebit − Σcredit on 5141 / 5161 since the books began, per bank account or cash box, and under null the lines
@@ -319,7 +351,7 @@ export async function treasuryOverview(ctx: TenantContext, month: string): Promi
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return fail("INVALID_INPUT");
   await catchUpBooks(ctx); // §9
   const org = { organizationId: ctx.organizationId };
-  const [accounts, defaults, balance, tags, lines] = await Promise.all([
+  const [accounts, defaults, balance, tags, lines, transfers] = await Promise.all([
     db.treasuryAccount.findMany({ where: org, orderBy: { name: "asc" } }),
     defaultTreasuryAccounts(db, ctx),
     treasuryBalances(ctx),
@@ -329,6 +361,7 @@ export async function treasuryOverview(ctx: TenantContext, month: string): Promi
       include: { entry: { select: { day: true, journal: true, label: true, sourceModule: true, sourceId: true, lines: { select: { account: true } } } } },
       orderBy: [{ entry: { day: "asc" } }, { entry: { createdAt: "asc" } }],
     }),
+    db.treasuryTransfer.findMany({ where: org, orderBy: [{ day: "desc" }, { createdAt: "desc" }], take: RECENT_TRANSFERS }),
   ]);
   // An expense's entries carry its id; a rule's key (asset:<id>:acq, FC1) isn't a uuid and has no receipt here.
   const sourceIds = lines.flatMap((l) => (l.entry.sourceModule === "finance" && l.entry.sourceId && UUID.test(l.entry.sourceId) ? [l.entry.sourceId] : []));
@@ -353,6 +386,7 @@ export async function treasuryOverview(ctx: TenantContext, month: string): Promi
       creditCentimes: l.creditCentimes,
       receipt: l.entry.sourceId ? receipt.get(l.entry.sourceId) : undefined,
     })),
+    transfers: transfers.map((x) => ({ id: x.id, day: x.day.toISOString().slice(0, 10), fromId: x.fromId, toId: x.toId, amountCentimes: x.amountCentimes })),
   });
 }
 

@@ -79,4 +79,5 @@ export const SaveLabourRules = z.object({
   monthlyCapCentimes: centimes.nullable(),
 });
 export const ValidatePay = z.object({ farmId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
-export const PayWages = z.object({ farmId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), day: z.iso.date(), paidFrom: z.enum(PAY_FROM) });
+// treasuryId: SPEC-finance §9 "Cash box or bank account on the forms" (T132); null, or absent from an older phone: the default
+export const PayWages = z.object({ farmId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), day: z.iso.date(), paidFrom: z.enum(PAY_FROM), treasuryId: z.uuid().nullable().default(null) });

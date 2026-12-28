@@ -21,20 +21,31 @@ describe("dead-bird disposal", () => {
     expect(checkManure({ destination: "stored" }).ok).toBe(true);
   });
 
-  it("puts each day's dead and culled birds next to the birds disposed, newest day first", () => {
+  it("puts each day's dead and culled birds next to the birds disposed, newest day first, and each batch's (BS6, T138)", () => {
     const mortality = [
-      { day: "2026-11-04", birds: 7 },
-      { day: "2026-11-05", birds: 4 },
-      { day: "2026-11-05", birds: 2 }, // another batch of the farm, same day
+      { day: "2026-11-04", batchId: "b1", birds: 7 },
+      { day: "2026-11-05", batchId: "b1", birds: 4 },
+      { day: "2026-11-05", batchId: "b2", birds: 2 }, // another batch of the farm, same day
     ];
     const disposals = [
-      { day: "2026-11-05", birds: 6 },
-      { day: "2026-11-03", birds: 5 },
+      { day: "2026-11-05", batchId: "b1", birds: 4 },
+      { day: "2026-11-05", batchId: null, birds: 2 }, // no batch given: counts on the day only
+      { day: "2026-11-03", batchId: "b2", birds: 5 },
     ];
     expect(disposalGaps(mortality, disposals)).toEqual([
-      { day: "2026-11-05", dead: 6, disposed: 6, gap: 0 },
-      { day: "2026-11-04", dead: 7, disposed: 0, gap: 7 },
-      { day: "2026-11-03", dead: 0, disposed: 5, gap: -5 },
+      {
+        day: "2026-11-05",
+        dead: 6,
+        disposed: 6,
+        gap: 0,
+        batches: [
+          { batchId: "b1", dead: 4, disposed: 4, gap: 0 },
+          { batchId: "b2", dead: 2, disposed: 0, gap: 2 },
+          { batchId: null, dead: 0, disposed: 2, gap: -2 },
+        ],
+      },
+      { day: "2026-11-04", dead: 7, disposed: 0, gap: 7, batches: [{ batchId: "b1", dead: 7, disposed: 0, gap: 7 }] },
+      { day: "2026-11-03", dead: 0, disposed: 5, gap: -5, batches: [{ batchId: "b2", dead: 0, disposed: 5, gap: -5 }] },
     ]);
   });
 });

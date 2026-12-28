@@ -5,7 +5,7 @@ import { supplierDues } from "@/modules/inventory/domain/suppliers";
 import { issuedOfOrg } from "@/modules/inventory/infrastructure/repository";
 import type { IssuedDebitDto, PurchaseDto, SupplierPaymentDto } from "@/modules/inventory/shared";
 
-export type PurchaseChange = { version: bigint; id: string; farmId: string; day: FarmDay; itemKind: string; amountCentimes: bigint; paidCentimes: bigint; vatCentimes: bigint; paidMethod: string };
+export type PurchaseChange = { version: bigint; id: string; farmId: string; day: FarmDay; itemKind: string; amountCentimes: bigint; paidCentimes: bigint; vatCentimes: bigint; paidMethod: string; treasuryId: string | null };
 
 /** FN7, SPEC-finance §9 "Cancelled records": a purchase cancelled since; finance reverses its standing entry. */
 export type Voided = { version: bigint; voided: string };
@@ -21,7 +21,7 @@ export async function purchasesChangedSince(tx: Tx, ctx: TenantContext, after: b
     orderBy: { version: "asc" },
     take: limit,
   });
-  const purchases = changes.filter((c) => c.data !== null).map((c) => c.data as unknown as PurchaseDto & Required<Omit<PurchaseDto, "vatCentimes" | "paidMethod">>);
+  const purchases = changes.filter((c) => c.data !== null).map((c) => c.data as unknown as PurchaseDto & Required<Omit<PurchaseDto, "vatCentimes" | "paidMethod" | "treasuryId">>);
   const items = await tx.stockItem.findMany({ where: { organizationId: ctx.organizationId, id: { in: purchases.map((p) => p.stockItemId) } } });
   const kindOf = new Map(items.map((i) => [i.id, i.kind]));
   const out = changes.map(({ version, entityId, data }): PurchaseChange | Voided => {
@@ -37,6 +37,7 @@ export async function purchasesChangedSince(tx: Tx, ctx: TenantContext, after: b
       paidCentimes: BigInt(p.paidCentimes),
       vatCentimes: BigInt(p.vatCentimes ?? 0), // absent before T39
       paidMethod: p.paidMethod ?? "cash", // absent before purchases had one: cash, as they were posted
+      treasuryId: p.treasuryId ?? null, // T132: absent before, the default
     };
   });
   return { items: out, readTo: changes.at(-1)?.version ?? after };

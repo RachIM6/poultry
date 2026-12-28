@@ -58,8 +58,9 @@ export async function cancelSale(tx: Tx, ctx: TenantContext, cmd: z.infer<typeof
 }
 
 /**
- * A sale's prices and VAT corrected (a typo: 145,00 for 14,50 a kg); quantities, buyer, day and payment stay (else:
- * cancel and type it again). Also on a closed batch: no bird moves. Refused when the new amount is below what was paid
+ * A sale's prices and VAT corrected (a typo: 145,00 for 14,50 a kg), and the cash box or bank account its payment went
+ * through (T132: absent keeps it; finance checks it first, in the app's sync registry); quantities, buyer, day and payment
+ * method stay (else: cancel and type it again). Also on a closed batch: no bird moves. Refused when the new amount is below what was paid
  * at the sale, or below what the buyer's later payments already cover; more credit goes through the buyer's block and
  * limit as a new sale's (FN12).
  */
@@ -84,10 +85,11 @@ export async function correctSale(tx: Tx, ctx: TenantContext, cmd: z.infer<typeo
     vatCentimes: String(vat),
     lines: priced.value.lines,
     creditApproval: decided?.value.creditApproval ?? before.creditApproval,
+    treasuryId: cmd.treasuryId === undefined ? before.treasuryId : cmd.treasuryId,
   };
   await savePrices(tx, ctx, after);
   await recordChange(tx, ctx, "sale", after.id, after);
-  const money = (s: Required<SaleDto>) => ({ pricePerKgCentimes: s.pricePerKgCentimes, amountCentimes: s.amountCentimes, vatCentimes: s.vatCentimes, lines: s.lines, creditApproval: s.creditApproval });
+  const money = (s: Required<SaleDto>) => ({ pricePerKgCentimes: s.pricePerKgCentimes, amountCentimes: s.amountCentimes, vatCentimes: s.vatCentimes, lines: s.lines, creditApproval: s.creditApproval, treasuryId: s.treasuryId });
   await audit(tx, ctx, { entity: "Sale", entityId: after.id, action: "correct", before: money(before), after: money(after), ...meta });
   if (decided?.value.creditApproval === "pending") await askOwnerToApprove(tx, ctx, before.buyerId!, amountCentimes - paid, decided.value.terms!.creditLimitCentimes!, clock);
   return ok(undefined);

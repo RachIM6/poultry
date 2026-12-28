@@ -1,22 +1,27 @@
 import type { z } from "zod";
+import type { Tx } from "@/lib/db";
+import type { TenantContext } from "@/lib/tenant";
 import { defineMutation, Rejection, type MutationHandler, type SyncRegistry } from "@/lib/sync/server";
 import { PULL_VIEWS } from "@/lib/sync/views";
 import { eggsSync } from "@/modules/eggs";
 import { biosecuritySync, checkReopenCleanout } from "@/modules/biosecurity";
 import { documentsSync } from "@/modules/documents";
 import { farmRegistrySync } from "@/modules/farm-registry";
-import { financeSync, reopenBatchBooks } from "@/modules/finance";
+import { checkTreasuryChoice, financeSync, reopenBatchBooks, treasuryKindOfMethod } from "@/modules/finance";
 import { climateSync } from "@/modules/climate";
 import { flockSync } from "@/modules/flock";
 import { FLOCK_MUTATIONS, type CorrectPlacement, type ReopenBatch } from "@/modules/flock/schema";
 import { healthSync, moveWithPlacement } from "@/modules/health";
 import { inventorySync } from "@/modules/inventory";
+import { INVENTORY_MUTATIONS as I } from "@/modules/inventory/schema";
 import { marketPricesSync } from "@/modules/market-prices";
 import { notificationsSync } from "@/modules/notifications";
 import { planningSync } from "@/modules/planning";
 import { referenceDataSync } from "@/modules/reference-data";
-import { salesSync } from "@/modules/sales";
+import { findSale, salesSync } from "@/modules/sales";
+import { SALES_MUTATIONS as S } from "@/modules/sales/schema";
 import { workforceSync } from "@/modules/workforce";
+import { WORKFORCE_MUTATIONS as W } from "@/modules/workforce/schema";
 
 // Every offline mutation and synced entity, from the modules' index.ts.
 const modules: SyncRegistry[] = [farmRegistrySync, referenceDataSync, notificationsSync, inventorySync, flockSync, eggsSync, healthSync, salesSync, financeSync, workforceSync, climateSync, marketPricesSync, planningSync, biosecuritySync, documentsSync];
@@ -54,8 +59,44 @@ const reopenBatch = defineMutation({
   },
 });
 
+// SPEC-finance §9 "Cash box or bank account on the forms" (T132): a sale, purchase or payment names the cash box or bank
+// account its money went through. Sales, inventory and workforce can't see finance, so finance checks the account here
+// first, in the same transaction: refused, nothing is written. `kindOf`: the kind the payment method moves, or
+// undefined to leave the refusal to the module (a sale that isn't there).
+type Kind = ReturnType<typeof treasuryKindOfMethod> | undefined;
+const withTreasury = <P extends { treasuryId?: string | null }>(handler: MutationHandler<never>, kindOf: (tx: Tx, ctx: TenantContext, cmd: P) => Kind | Promise<Kind>) => {
+  const inner = handler as unknown as MutationHandler<P>;
+  return defineMutation({
+    ...inner,
+    async apply(tx, ctx, cmd, meta) {
+      const kind = cmd.treasuryId ? await kindOf(tx, ctx, cmd) : undefined;
+      if (cmd.treasuryId && kind !== undefined) {
+        const checked = await checkTreasuryChoice(tx, ctx, cmd.treasuryId, kind);
+        if (!checked.ok) return checked;
+      }
+      return inner.apply(tx, ctx, cmd, meta);
+    },
+  });
+};
+type Method = { treasuryId?: string | null; paymentMethod?: string; method?: string; paidMethod?: string; paidFrom?: string };
+const received = (_tx: Tx, _ctx: TenantContext, c: Method) => treasuryKindOfMethod(c.paymentMethod ?? c.method ?? "");
+const paidOut = (_tx: Tx, _ctx: TenantContext, c: Method) => treasuryKindOfMethod(c.paidMethod ?? c.method ?? c.paidFrom ?? "", true);
+const treasuryChosen = {
+  [S.recordSale]: withTreasury(salesSync.mutations[S.recordSale], received),
+  [S.recordEggSale]: withTreasury(salesSync.mutations[S.recordEggSale], received),
+  [S.recordHeadSale]: withTreasury(salesSync.mutations[S.recordHeadSale], received),
+  [S.recordPayment]: withTreasury(salesSync.mutations[S.recordPayment], received),
+  [S.correctSale]: withTreasury(salesSync.mutations[S.correctSale], async (tx, ctx, c: { saleId: string; treasuryId?: string | null }) => {
+    const sale = await findSale(tx, ctx, c.saleId);
+    return sale ? treasuryKindOfMethod(sale.paymentMethod) : undefined;
+  }),
+  [I.recordPurchase]: withTreasury(inventorySync.mutations[I.recordPurchase], paidOut),
+  [I.recordSupplierPayment]: withTreasury(inventorySync.mutations[I.recordSupplierPayment], paidOut),
+  [W.payWages]: withTreasury(workforceSync.mutations[W.payWages], paidOut), // cash or bank: as paid out
+};
+
 export const registry: SyncRegistry = {
-  mutations: { ...Object.assign({}, ...modules.map((m) => m.mutations)), [FLOCK_MUTATIONS.correctPlacement]: correctPlacement, [FLOCK_MUTATIONS.reopenBatch]: reopenBatch },
+  mutations: { ...Object.assign({}, ...modules.map((m) => m.mutations)), [FLOCK_MUTATIONS.correctPlacement]: correctPlacement, [FLOCK_MUTATIONS.reopenBatch]: reopenBatch, ...treasuryChosen },
   entities: Object.assign({}, ...modules.map((m) => m.entities)),
   views: PULL_VIEWS, // SPEC-m5 PA4, PA5 (ADR-013)
 };

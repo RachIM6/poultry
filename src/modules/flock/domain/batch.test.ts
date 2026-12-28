@@ -103,11 +103,20 @@ describe("every production type (SPEC-m3 B7, B8)", () => {
   });
 
   it("lets a turkey batch of one sex join the other sex's, nothing more (SPEC-m3 B9)", () => {
-    expect(canJoinHouse("turkey", [{ species: "turkey", sex: "female" }], "male").ok).toBe(true);
-    expect(canJoinHouse("turkey", [{ species: "turkey", sex: "female" }], "female").ok).toBe(false);
-    expect(canJoinHouse("turkey", [{ species: "turkey", sex: "female" }, { species: "turkey", sex: "male" }], "male").ok).toBe(false);
-    expect(canJoinHouse("turkey", [{ species: "turkey" }], "male").ok).toBe(false); // a mixed batch is already there
-    expect(canJoinHouse("turkey", [{ species: "turkey", sex: "female" }]).ok).toBe(false);
+    const hens = { species: "turkey" as const, sex: "female" as const, placedOn: "2026-10-01" };
+    expect(canJoinHouse("turkey", [hens], "male", "2026-10-01").ok).toBe(true);
+    expect(canJoinHouse("turkey", [hens], "female", "2026-10-01").ok).toBe(false);
+    expect(canJoinHouse("turkey", [hens, { ...hens, sex: "male" }], "male", "2026-10-01").ok).toBe(false);
+    expect(canJoinHouse("turkey", [{ species: "turkey", placedOn: "2026-10-01" }], "male", "2026-10-01").ok).toBe(false); // a mixed batch is already there
+    expect(canJoinHouse("turkey", [hens], "mixed", "2026-10-01").ok).toBe(false);
+  });
+
+  it("pairs the two sexes of one placement only: same placement day (SPEC-m3 B8, B9; T138)", () => {
+    const hens = { species: "turkey" as const, sex: "female" as const, placedOn: "2026-10-01" };
+    expect(canJoinHouse("turkey", [hens], "male", "2026-10-22")).toEqual({ ok: false, error: "PAIR_NOT_SAME_DAY" }); // three weeks later
+    expect(canJoinHouse("turkey", [hens], "male", "2026-09-30")).toEqual({ ok: false, error: "PAIR_NOT_SAME_DAY" });
+    expect(canJoinHouse("turkey", [hens], "male")).toEqual({ ok: false, error: "PAIR_NOT_SAME_DAY" }); // no day given: never paired
+    expect(canJoinHouse("turkey", [hens], "female", "2026-10-22")).toEqual({ ok: false, error: "HOUSE_HAS_OPEN_BATCH" }); // not a pair at all
     expect(Batch.place({ ...placement, sex: "male" }, day("2026-10-14"))).toEqual({ ok: false, error: "INVALID_INPUT" }); // broilers aren't sexed
     expect(Batch.place({ ...placement, species: "turkey", sex: "male" }, day("2026-10-14")).ok).toBe(true);
   });

@@ -83,6 +83,7 @@ describe("one cost per kg for a closed batch (SPEC-finance FN13, §9)", () => {
     const report = buildBatchReport({ batch, today: "2026-11-24" as FarmDay, batches: [batch], entries: [], weighings: [], sold: [], vaccinations: [], treatments: [], results: dtos, standardAt: null });
     expect(report.money?.costPerKgCentimes).toBe("408");
     expect(report.comparison.map((c) => c.costPerKgCentimes)).toEqual(["408"]);
+    expect(report.salePricePerKgCentimes).toBe("1500"); // RP3's average price (T138): 30 000 DH over 2 000 kg
   });
 
   it("gives a worker no money, and a signed-out request nothing", async () => {

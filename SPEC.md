@@ -62,7 +62,7 @@ pnpm build                     # production build
 src/
   app/[locale]/...        pages (UI routes), one folder per area
   app/api/sync/...        sync push / pull endpoints
-  app/api/auth/...        OTP request / verify / logout
+  app/api/auth/...        sign-up / sign-in with a password (I1, ADR-015) / logout / password reset; OTP request / verify off (AUTH_SMS_ENABLED)
   modules/<module-id>/    one folder per capability-map module (layout: ADR-008, skill poultry-ddd)
     index.ts              server API: with schema.ts and shared.ts, the only files other modules may import (ADR-008, ADR-009)
     schema.ts             Zod schemas + mutation types (shared client/server)
@@ -266,7 +266,7 @@ These are the testable requirements per module id for M1. They become `SPEC-<id>
    - First load of the app shell is **≤ 200 KB of JS** (compressed). Measured in the build output.
    - Daily-entry screen is **interactive in under 3 s** on a mid-range Android with Chrome, with "Fast 4G" throttling. Measured with Lighthouse.
    - Fully offline after the first load.
-4. **Security:** the OTP limits, session cookie flags (httpOnly, Secure, SameSite=Lax) and tenant-isolation tests all pass. A security review (`security-and-hardening`) has no open high findings.
+4. **Security:** the login limits (sign-in and sign-up rate limits, adaptive captcha: I1, ADR-015), session cookie flags (httpOnly, Secure, SameSite=Lax) and tenant-isolation tests all pass. A security review (`security-and-hardening`) has no open high findings.
 5. **i18n:** 0 missing keys in `ar` or `fr` (checked in CI). No layout breaks in RTL on the M1 screens (visual check at the checkpoint).
 
 ## 10. Open questions

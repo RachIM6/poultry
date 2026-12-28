@@ -37,7 +37,7 @@ export const inventorySync: SyncRegistry = {
     stockItem: (_ctx, data: StockItemDto) => data,
     movement: (_ctx, data: MovementDto) => data,
     purchase: (ctx, data: PurchaseDto) => withoutMoney(ctx, data, PURCHASE_MONEY), // prices, amounts, credit
-    supplierPayment: (ctx, data: SupplierPaymentDto) => withoutMoney(ctx, data, ["amountCentimes", "method", "instrument"]),
+    supplierPayment: (ctx, data: SupplierPaymentDto) => withoutMoney(ctx, data, ["amountCentimes", "method", "instrument", "treasuryId"]),
     issuedDebit: (ctx, data: IssuedDebitDto) => (can(ctx, "money.read") ? data : undefined), // FN11: how suppliers were paid
   },
 };

@@ -107,8 +107,10 @@ describe("batch placement (SPEC B1)", () => {
     await db.strain.create({ data: { id: "but-6", name: "BUT 6", productionTypes: ["turkey"] } });
     const turkeys = (sex: string) => placement(houses.b1, { species: "turkey", strainId: "but-6", sex, chicksPlaced: 1500, deadOnArrival: 0 });
     const [hens, toms] = [turkeys("female"), turkeys("male")];
-    expect(await statuses(b, [m(M.placeBatch, hens), m(M.placeBatch, toms), m(M.placeBatch, turkeys("male")), m(M.placeBatch, turkeys("mixed"))])).toEqual([
+    const later = { ...turkeys("male"), placedOn: "2026-11-04" }; // three weeks after the hens: not their pair (B8, T138)
+    expect(await statuses(b, [m(M.placeBatch, hens), m(M.placeBatch, later), m(M.placeBatch, toms), m(M.placeBatch, turkeys("male")), m(M.placeBatch, turkeys("mixed"))])).toEqual([
       "applied",
+      "errors.PAIR_NOT_SAME_DAY",
       "applied",
       "errors.HOUSE_HAS_OPEN_BATCH",
       "errors.HOUSE_HAS_OPEN_BATCH",

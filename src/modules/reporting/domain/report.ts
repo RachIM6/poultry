@@ -1,4 +1,5 @@
 import type { FarmDay } from "@/lib/kernel/farm-day";
+import { divHalfUp } from "@/lib/kernel/money";
 import { batchKpis, birdsPlaced, birdsStarted, shownFcrEpef, versusStandard, type BatchDto, type DailyEntryDto, type SoldBirdsDto, type WeighingDto } from "@/modules/flock/shared";
 import type { TreatmentDto, VaccinationDto } from "@/modules/health/shared";
 
@@ -53,6 +54,16 @@ function figures(b: BatchDto, i: Pick<Input, "entries" | "weighings" | "sold" | 
   };
 }
 
+/**
+ * RP3 "sales (birds, kg, average price)" (T138): finance's sales of the batch ÷ the kg sold, centimes half up, as FN13's
+ * price per kg on /results. Null without the money right (no result), with no kg sold, or for a laying flock, whose
+ * sales hold its eggs (decided default, to review).
+ */
+function salePricePerKg(batch: BatchDto, r: ResultRow | null): string | null {
+  if (!r || r.soldGrams <= 0 || batch.species === "layer") return null;
+  return String(divHalfUp(BigInt(r.salesCentimes) * 1000n, BigInt(r.soldGrams)));
+}
+
 export function buildBatchReport(i: Input) {
   const { batch } = i;
   const result = (id: string) => i.results?.find((r) => r.id === id) ?? null;
@@ -73,6 +84,7 @@ export function buildBatchReport(i: Input) {
       lastWithdrawalEnd: treatments.map((t) => t.withdrawalEndsOn).sort().at(-1) ?? null,
     },
     money: result(batch.id),
+    salePricePerKgCentimes: salePricePerKg(batch, result(batch.id)),
     // FN13's comparison: this batch and the same farm's earlier closed ones of its production type (as D2), newest first.
     comparison: i.batches
       .filter((b) => b.farmId === batch.farmId && b.species === batch.species && b.placedOn <= batch.placedOn && (b.id === batch.id || b.status === "closed"))

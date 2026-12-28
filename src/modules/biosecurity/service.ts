@@ -2,7 +2,8 @@ import type { Disposal, ManureRemoval, RodentCheck, Visit } from "@/generated/pr
 import { audit } from "@/lib/audit";
 import { db, type Tx } from "@/lib/db";
 import { fail, ok, type Result } from "@/lib/kernel/result";
-import type { FarmDay } from "@/lib/kernel/farm-day";
+import { systemClock } from "@/lib/kernel/clock";
+import { latestRecordableDay, type FarmDay } from "@/lib/kernel/farm-day";
 import { can, withoutMoney } from "@/lib/permissions";
 import { defineMutation, recordChange, type SyncRegistry } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
@@ -75,6 +76,8 @@ const manureDto = (m: ManureRemoval): ManureRemovalDto => ({
 });
 /** T135: a removal's money as stored (none: null). */
 const manureColumns = (m: ManureRemovalDto) => ({ amountCentimes: m.amountCentimes ? BigInt(m.amountCentimes) : null, paymentMethod: m.paymentMethod ?? null, treasuryId: m.treasuryId ?? null });
+// T135: a removal may be a sale in the books, its day a posting day: never in the future (as the sales module)
+const inFuture = (d: string) => d > latestRecordableDay(systemClock);
 /** SPEC I5: a role without money.read never types a removal's money, not even to clear it. */
 const typesMoney = (ctx: TenantContext, fields: object) => !can(ctx, "money.read") && MANURE_MONEY.some((k) => (fields as Record<string, unknown>)[k] !== undefined);
 const rodentDto = (r: RodentCheck): RodentCheckDto => ({ id: r.id, farmId: r.farmId, houseId: r.houseId, day: dayOf(r.day), action: r.action as RodentCheckDto["action"], product: r.product, proofFileId: r.proofFileId });
@@ -136,6 +139,7 @@ export const biosecuritySync: SyncRegistry = {
       action: "biosecurity.record",
       async apply(tx, ctx, fields: ManureRemovalDto, meta) {
         if (typesMoney(ctx, fields)) return fail("FORBIDDEN");
+        if (inFuture(fields.day)) return fail("DAY_IN_FUTURE");
         const sale = manureSale({ ...fields, spreadDeclared: fields.spreadDeclared ?? false });
         if (!sale.ok) return sale;
         const dto = sale.value;
@@ -239,7 +243,10 @@ export const biosecuritySync: SyncRegistry = {
         const row = await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId } });
         if (!row) return fail("NOT_FOUND");
         if (typesMoney(ctx, changes)) return fail("FORBIDDEN");
+        if (changes.day && inFuture(changes.day)) return fail("DAY_IN_FUTURE");
         const before = manureDto(row);
+        // T135: once priced, the destination and the day move the books: only a money role may change them
+        if (row.amountCentimes !== null && !can(ctx, "money.read") && ((changes.destination ?? before.destination) !== before.destination || (changes.day ?? before.day) !== before.day)) return fail("FORBIDDEN");
         const sale = manureSale({ ...before, ...changes }); // T135: money only on a sale; changed from `sold`, it goes
         if (!sale.ok) return sale;
         const dto = sale.value;
@@ -345,8 +352,7 @@ export async function manureSalesChangedSince(tx: Tx, ctx: TenantContext, after:
   return { items, readTo: changes.at(-1)?.version ?? after };
 }
 
-/** For the app's sync registry (T132's account check on a correction): the removal's payment method; undefined: not this organisation's. */
-export async function manurePaymentMethod(tx: Tx, ctx: TenantContext, id: string): Promise<string | null | undefined> {
-  const r = await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { paymentMethod: true } });
-  return r ? r.paymentMethod : undefined;
+/** For the app's sync registry (T132's account check on a correction): the removal's method and account; undefined: not this organisation's. */
+export async function manurePayment(tx: Tx, ctx: TenantContext, id: string): Promise<{ paymentMethod: string | null; treasuryId: string | null } | undefined> {
+  return (await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { paymentMethod: true, treasuryId: true } })) ?? undefined;
 }

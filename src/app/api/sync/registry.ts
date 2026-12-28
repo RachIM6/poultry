@@ -4,7 +4,7 @@ import type { TenantContext } from "@/lib/tenant";
 import { defineMutation, Rejection, type MutationHandler, type SyncRegistry } from "@/lib/sync/server";
 import { PULL_VIEWS } from "@/lib/sync/views";
 import { eggsSync } from "@/modules/eggs";
-import { biosecuritySync, checkReopenCleanout, manurePaymentMethod } from "@/modules/biosecurity";
+import { biosecuritySync, checkReopenCleanout, manurePayment } from "@/modules/biosecurity";
 import { BIOSECURITY_MUTATIONS as B } from "@/modules/biosecurity/schema";
 import { documentsSync } from "@/modules/documents";
 import { farmRegistrySync } from "@/modules/farm-registry";
@@ -65,16 +65,17 @@ const reopenBatch = defineMutation({
 // first, in the same transaction: refused, nothing is written. `kindOf`: the kind the payment method moves, or
 // undefined to leave the refusal to the module (a sale that isn't there). `idOf`: where the command carries the account.
 type Kind = ReturnType<typeof treasuryKindOfMethod> | undefined;
+type Id = string | null | undefined;
 const withTreasury = <P extends object>(
   handler: MutationHandler<never>,
   kindOf: (tx: Tx, ctx: TenantContext, cmd: P) => Kind | Promise<Kind>,
-  idOf: (cmd: P) => string | null | undefined = (cmd) => (cmd as { treasuryId?: string | null }).treasuryId,
+  idOf: (cmd: P, tx: Tx, ctx: TenantContext) => Id | Promise<Id> = (cmd) => (cmd as { treasuryId?: string | null }).treasuryId,
 ) => {
   const inner = handler as unknown as MutationHandler<P>;
   return defineMutation({
     ...inner,
     async apply(tx, ctx, cmd, meta) {
-      const treasuryId = idOf(cmd);
+      const treasuryId = await idOf(cmd, tx, ctx);
       const kind = treasuryId ? await kindOf(tx, ctx, cmd) : undefined;
       if (treasuryId && kind !== undefined) {
         const checked = await checkTreasuryChoice(tx, ctx, treasuryId, kind);
@@ -87,6 +88,15 @@ const withTreasury = <P extends object>(
 type Method = { treasuryId?: string | null; paymentMethod?: string; method?: string; paidMethod?: string; paidFrom?: string };
 const received = (_tx: Tx, _ctx: TenantContext, c: Method) => treasuryKindOfMethod(c.paymentMethod ?? c.method ?? "");
 const paidOut = (_tx: Tx, _ctx: TenantContext, c: Method) => treasuryKindOfMethod(c.paidMethod ?? c.method ?? c.paidFrom ?? "", true);
+type ManureEdit = { id: string; changes: { paymentMethod?: string | null; treasuryId?: string | null } };
+const manurePaymentAfter = async (tx: Tx, ctx: TenantContext, { id, changes }: ManureEdit) => {
+  if (changes.paymentMethod === undefined && changes.treasuryId === undefined) return undefined; // the money's account untouched
+  const stored = await manurePayment(tx, ctx, id);
+  return stored && {
+    paymentMethod: changes.paymentMethod === undefined ? stored.paymentMethod : changes.paymentMethod,
+    treasuryId: changes.treasuryId === undefined ? stored.treasuryId : changes.treasuryId,
+  };
+};
 const treasuryChosen = {
   [S.recordSale]: withTreasury(salesSync.mutations[S.recordSale], received),
   [S.recordEggSale]: withTreasury(salesSync.mutations[S.recordEggSale], received),
@@ -99,15 +109,16 @@ const treasuryChosen = {
   [I.recordPurchase]: withTreasury(inventorySync.mutations[I.recordPurchase], paidOut),
   [I.recordSupplierPayment]: withTreasury(inventorySync.mutations[I.recordSupplierPayment], paidOut),
   [W.payWages]: withTreasury(workforceSync.mutations[W.payWages], paidOut), // cash or bank: as paid out
-  // T135: a manure sale's money, received at once; a correction's account against the method it now has
+  // T135: a manure sale's money, received at once
   [B.recordManure]: withTreasury(biosecuritySync.mutations[B.recordManure], received),
+  // a correction of the method or of the account: the account the removal will have, against the method it will have
   [B.editManure]: withTreasury(
     biosecuritySync.mutations[B.editManure],
-    async (tx, ctx, c: { id: string; changes: { paymentMethod?: string | null; treasuryId?: string | null } }) => {
-      const method = c.changes.paymentMethod ?? (await manurePaymentMethod(tx, ctx, c.id));
-      return method === undefined ? undefined : treasuryKindOfMethod(method ?? "");
+    async (tx, ctx, c: ManureEdit) => {
+      const after = await manurePaymentAfter(tx, ctx, c);
+      return after && treasuryKindOfMethod(after.paymentMethod ?? "");
     },
-    (c) => c.changes.treasuryId,
+    async (c, tx, ctx) => (await manurePaymentAfter(tx, ctx, c))?.treasuryId,
   ),
 };
 

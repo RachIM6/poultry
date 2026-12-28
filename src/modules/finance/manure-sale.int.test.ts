@@ -133,14 +133,46 @@ describe("manure sold: its money recorded and posted (SPEC-m2-compliance BS7, SP
     await postPending(a);
     expect((await posted(idOf(sold))).slice(6).map((l) => l[4])).toEqual([null, ids.bankB, ids.bankA, null]);
 
-    // a worker may change the destination (the compliance record): the sale's money goes, its entry is reversed
-    expect(await statuses(worker(), edit(idOf(sold), { destination: "given" }))).toEqual(["applied"]);
+    // changed from sold (by an owner or a manager: a worker is refused, see below), the money goes, its entry is reversed
+    expect(await statuses(a, edit(idOf(sold), { destination: "given" }))).toEqual(["applied"]);
     await postPending(a);
     expect(await db.manureRemoval.findUniqueOrThrow({ where: { id: idOf(sold) } })).toMatchObject({ destination: "given", amountCentimes: null, paymentMethod: null, treasuryId: null });
     const lines = await posted(idOf(sold));
     expect(lines.slice(-2)).toEqual([["BQ", "71213", 160_000n, 0n, null], ["BQ", "5141", 0n, 160_000n, ids.bankA]]);
     const audit = await db.auditEvent.findFirstOrThrow({ where: { entityId: idOf(sold), action: "update" }, orderBy: { id: "desc" } }); // uuidv7: newest last
     expect(audit.after).toMatchObject({ destination: "given", amountCentimes: null, paymentMethod: null, treasuryId: null });
+  });
+
+  it("a worker can't move the books: no new destination nor day on a priced sale; the compliance fields stay correctable", async () => {
+    const sold = record(money);
+    expect(await statuses(a, sold)).toEqual(["applied"]);
+    await postPending(a);
+    const before = await posted(idOf(sold));
+    expect(await statuses(worker(), edit(idOf(sold), { destination: "given" }), edit(idOf(sold), { day: addFarmDays(today, -3) }))).toEqual(["errors.FORBIDDEN", "errors.FORBIDDEN"]);
+    expect(await statuses(worker(), edit(idOf(sold), { quantityKg: 4800, recipient: "Ferme Ait Ali" }))).toEqual(["applied"]);
+    await postPending(a);
+    expect(await db.manureRemoval.findUniqueOrThrow({ where: { id: idOf(sold) } })).toMatchObject({ destination: "sold", day: new Date(`${day}T00:00:00Z`), quantityKg: 4800, amountCentimes: 150_000n });
+    expect(await posted(idOf(sold))).toEqual(before);
+    // the same day, sent again, moves nothing: allowed; a removal with no amount: free to correct
+    expect(await statuses(worker(), edit(idOf(sold), { day, destination: "sold" }))).toEqual(["applied"]);
+    const unpriced = record();
+    expect(await statuses(worker(), unpriced, edit(idOf(unpriced), { destination: "given", day: addFarmDays(today, -3) }))).toEqual(["applied", "applied"]);
+  });
+
+  it("re-checks the account when only the payment method changes: a cash box never carries a transfer", async () => {
+    const sold = record({ amountCentimes: "30000", paymentMethod: "cash", treasuryId: ids.box2 });
+    expect(await statuses(a, sold)).toEqual(["applied"]);
+    expect(await statuses(a, edit(idOf(sold), { paymentMethod: "transfer" }))).toEqual(["errors.TREASURY_ACCOUNT_MISMATCH"]);
+    expect(await db.manureRemoval.findUniqueOrThrow({ where: { id: idOf(sold) } })).toMatchObject({ paymentMethod: "cash", treasuryId: ids.box2 });
+    expect(await statuses(a, edit(idOf(sold), { paymentMethod: "transfer", treasuryId: null }))).toEqual(["applied"]);
+    await postPending(a);
+    expect((await posted(idOf(sold))).slice(-2)).toEqual([["BQ", "5141", 30_000n, 0n, ids.bankA], ["BQ", "71213", 0n, 30_000n, null]]);
+  });
+
+  it("refuses a day in the future, on record and on correction", async () => {
+    const tomorrow = addFarmDays(today, 2);
+    const sold = record(money);
+    expect(await statuses(a, record({ day: tomorrow }), sold, edit(idOf(sold), { day: tomorrow }))).toEqual(["errors.DAY_IN_FUTURE", "applied", "errors.DAY_IN_FUTURE"]);
   });
 
   it("a correction of a locked month posts in the first open month", async () => {

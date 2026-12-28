@@ -197,7 +197,9 @@ Done 2026-12-28 (branch `feat/t135-manure-sale-money`). Decided defaults, to rev
 - **No VAT:** no spec or source in the repository states manure's VAT treatment.
 - **Not in a batch's result** (FN13 counts the sales module's sales; nothing says by-products count), though a removal may name its batch. It counts in the 5 M DH tracker (FN17 reads 712x).
 - **Received at once only** (cash or transfer): the recipient is free text, not a buyer, so no credit, cheque or bill.
-- **Changed from `sold`:** the server drops the money, whoever edits (the compliance record never depends on it); the audit keeps what was dropped.
+- **Changed from `sold`:** the server drops the money (the compliance record never depends on it); the audit keeps what was dropped. Once the removal carries an amount, only an owner or manager (`money.read`) may change its destination or its day, since both move the books: a worker's change is refused `FORBIDDEN`, nothing written, and shows in the phone's refused writes. A worker still corrects the quantity, the recipient and the other compliance fields; a removal with no amount stays free to correct. (Review of 2026-12-28.)
+- **Day:** the server refuses a removal or a correction dated after tomorrow on the farm clock (`DAY_IN_FUTURE`, as the sales module); the module's other logs check it on the phone only.
+- **Audit kept with the books:** `ManureRemoval` is off the 5-year purge list (`FARM_AUDIT`, docs/data-requests.md "Retention periods"), since a sold removal is an input to the postings.
 **Size:** M
 
 ### ✅ Checkpoint M2-compliance

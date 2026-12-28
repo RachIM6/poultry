@@ -17,6 +17,7 @@ export const STOCK_ACCOUNTS: Record<ItemKind, { stock: string; variation: string
   feed: { stock: "3121", variation: "612412" }, // Matières premières / … Agricoles – Animaux
   vaccine: { stock: "3121", variation: "612412" },
   medicine: { stock: "3121", variation: "612412" },
+  disinfectant: { stock: "3121", variation: "612412" }, // bought on 612123 (T143), so 6121's family, as vaccines
   litter: { stock: "31221", variation: "61242" }, // Matières consommables
   other: { stock: "31221", variation: "61242" },
   gas: { stock: "31223", variation: "61242" }, // Combustibles

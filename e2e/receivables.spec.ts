@@ -186,7 +186,7 @@ test("a cheque typed on the sale form is remitted then cashed; a manager's credi
     await page.getByLabel("Prix au kg (DH)").fill("15"); // 3 000 DH
     await fill();
     await page.getByRole("button", { name: "Enregistrer la vente" }).click();
-    await expect(page.getByRole("button", { name: "Nouvelle vente" })).toBeVisible(); // saved, the form closed
+    await expect(page.getByRole("button", { name: "Enregistrer la vente" })).toBeHidden(); // saved: the sheet closes only once the sale is written
   };
 
   await sell(async () => {

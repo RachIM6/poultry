@@ -61,7 +61,7 @@ import { FirstPull } from "@/components/first-pull";
 // by item) and the suppliers (« Payer » in a sheet, §2.9) are query tabs (`?tab=`, `?page=`). The phone keeps its cards.
 
 const card = "flex flex-col gap-1 rounded-2xl border border-line bg-card p-3";
-const DEFAULT_UNIT: Record<ItemKind, Unit> = { feed: "kg", vaccine: "dose", medicine: "ml", litter: "kg", gas: "unit", other: "unit", packaging_lost: "unit", packaging_returnable: "unit" };
+const DEFAULT_UNIT: Record<ItemKind, Unit> = { feed: "kg", vaccine: "dose", medicine: "ml", disinfectant: "unit", litter: "kg", gas: "unit", other: "unit", packaging_lost: "unit", packaging_returnable: "unit" };
 const TABS = ["items", "purchases", "suppliers"] as const;
 
 export function StockScreen() {

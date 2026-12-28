@@ -29,6 +29,19 @@ describe("quick expenses and transfers (SPEC-finance FN6)", () => {
     expect(out).toEqual({ journal: "CA", label: "Virement de fonds", lines: [{ account: "5115", debit: 500_000n, credit: 0n }, { account: "5161", debit: 0n, credit: 500_000n, treasuryId: "box" }] });
     expect(into).toEqual({ journal: "BQ", label: "Virement de fonds", lines: [{ account: "5141", debit: 500_000n, credit: 0n, treasuryId: "bmce" }, { account: "5115", debit: 0n, credit: 500_000n }] });
   });
+
+  it("draws cash from the bank through 5115: BQ, then CA (T137)", () => {
+    const [out, into] = transferPostings({ amount: 200_000n, from: { id: "bmce", kind: "bank" }, to: { id: "box", kind: "cash" } });
+    expect(out).toEqual({ journal: "BQ", label: "Virement de fonds", lines: [{ account: "5115", debit: 200_000n, credit: 0n }, { account: "5141", debit: 0n, credit: 200_000n, treasuryId: "bmce" }] });
+    expect(into).toEqual({ journal: "CA", label: "Virement de fonds", lines: [{ account: "5161", debit: 200_000n, credit: 0n, treasuryId: "box" }, { account: "5115", debit: 0n, credit: 200_000n }] });
+  });
+
+  it("moves money between two accounts of a kind in that kind's journal (T137)", () => {
+    const banks = transferPostings({ amount: 1n, from: { id: "bp", kind: "bank" }, to: { id: "bmce", kind: "bank" } });
+    expect(banks.map((p) => [p.journal, p.lines.map((l) => [l.account, l.treasuryId])])).toEqual([["BQ", [["5115", undefined], ["5141", "bp"]]], ["BQ", [["5141", "bmce"], ["5115", undefined]]]]);
+    const boxes = transferPostings({ amount: 1n, from: { id: "a", kind: "cash" }, to: { id: "b", kind: "cash" } });
+    expect(boxes.map((p) => [p.journal, p.lines.map((l) => [l.account, l.treasuryId])])).toEqual([["CA", [["5115", undefined], ["5161", "a"]]], ["CA", [["5161", "b"], ["5115", undefined]]]]);
+  });
 });
 
 describe("quick expense VAT (SPEC-finance FN9)", () => {

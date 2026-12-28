@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { parseCentimes } from "@/lib/kernel/money";
 import type { TenantContext } from "@/lib/tenant";
-import { payCreditExpense, payPlacement, recordAssociateMovement, setDefaultTreasuryAccount } from "@/modules/finance";
+import { payCreditExpense, payPlacement, recordAssociateMovement, recordTransferOnline, setDefaultTreasuryAccount } from "@/modules/finance";
 import { getWriteContext, limitSignedIn } from "@/modules/identity";
 
 export type TreasuryFormState = { ok?: boolean; messageKey?: string };
@@ -64,4 +64,19 @@ export async function recordAssociateAction(_: TreasuryFormState, form: FormData
   if (!done.ok) return { messageKey: `errors.${done.error}` };
   refresh();
   return { ok: true, messageKey: "Treasury.associateSaved" };
+}
+
+// FN6 (T137): cash to the bank, from it, or between two accounts of a kind; the owner or a manager (finance.record,
+// checked by finance as the sync mutation is). Online, as the page's other forms.
+export async function recordTransferAction(_: TreasuryFormState, form: FormData): Promise<TreasuryFormState> {
+  const h = await headers();
+  const ctx = await getWriteContext(h);
+  if (!ctx.ok) return { messageKey: `errors.${ctx.error}` };
+  if (await limitSignedIn("authenticated", h, ctx.value.userId)) return { messageKey: "errors.TOO_MANY_REQUESTS" };
+  const amount = parseCentimes(String(form.get("amount") ?? "").trim());
+  if (amount === null) return { messageKey: "errors.INVALID_INPUT" };
+  const done = await recordTransferOnline(ctx.value, { id: form.get("id"), day: form.get("day"), amountCentimes: String(amount), fromId: form.get("fromId"), toId: form.get("toId") });
+  if (!done.ok) return { messageKey: `errors.${done.error}` };
+  refresh();
+  return { ok: true, messageKey: "Treasury.transferSaved" };
 }

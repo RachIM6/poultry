@@ -3,10 +3,11 @@ import { v7 as uuidv7 } from "uuid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { registry } from "@/app/api/sync/registry";
 import { db } from "@/lib/db";
+import { fixedClock } from "@/lib/kernel/clock";
 import { pull, push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { readFile, storeFile } from "@/modules/documents";
-import { attachExpenseReceipt, cashForecast, exportBooks, treasuryOverview } from "@/modules/finance";
+import { attachExpenseReceipt, cashForecast, exportBooks, recordTransferOnline, treasuryOverview } from "@/modules/finance";
 import { AccountsFile } from "@/modules/finance/schema";
 import { twoTenants } from "@/test/tenant";
 
@@ -125,5 +126,52 @@ describe("treasury and quick expenses (SPEC-finance FN3, FN6, FX2, FX4, T32)", (
     expect(overview.value.unassignedCentimes).toBe(-25_000n);
     expect(overview.value.accounts).toEqual([]);
     expect(forecast.value.startCentimes).toBe(-25_000n);
+  });
+
+  // In May: the earlier tests' months stay as they assert them.
+  const balances = async () => {
+    const overview = await treasuryOverview(a, "2026-05");
+    if (!overview.ok) throw new Error(overview.error);
+    return Object.fromEntries(overview.value.accounts.map((x) => [x.name, x.balanceCentimes]));
+  };
+
+  it("draws cash from the bank through 5115, BQ then CA (FN6, T137)", async () => {
+    const before = await balances();
+    const t = m("finance.recordTransfer", { id: uuidv7(), day: "2026-05-02", amountCentimes: "30000", fromId: bank, toId: box });
+    expect(await statuses(a, t)).toEqual(["applied"]);
+    expect(await linesOf(t.payload.id)).toEqual([["5115", 30_000n, 0n, null], ["5141", 0n, 30_000n, bank], ["5161", 30_000n, 0n, box], ["5115", 0n, 30_000n, null]]);
+    expect((await db.journalEntry.findMany({ where: { sourceId: t.payload.id }, orderBy: { sourceVersion: "asc" } })).map((e) => [e.journal, e.label])).toEqual([["BQ", "Virement de fonds"], ["CA", "Virement de fonds"]]);
+    expect(await balances()).toEqual({ "Banque Populaire": before["Banque Populaire"] - 30_000n, "Caisse ferme": before["Caisse ferme"] + 30_000n });
+  });
+
+  it("records a transfer from /treasury's form as the mutation does, and lists it (T137)", async () => {
+    const transfer = (over: object = {}) => ({ id: uuidv7(), day: "2026-05-04", amountCentimes: "20000", fromId: box, toId: bank, ...over });
+    const before = await balances();
+    const t = transfer();
+    expect(await recordTransferOnline(a, t)).toEqual({ ok: true, value: undefined });
+    expect(await linesOf(t.id)).toEqual([["5115", 20_000n, 0n, null], ["5161", 0n, 20_000n, box], ["5141", 20_000n, 0n, bank], ["5115", 0n, 20_000n, null]]);
+    expect(await balances()).toEqual({ "Banque Populaire": before["Banque Populaire"] + 20_000n, "Caisse ferme": before["Caisse ferme"] - 20_000n });
+    const audited = await db.auditEvent.findFirstOrThrow({ where: { organizationId: a.organizationId, entity: "TreasuryTransfer", entityId: t.id } });
+    expect([audited.action, audited.userId, audited.mutationId, audited.after]).toEqual(["create", a.userId, null, t]);
+    expect((await pull(a, 0, registry)).changes.some((c) => c.entity === "transfer" && c.id === t.id)).toBe(true); // the phones get it too
+    const overview = await treasuryOverview(a, "2026-03"); // any month: the latest transfers, newest first
+    if (!overview.ok) throw new Error(overview.error);
+    expect(overview.value.transfers[0]).toEqual({ id: t.id, day: "2026-05-04", fromId: box, toId: bank, amountCentimes: 20_000n });
+    expect(overview.value.transfers.map((x) => x.day)).toEqual(["2026-05-04", "2026-05-02", "2026-03-11"]);
+
+    // Refused, nothing written: the same id again, another organisation's account, one account twice, nothing to move,
+    // a day after tomorrow, a worker, the accountant (SPEC-m5 PA5: reads, records nothing).
+    const written = () => Promise.all([db.treasuryTransfer.count(), db.journalEntry.count(), db.auditEvent.count()]);
+    const counts = await written();
+    expect(await recordTransferOnline(a, t)).toEqual({ ok: false, error: "ALREADY_EXISTS" });
+    expect(await recordTransferOnline(b, transfer())).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(await recordTransferOnline(a, transfer({ toId: box }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await recordTransferOnline(a, transfer({ amountCentimes: "0" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await recordTransferOnline(a, transfer({ amountCentimes: "-100" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await recordTransferOnline(a, transfer(), fixedClock("2026-05-02T10:00:00Z"))).toEqual({ ok: false, error: "DAY_IN_FUTURE" });
+    expect(await recordTransferOnline({ ...a, role: "worker" }, transfer())).toEqual({ ok: false, error: "FORBIDDEN" });
+    expect(await recordTransferOnline({ ...a, role: "accountant" }, transfer())).toEqual({ ok: false, error: "FORBIDDEN" });
+    expect(await written()).toEqual(counts);
+    expect(await treasuryOverview({ ...a, role: "worker" }, "2026-05")).toEqual({ ok: false, error: "FORBIDDEN" }); // nor the list
   });
 });

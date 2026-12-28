@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkReopen } from "./reopen";
 
 // SPEC B6 "Reopening" (decided default, to review).
-const closed = { id: "a", houseId: "h1", species: "broiler" as const, status: "closed", closedOn: "2026-11-05", closeReason: null };
+const closed = { id: "a", houseId: "h1", species: "broiler" as const, status: "closed", placedOn: "2026-10-01", closedOn: "2026-11-05", closeReason: null };
 const other = (over: object) => ({ id: "b", houseId: "h1", species: "broiler" as const, status: "closed", placedOn: "2026-06-01", ...over });
 
 describe("reopening a closed batch (SPEC B6)", () => {
@@ -26,5 +26,8 @@ describe("reopening a closed batch (SPEC B6)", () => {
     expect(checkReopen(closed, [other(earlier)])).toEqual({ ok: false, error: "HOUSE_HAS_OPEN_BATCH" });
     expect(checkReopen({ ...closed, species: "beldi" }, [other({ ...earlier, species: "beldi" })]).ok).toBe(true);
     expect(checkReopen({ ...closed, species: "turkey", sex: "male" }, [other({ ...earlier, species: "turkey", sex: "female" })]).ok).toBe(true);
+    // the other sex of another placement: not its pair (SPEC-m3 B8, B9; T138)
+    const later = other({ status: "open", placedOn: "2026-10-15", species: "turkey", sex: "female" });
+    expect(checkReopen({ ...closed, species: "turkey", sex: "male" }, [later])).toEqual({ ok: false, error: "PAIR_NOT_SAME_DAY" });
   });
 });

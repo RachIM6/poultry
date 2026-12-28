@@ -966,6 +966,7 @@
     "INVALID_QUANTITY": "Quantité invalide.",
     "REASON_REQUIRED": "Indiquez le motif de la correction.",
     "HOUSE_HAS_OPEN_BATCH": "Ce bâtiment a déjà une bande en cours. Clôturez-la avant d’en placer une nouvelle.",
+    "PAIR_NOT_SAME_DAY": "Les dindes de l’autre sexe de ce bâtiment ont été mises en place un autre jour : mâles et femelles d’une même mise en place sont placés le même jour.",
     "DEAD_ON_ARRIVAL_TOO_HIGH": "Les morts à l’arrivée doivent être moins nombreux que les poussins placés.",
     "PLACEMENT_IN_FUTURE": "La date de mise en place ne peut pas être dans le futur.",
     "BATCH_CLOSED": "Cette bande est clôturée : ses saisies ne peuvent plus changer.",

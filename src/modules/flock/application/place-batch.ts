@@ -47,7 +47,7 @@ export async function placeBatch(
   }
 
   await lockHouse(tx, house.id);
-  const joins = canJoinHouse(cmd.species, await openInHouse(tx, ctx, house.id), cmd.sex); // SPEC-m3 B8, B9
+  const joins = canJoinHouse(cmd.species, await openInHouse(tx, ctx, house.id), cmd.sex, cmd.placedOn); // SPEC-m3 B8, B9
   if (!joins.ok) return joins;
   if (await batchIdTaken(tx, cmd.id)) return fail("ALREADY_EXISTS");
 

@@ -135,6 +135,44 @@ test("turkeys placed by sex become two batches side by side", async ({ page, con
   await expect.poll(batches).toEqual([{ sex: "female", birds: 1500 }, { sex: "male", birds: 1496 }]);
 });
 
+// T138 (SPEC-m3 B8, B9): the other sex's batch pairs with the females only when placed the same day. Males placed two
+// weeks later in another house are refused beside them, offline, as the server refuses them.
+test("a male turkey batch placed after the females is refused in their house", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await ownerWithFarm(page, "Élevage des Dindes Tardives");
+  await scopeRemembered(page);
+  const ids = { farm: crypto.randomUUID(), d1: crypto.randomUUID(), d2: crypto.randomUUID(), hens: uuidv7(), toms: uuidv7() };
+  const turkeys = (id: string, houseId: string, sex: string, placedOn: string) => ({
+    type: "flock.placeBatch",
+    payload: { id, houseId, species: "turkey", sex, strainId: "but-6", placedOn, chicksPlaced: 1500, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: "1200", dayOldWeightGrams: null },
+  });
+  await pushAs(page, [
+    { type: "farm-registry.createFarm", payload: { id: ids.farm, name: "Ferme Sidi Hajjaj", region: "R", province: "P", commune: "C", gps: null, onssa: null } },
+    { type: "farm-registry.createHouse", payload: { id: ids.d1, farmId: ids.farm, name: "Bâtiment D1", areaM2: 1500, capacity: 3000, type: "closed" } },
+    { type: "farm-registry.createHouse", payload: { id: ids.d2, farmId: ids.farm, name: "Bâtiment D2", areaM2: 1500, capacity: 3000, type: "closed" } },
+    turkeys(ids.hens, ids.d1, "female", farmDaysAgo(20)),
+    turkeys(ids.toms, ids.d2, "male", farmDaysAgo(6)),
+  ]);
+  await page.goto(`/fr/batches#${ids.toms}`);
+  await controlled(page);
+  await referenceCached(page);
+  await pulled(page, [`batch:${ids.hens}`, `batch:${ids.toms}`]);
+  await batchTab(page, "Gestion");
+  const open = page.getByRole("button", { name: /^Corriger la mise en place/ });
+  await expect(open).toBeVisible(); // its own chunk, loaded online
+  await context.setOffline(true);
+  await context.route("**", (route) => route.abort("internetdisconnected"));
+  await open.click();
+  const form = page.getByRole("form", { name: "Corriger la mise en place" });
+  await form.getByLabel("Bâtiment").selectOption(ids.d1);
+  await form.getByRole("button", { name: "Enregistrer la correction" }).click();
+  await expect(form.getByRole("alert")).toHaveText(/^Les dindes de l’autre sexe de ce bâtiment ont été mises en place un autre jour/);
+  await form.getByRole("button", { name: "Annuler" }).click();
+  await context.unroute("**");
+  await context.setOffline(false);
+  await outboxEmpty(page); // nothing was queued
+});
+
 // T55 acceptance (SPEC-m3 B10): the free supplement counts in the birds placed, the density shows, and a dead-on-arrival
 // count above the farm's own threshold shows a claim; P-ChickArrival's example, offline.
 test("chick arrival: supplement, density and the hatchery claim above the farm's threshold", async ({ page, context }) => {

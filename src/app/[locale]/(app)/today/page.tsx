@@ -11,6 +11,8 @@ const MESSAGES: MessagePath[] = [
   "Expenses.categories.water", "Farms.none", "Farms.title", "Origin", "Protocol.methods", "Sale.birds", "Sale.buyer",
   "Sale.price", "Sale.pricing", "Stock.item", "Stock.supplier", "Strip", "Sync", "Today", "Treatment.withdrawal", "Types",
   "Vaccination.status", "VetVisit", "Weighing", "errors.EGGS_IN_WITHDRAWAL",
+  // The member's own tasks (MyTasks, components/day-tasks.tsx): routines and one-off tasks only, and their tick's result.
+  "Farms.saved", "Farms.saveFailed", "Staff.wholeFarm", "Tasks.age", "Tasks.every", "Tasks.oneOff", "Tasks.tick", "Tasks.today",
 ];
 
 // tasks/plan-ui.md U10: "Aujourd'hui" without network. A static shell, precached by the service worker, which serves

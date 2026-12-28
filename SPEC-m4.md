@@ -47,7 +47,7 @@ Climate targets per age and every labour-law figure come from a source the owner
 - **WF5.** The owner or a manager creates, edits and stops routines, and adds or cancels one-off tasks, offline. A stopped routine generates nothing from its stop day on; past days keep what was done.
 - **WF6.** A routine or one-off task is ticked done by any member who can see it, offline; the tick records who and when. Unticking is allowed the same farm day. Entry and vaccine tasks are done by recording the entry or the vaccination, not by a tick.
 - **WF7.** **Assignment:** a task goes to its explicit assignee; otherwise to the active employees who look after its house; otherwise (no house) to every active employee of the farm. The owner or a manager reassigns one day's task to another employee.
-- **WF8.** A member linked to an employee sees "Mes tâches" for today: their tasks, done count and a progress bar (`W-Tasks`), offline. The owner and managers see every task of the day with its assignee.
+- **WF8.** A member linked to an employee sees "Mes tâches" for today: their tasks, done count and a progress bar (`W-Tasks`), offline. The owner and managers see every task of the day with its assignee. Their own routines and one-off tasks of the day also appear on the home ("Aujourd'hui"), where they are ticked offline the same way, with a link to the full list; nothing is shown there without such a task (T133).
 
 ### Attendance and pay
 - **WF9.** A linked worker taps "Je suis arrivé": today's attendance becomes present with the arrival time (device clock, farm-day rules). The owner or a manager sets any day's status for any employee, and sees a month grid (`W-Staff` "Présence"), offline.
@@ -87,7 +87,7 @@ Climate targets per age and every labour-law figure come from a source the owner
 | `/climate` | `K-Climate` | everyone | static shell, precached |
 | `/climate/targets` | (`L-Sensors` button) | owner | online is enough; static shell anyway |
 
-All four read IndexedDB, write through the outbox (ADR-003), and are linked from "Plus". New screen code loads in its own chunks: nothing is added to the app shell or to `/batches` (budget `e2e/budget.spec.ts`).
+All four read IndexedDB, write through the outbox (ADR-003), and are linked from "Plus", except `/climate/targets`, reached from the climate page's « Cibles » tab (`tasks/plan-ui-cleanup.md` §3). New screen code loads in its own chunks: nothing is added to the app shell or to `/batches` (budget `e2e/budget.spec.ts`).
 
 ## 8. Open questions
 

@@ -31,7 +31,7 @@ Vets and accountants come in M5.
 | Database | **PostgreSQL 16+** through **Prisma** | ADR-002 |
 | Validation | **Zod**. The same schemas run on the client (offline writes) and the server (sync push) | ADR-003 |
 | i18n | **next-intl**. Locales `ar` (default, RTL) and `fr`. Tailwind logical properties | [ADR-004](docs/decisions/ADR-004-i18n-arabic-french-rtl.md) |
-| Auth | Phone number (+212) + one-time code (OTP), database sessions in httpOnly cookies | [ADR-005](docs/decisions/ADR-005-phone-otp-auth.md) |
+| Auth | Phone number (+212) or email + password, invitations by one-time invite code; SMS one-time code (OTP) off behind `AUTH_SMS_ENABLED`. Database sessions in httpOnly cookies | [ADR-005](docs/decisions/ADR-005-phone-otp-auth.md), [ADR-015](docs/decisions/ADR-015-password-login.md) |
 | Tenancy | One shared database. Every farm-data row carries `organizationId`, enforced in one data-access helper | [ADR-006](docs/decisions/ADR-006-multi-tenancy-and-audit.md) |
 | Styling | Tailwind CSS | — |
 | Tests | Vitest (unit + integration on a real Postgres), Playwright (e2e incl. offline) | — |
@@ -168,14 +168,14 @@ No global coverage percentage. The bar is: every domain rule in this spec has a 
 These are the testable requirements per module id for M1. They become `SPEC-<id>.md` when a module grows beyond M1.
 
 ### `identity`
-- I1. Sign up / log in with a Moroccan mobile number and a **6-digit one-time code**:
-  - the code expires after **5 min**;
-  - **5 wrong attempts** lock the code;
-  - **3 code requests per 15 min** per number.
-  - Email is optional.
+- I1. Sign up / log in with a Moroccan mobile number or an email (at least one) and a **password** of 10 to 128 characters ([ADR-015](docs/decisions/ADR-015-password-login.md), 2026-11-24, supersedes ADR-005's login).
+  - **Deferred, off behind `AUTH_SMS_ENABLED` (default false) until an SMS provider is chosen (OQ2):** log in with a Moroccan mobile number and a **6-digit one-time code**:
+    - the code expires after **5 min**;
+    - **5 wrong attempts** lock the code;
+    - **3 code requests per 15 min** per number.
 - I2. A session lasts **30 days** on the device and keeps working offline. It is refreshed when the app comes back online.
 - I3. Language AR / FR is chosen at first launch and can be changed anytime. The choice is saved on the user.
-- I4. The owner invites members by phone number with a role: `owner`, `manager` or `worker`.
+- I4. The owner invites members with a role: `owner`, `manager` or `worker`. An invitation is accepted only with its **one-time invite code** (8 characters, 7 days, single use), shown once to the owner, who hands it over; the phone number on it is only a label (ADR-015).
 - I5. A `worker` can create daily entries, weighings and vaccination records, and can view batches. **A worker cannot see prices, costs, sales amounts or supplier credit.** A `manager` can do everything except organisation settings and member management.
 
 ### `farm-registry`
@@ -208,7 +208,7 @@ These are the testable requirements per module id for M1. They become `SPEC-<id>
 
 ### `flock`
 - B1. Create a batch: house, species broiler, strain, placement date, chicks placed, hatchery, delivery note n°, chick unit price, average day-old weight (optional), dead on arrival. **One open batch per house.**
-  - **Correcting a placement** (owner, manager: `flock.manage`; offline, `flock.correctPlacement`): while the batch is open, a typing error is fixed in the chicks placed, the free chicks, the dead on arrival, the chick price and the delivery's VAT, the strain, the placement day, the hatchery and the delivery note, and in the house (one of the batch's farm that would take it) only before any daily entry, weighing or sale. The corrected placement is checked as a new one; its day stays on or before the batch's first day of data and on or after the day the house's previous batch closed; the birds started stay at least the birds already dead, culled or sold. Not a batch made by a transfer to lay (SPEC-m3 B13: its figures come from the pullets). Audited with the fields before and after. Birds on hand, mortality, the KPIs and the register follow, as they are computed from the batch; finance reposts the chicks (SPEC-finance FN7) and the placement debt follows (SPEC-finance §9 "Placement debts"). A corrected placement day moves the vaccination plan in the same write: each line not yet done keeps its day of age (one moved by hand too, SPEC-m5 PA4), so its due day moves by the same days; a vaccination given keeps the day it was given. A moved line's reminders (H2) go out for its new day, not again for the old one; the phone shows the new days at once. The placement day also stays on or before the first day health recorded on the batch (a vaccination given, a treatment started, a vet visit): a later day is refused and nothing of the correction is kept; the phone refuses it at once against the vaccinations given that it holds, the server against all three.
+  - **Correcting a placement** (owner, manager: `flock.manage`; offline, `flock.correctPlacement`): while the batch is open, a typing error is fixed in the chicks placed, the free chicks, the dead on arrival, the chick price and the delivery's VAT, the strain, the placement day, the hatchery and the delivery note, and in the house (one of the batch's farm that would take it) only before any daily entry, weighing or sale. The corrected placement is checked as a new one; its day stays on or before the batch's first day of data and on or after the day the house's previous batch closed; the birds started stay at least the birds already dead, culled or sold. Not a batch made by a transfer to lay (SPEC-m3 B13: its figures come from the pullets). Audited with the fields before and after. Birds on hand, mortality, the KPIs and the register follow, as they are computed from the batch; finance reposts the chicks (SPEC-finance FN7) and the placement debt follows (SPEC-finance §9 "Placement debts"). A corrected placement day moves the vaccination plan in the same write: each line not yet done keeps its day of age (one moved by hand too, SPEC-m5 PA4), so its due day moves by the same days; a vaccination given keeps the day it was given. A moved line's reminders (H2) go out for its new day, not again for the old one; the phone shows the new days at once. The placement day also stays on or before the first day health recorded on the batch (a vaccination given, a treatment started, a vet visit): a later day is refused and nothing of the correction is kept; the phone refuses it at once against the vaccinations given, treatments and vet visits that it holds, as the server does (as built, 2026-11-25).
 - B2. **Daily entry, one per batch per farm day:**
   - mortality count + cause (from a list) and culls;
   - feed consumed (item + kg);

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, type ReactNode } from "react";
 import { ageText } from "@/components/batch-age";
 import { BatchStrip, StripLegend, stripDays } from "@/components/batch-strip";
+import { MyTasks } from "@/components/day-tasks";
 import { card } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import { formatCount, formatDay, formatDecimal, formatKg, formatPercent } from "@/lib/format";
@@ -308,6 +309,7 @@ export function Today({ title, userId, organizationId, role, alert, money = null
             )}
           </section>
         ))}
+        {routines && <MyTasks {...scope} />}
         {kpis.tasks && <CockpitTasks rows={rows} recording={recording} remaining={kpis.tasks.remaining} tasksHref={routines} />}
         </div>
         {money}

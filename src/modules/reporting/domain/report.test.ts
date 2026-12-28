@@ -58,6 +58,17 @@ describe("buildBatchReport", () => {
     expect(buildBatchReport({ ...input, results: null }).money).toBeNull(); // no money on the page without the right
   });
 
+  it("the average sale price per kg: finance's sales ÷ the kg sold, rounded half up as FN13's price per kg (RP3, T138)", () => {
+    expect(buildBatchReport(input).salePricePerKgCentimes).toBe("1329"); // 3 150 100 centimes ÷ 2 370 kg = 1 329,16
+    const priced = (sales: string) => buildBatchReport({ ...input, results: [{ ...input.results[0], salesCentimes: sales }] }).salePricePerKgCentimes;
+    expect(priced("3150915")).toBe("1330"); // exactly 1 329,5: half up
+    expect(priced("3150914")).toBe("1329"); // 1 329,4996
+    expect(buildBatchReport({ ...input, results: null }).salePricePerKgCentimes).toBeNull(); // no money on the page without the right
+    expect(buildBatchReport({ ...input, results: [{ ...input.results[0], soldGrams: 0 }] }).salePricePerKgCentimes).toBeNull(); // nothing sold by the kg
+    const layers = { ...b13, species: "layer" as const };
+    expect(buildBatchReport({ ...input, batch: layers, batches: [layers] }).salePricePerKgCentimes).toBeNull(); // its sales hold the eggs
+  });
+
   it("compares with the same farm's earlier closed batches, newest first", () => {
     expect(buildBatchReport(input).comparison).toEqual([
       { id: "b13", placedOn: "2026-09-21", mortalityPercent: 4, fcr: 4000 / 2370, costPerKgCentimes: "1143", marginPerKgCentimes: "187" },

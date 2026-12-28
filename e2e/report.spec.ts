@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { v7 as uuidv7 } from "uuid";
-import { farmDaysAgo, farmWithBatch, ownerWithFarm, pushAs, scopeRemembered } from "./auth";
+import { farmDaysAgo, farmWithBatch, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
+
+const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
 
 // T48 acceptance (browser part): a closed batch's report shows its figures and the same margin as /results, which
 // both read from finance's batch result (SPEC-m2-compliance RP3, D7). The builder: reporting/domain/report.test.ts.
 test("a closed batch's report shows its figures and the margin of /results", async ({ page }) => {
   test.setTimeout(150_000);
-  await ownerWithFarm(page, "Élevage du Rapport");
+  const e164 = await ownerWithFarm(page, "Élevage du Rapport");
   await scopeRemembered(page);
   const ids = await farmWithBatch(page, "ross-308", farmDaysAgo(40));
   const buyer = crypto.randomUUID();
@@ -37,7 +39,15 @@ test("a closed batch's report shows its figures and the margin of /results", asy
   await expect(doc.getByText("GMQ (gain moyen quotidien)", { exact: true }).locator("..")).toContainText("57,1 g/jour");
   await expect(doc).toContainText("Vaccins faits : 0 sur 0");
   await expect(doc.getByText("Marge", { exact: true }).locator("..")).toContainText(margin);
+  await expect(doc.getByText("Prix de vente moyen par kg", { exact: true }).locator("..")).toContainText("15,00"); // 36 000 DH over 2 400 kg (T138)
   await expect(doc.getByRole("table", { name: "Comparaison avec les bandes précédentes de la ferme" }).getByRole("row")).toHaveCount(2);
+
+  // A role without money.read never gets the price: the page refuses before reading finance's result (T138).
+  const report = page.url();
+  await query(`UPDATE "Membership" SET role = 'worker' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto(report);
+  await expect(page.getByText("Le rapport de bande est réservé au propriétaire, au gérant et au comptable.")).toBeVisible();
+  await expect(page.getByText("Prix de vente moyen par kg")).toHaveCount(0);
 });
 
 // SPEC-finance §9 "Laying hens in the batch result", "Typing the schedule" (§7.1 I.6): a cash-book farm types its layer

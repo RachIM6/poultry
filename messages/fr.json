@@ -3188,6 +3188,7 @@
     "withdrawalEnd": "fin du dernier délai d’attente le {date}",
     "money": "Résultat",
     "sales": "Ventes",
+    "salePricePerKg": "Prix de vente moyen par kg",
     "cost": "Coût",
     "margin": "Marge",
     "costPerKg": "Coût par kg",

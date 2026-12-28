@@ -251,3 +251,77 @@ test("egg sale by the tray, offline: stock drops, the buyer owes the amount", as
     );
   await expect.poll(sold).toEqual([{ amount: "49500", drawn: 450 }]);
 });
+
+// T142 (SPEC-m3 V6, H7): eggs laid during an egg withdrawal are never sold. FIFO reaches that lot first, so the sale
+// form refuses and names its laying day; once those eggs are discarded, the same sale draws from the later lot only.
+// Rules: eggs/domain/stock.test.ts, sales/egg-sales.int.test.ts.
+test("an egg sale that would draw withheld eggs is refused until they are discarded", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage Œufs Retenus");
+  await scopeRemembered(page);
+  const ids = { farm: crypto.randomUUID(), house: crypto.randomUUID(), batch: crypto.randomUUID(), supplier: crypto.randomUUID(), medicine: crypto.randomUUID() };
+  const counts = (normal: number) => ({ normal, cracked: 0, dirty: 0, doubleYolk: 0, floor: 0, broken: 0 });
+  await pushAs(page, [
+    { type: "farm-registry.createFarm", payload: { id: ids.farm, name: "Ferme Sidi Hajjaj", region: "R", province: "P", commune: "C", gps: null, onssa: null } },
+    { type: "farm-registry.createHouse", payload: { id: ids.house, farmId: ids.farm, name: "Bâtiment P1", areaM2: 1000, capacity: 6000, type: "closed" } },
+    { type: "inventory.createSupplier", payload: { id: ids.supplier, name: "Véto", phone: null } },
+    { type: "inventory.createStockItem", payload: { id: ids.medicine, farmId: ids.farm, productId: null, kind: "medicine", name: "Amoxicilline", unit: "ml", lot: "AMX-1", expiresOn: farmDaysAgo(-365) } },
+    { type: "inventory.recordPurchase", payload: { id: crypto.randomUUID(), movementId: uuidv7(), supplierId: ids.supplier, stockItemId: ids.medicine, day: farmDaysAgo(5), quantity: 1000, unitPriceCentimes: "50", paidCentimes: "0", dueOn: null } },
+    {
+      type: "flock.placeBatch",
+      payload: { id: ids.batch, houseId: ids.house, species: "layer", strainId: "lohmann-brown", placedOn: farmDaysAgo(5), chicksPlaced: 6000, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: "0", dayOldWeightGrams: null, ageAtPlacementDays: 273 },
+    },
+    // Treated 4 and 3 days ago with 1 egg withdrawal day: eggs laid from 4 to 2 days ago are withheld (window made up, MQ4)
+    {
+      type: "health.recordTreatment",
+      payload: { id: uuidv7(), batchId: ids.batch, stockItemId: ids.medicine, quantity: 100, dose: "1 ml/L", startOn: farmDaysAgo(4), endOn: farmDaysAgo(3), reason: "Toux", prescriber: "Dr Alaoui", withdrawalDays: 0, eggWithdrawalDays: 1 },
+    },
+    { type: "eggs.recordCollection", payload: { id: uuidv7(), batchId: ids.batch, day: farmDaysAgo(3), counts: counts(300), sample: null } },
+    { type: "eggs.recordCollection", payload: { id: uuidv7(), batchId: ids.batch, day: farmDaysAgo(1), counts: counts(600), sample: null } },
+    { type: "eggs.gradeEggs", payload: { id: uuidv7(), batchId: ids.batch, laidOn: farmDaysAgo(3), grades: { m: 300 } } },
+    { type: "eggs.gradeEggs", payload: { id: uuidv7(), batchId: ids.batch, laidOn: farmDaysAgo(1), grades: { m: 600 } } },
+    { type: "sales.createBuyer", payload: { id: crypto.randomUUID(), name: "Grossiste Al Wafa", phone: null, type: "trader" } },
+  ]);
+
+  await page.goto("/ar/eggs");
+  const lots = (name: string) => page.getByRole("table", { name }).getByRole("row");
+  await expect(lots("عمليات الجمع").filter({ hasText: "في مدة السحب حتى" })).toHaveCount(1);
+
+  await page.goto("/fr/eggs");
+  await expect(page.getByText(/900 œufs en stock · 30 plateaux/)).toBeVisible();
+  const withheld = lots("Ramassages").filter({ hasText: "En délai d’attente jusqu’au" });
+  await expect(withheld).toHaveCount(1); // the lot laid 3 days ago, not the one laid yesterday
+  await expect(withheld).toContainText(/(^|\D)300(?!\d)/);
+
+  const sell = async () => {
+    await page.getByRole("button", { name: "Vendre des œufs" }).click();
+    await page.getByLabel("Plateaux").fill("15");
+    await page.getByLabel("Prix d’un plateau (DH)").fill("33,00");
+    await page.getByLabel("Mode de paiement").selectOption({ label: "Crédit" });
+    await page.getByRole("button", { name: "Enregistrer la vente" }).click();
+  };
+  await sell();
+  await expect(page.getByRole("alert").filter({ hasText: /^Des œufs en délai d’attente seraient vendus : écartez d’abord ceux pondus le / })).toBeVisible();
+  await expect(page.getByText(/900 œufs en stock/)).toBeVisible(); // nothing sold
+  await page.getByRole("dialog").getByRole("button", { name: "Annuler", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await withheld.getByRole("button", { name: "Écarter" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Œufs écartés").fill("300");
+  await sheet.getByLabel("Raison").fill("Délai d’attente");
+  await sheet.getByRole("button", { name: "Écarter ces œufs" }).click();
+  await expect(page.getByText(/600 œufs en stock · 20 plateaux/)).toBeVisible();
+  await expect(lots("Ramassages").filter({ hasText: "En délai d’attente" })).toHaveCount(0);
+
+  await sell();
+  await expect(page.getByText(/150 œufs en stock · 5 plateaux/)).toBeVisible();
+  await outboxEmpty(page);
+  const drawn = async () =>
+    await query<{ laidOn: string; eggs: number }>(
+      `SELECT to_char(d."laidOn", 'YYYY-MM-DD') AS "laidOn", sum(d.eggs)::int AS eggs FROM "EggDraw" d JOIN "Membership" m ON m."organizationId" = d."organizationId"
+       JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1 GROUP BY d."laidOn"`,
+      [e164],
+    );
+  await expect.poll(drawn).toEqual([{ laidOn: farmDaysAgo(1), eggs: 450 }]);
+});

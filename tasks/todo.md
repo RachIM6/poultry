@@ -524,6 +524,23 @@ Waiting on the owner: see "Pilot readiness" at the top (Vercel variables, releas
 **Files:** deployment config (depends on the host), `docs/quick-guide-ar.md`, `docs/quick-guide-fr.md`
 **Size:** M
 
+### T140: Tests for implemented behaviour no test asserted (traceability audit, section B)
+Tests only, 2026-12-28 (branch `test/t140-untested-requirements`). Each new test was seen failing with the guarded line broken.
+- [x] B1, B2 (X3, F3, F4, CX2): every registered sync mutation pushed in another organisation's scope against this one's record, refused with `NOT_FOUND`, nothing written; mutations that name no record are allowlisted with their reason, so a new one fails until it is added. `src/app/api/sync/isolation.int.test.ts`. House edit applied, audited, refused for a worker and another organisation: `farm-registry/farms.int.test.ts`.
+- [x] B3, B6 (M2 §8 criterion 1, FN6): the posting property also generates daily entries (feed, deaths, culls), stock adjustments, attendance, advances, pay validation and wages; daily entries and stock adjustments post no entry. `finance/pipeline.int.test.ts`.
+- [x] B4, B5 (M6 §8 criterion 1): the random close property adds loans (accrued interest, reversed in the next opening), runs each close twice (the second posts nothing) and checks that opening reversals were posted. `finance/year-close.int.test.ts`.
+- [x] B11 (FC2): the year close waits for a subsidy clearing still due. `finance/subsidy-clearing.int.test.ts`.
+- [x] B25 (FC2): one accrued-interest entry for two confirmed loans, a draft loan left out. `finance/accrued-interest.int.test.ts`.
+- [x] B7 (CX4): audit rows for a document created, a scan attached, a rodent check and its proof. `src/app/api/files/files.int.test.ts`.
+- [x] B8 (I2): a session lasts 30 days and is pushed back 30 days when used a day or more later. `identity/login.int.test.ts`.
+- [x] B9 (SPEC-m5 PA5): the accountant is refused `eggs.record`, `biosecurity.record` and `documents.manage`, in the table and on the push. `src/lib/permissions.test.ts`, `src/app/api/sync/partners.int.test.ts`.
+- [x] B10 (WF12): a worker's own check-in refused once the month's pay is validated. `workforce/attendance.int.test.ts`.
+- [x] B12, B29 (SPEC-m3 R5, CQ9): one strain « non précisée » per production type and only the documented strains; the five vaccine types. `reference-data/seed.test.ts`.
+- [x] B13 (SPEC-m3 X5): no migration drops or renames a column, but the M1 one allowlisted. `migrations.test.ts`.
+- [x] B21 (DC4, PL4): document and placement reminders reach managers too. `documents/reminders.int.test.ts`, `planning/reminders.int.test.ts`.
+- [x] B26 (DC2, D4): a file download carries `X-Content-Type-Options: nosniff` and is an attachment. `src/app/api/routes.int.test.ts`.
+- Not in this task (they need a screen, e2e task): B14–B20, B22–B24, B27, B28, B30–B32.
+
 ### ✅ Checkpoint M1
 - [ ] SPEC §9 success criteria 1–5 are met.
 - [ ] Retrospective, then plan M2.

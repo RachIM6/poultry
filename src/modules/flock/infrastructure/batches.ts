@@ -15,9 +15,10 @@ export const lockHouse = (tx: Tx, houseId: string) => tx.$executeRaw`SELECT pg_a
 
 /** SPEC-m3 B8: the house's open batches, with what the sharing rule needs, but `except` (one closing in the same step). */
 export const openInHouse = async (tx: Tx, ctx: TenantContext, houseId: string, except?: string) =>
-  (await tx.batch.findMany({ where: { organizationId: ctx.organizationId, houseId, status: "open", ...(except && { id: { not: except } }) }, select: { species: true, sex: true } })).map((b) => ({
+  (await tx.batch.findMany({ where: { organizationId: ctx.organizationId, houseId, status: "open", ...(except && { id: { not: except } }) }, select: { species: true, sex: true, placedOn: true } })).map((b) => ({
     species: b.species as ProductionType,
     sex: b.sex as BirdSex,
+    placedOn: b.placedOn.toISOString().slice(0, 10), // a farm day (SPEC-m3 B9: a pair shares it)
   }));
 
 export const batchIdTaken = async (tx: Tx, id: string) => (await tx.batch.count({ where: { id } })) > 0;

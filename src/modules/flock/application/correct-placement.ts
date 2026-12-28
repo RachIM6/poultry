@@ -50,7 +50,7 @@ export async function correctPlacement(
   const corrected = correct(batch, changes, recorded, today);
   if (!corrected.ok) return corrected;
   if (houseId !== was.houseId) {
-    const joins = canJoinHouse(was.species, await openInHouse(tx, ctx, houseId), was.sex); // SPEC-m3 B8, B9
+    const joins = canJoinHouse(was.species, await openInHouse(tx, ctx, houseId), was.sex, placedOn ?? was.placedOn); // SPEC-m3 B8, B9
     if (!joins.ok) return joins;
   }
 

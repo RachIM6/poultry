@@ -182,6 +182,22 @@ Updated 2026-11-25 (#266, branch `feat/notifiable-diseases-checklist`), SPEC-m2-
 
 **Size:** M
 
+### T138: Spec gaps found by the traceability audit (RP3, BS6, SPEC-m3 B8, B9)
+**Description:** Four places where the code did less than, or differed from, the spec with no recorded decision. Branch `fix/t138-spec-gaps`, one commit each.
+**AC:**
+- [x] RP3, average daily gain: the report shows the batch screen's gain (flock's `dailyGainGrams`, latest weighing, "—" before one), labelled as on the batch screen, French and Arabic. (`reporting/domain/report.test.ts` "carries the batch screen's average daily gain"; `e2e/report.spec.ts` "57,1 g/jour".)
+- [x] RP3, average sale price: finance's sales of the batch ÷ the kg sold, integer centimes rounded half up (`divHalfUp`, as FN13's price per kg on `/results`), in the report's money section. Never computed without finance's result, which the page reads only with `money.read`. (`report.test.ts` "the average sale price per kg"; `src/app/api/finance/batch-results/batch-results.int.test.ts` 1 500 centimes, and a worker still gets `FORBIDDEN`; `e2e/report.spec.ts` "15,00" for the owner, the refusal page and no price once the member is a worker.)
+- [x] SPEC-m3 B8, B9: a turkey batch pairs with the other sex's open batch only when placed the same day; otherwise `PAIR_NOT_SAME_DAY` (French and Arabic), at placement, at a placement correction that moves the house, and at reopening, on the phone and on the server. (`flock/domain/batch.test.ts` "pairs the two sexes of one placement only", `flock/domain/reopen.test.ts`; `flock/batches.int.test.ts` and `flock/correct-placement.int.test.ts`; `e2e/production-types.spec.ts` "a male turkey batch placed after the females is refused in their house".)
+- [x] BS6: under each day's farm line (dead, disposed, gap), one line per batch with its own mortality, the birds disposed against it and its gap; disposals given no batch get their own line. (`biosecurity/domain/disposal.test.ts`; `e2e/disposal.spec.ts` the batch's line.)
+- [x] Stale wording: SPEC.md's structure and §9 security criterion say password login (I1, ADR-015); SPEC-m2-compliance RP3 and D7 say the report is for the `money.read` roles.
+
+Done 2026-12-28. Decided defaults, to review:
+- **Average sale price = FN13's** sales ÷ kg sold, the figure `/results` shows as « vendu …/kg ». It counts every sale of the batch (by the kg, by the head, home consumptions), as FN13 does. A laying flock gets none: its sales hold the eggs, so a price per kg of hens would mislead.
+- **ADG:** the batch screen's, from the latest weighing, even on a closed batch (where the average weight shown is the sold one). Nothing recomputed.
+- **Turkey pair:** existing pairs are neither migrated nor refused. A placement-day correction that keeps the house is not checked against the other sex's day: the two batches are corrected one at a time, so checking it would block fixing a pair typed on the wrong day. A move into the other sex's house is checked against the day typed in the same correction. The phone still lists the other sex's house among the choices and refuses on saving, with the reason.
+- **BS6:** the per-day farm line stays (a disposal may have no batch, so only the day balances in every case); each batch's line sits under it.
+**Size:** S
+
 ### ✅ Checkpoint M2-compliance
 - [x] CQ1: RP1–RP2 follow arrêté n° 2126-05 (no annexed template exists; the contents are the article list); the provisional mention is removed (2026-11-23).
 - [ ] A private vet or ONSSA contact has reviewed the register, the disposal methods (CQ4) and the inspection checklist (CQ2), built from the texts on 2026-11-23.

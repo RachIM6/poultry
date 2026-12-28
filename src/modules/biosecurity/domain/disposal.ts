@@ -24,14 +24,31 @@ export const checkDisposal = (d: { method: DisposalMethod; methodNote: string | 
 export const checkManure = (m: { destination: ManureDestination; spreadDeclared?: boolean }): Result<void, "SPREAD_DECLARATION_REQUIRED"> =>
   m.destination === "spread" && !m.spreadDeclared ? fail("SPREAD_DECLARATION_REQUIRED") : ok(undefined);
 
-type DayBirds = { day: string; birds: number };
-export type DisposalGap = { day: string; dead: number; disposed: number; gap: number };
+type DayBirds = { day: string; batchId: string | null; birds: number };
+type Count = { dead: number; disposed: number; gap: number };
+export type DisposalGap = Count & { day: string; batches: (Count & { batchId: string | null })[] };
 
-/** Per farm day: birds that died or were culled (daily entries) against birds disposed. A gap shows what's unaccounted. */
+/**
+ * BS6: per farm day, birds that died or were culled (daily entries) against birds disposed, for the farm and for each
+ * batch (T138). A disposal given no batch counts on the day only, in a line of its own (batchId null). A gap shows
+ * what's unaccounted.
+ */
 export function disposalGaps(mortality: readonly DayBirds[], disposals: readonly DayBirds[]): DisposalGap[] {
-  const days = new Map<string, DisposalGap>();
-  const at = (day: string) => days.get(day) ?? days.set(day, { day, dead: 0, disposed: 0, gap: 0 }).get(day)!;
-  for (const m of mortality) at(m.day).dead += m.birds;
-  for (const d of disposals) at(d.day).disposed += d.birds;
-  return [...days.values()].map((g) => ({ ...g, gap: g.dead - g.disposed })).sort((x, y) => y.day.localeCompare(x.day));
+  const days = new Map<string, Map<string | null, Count>>();
+  const at = (r: DayBirds) => {
+    const day = days.get(r.day) ?? days.set(r.day, new Map()).get(r.day)!;
+    return day.get(r.batchId) ?? day.set(r.batchId, { dead: 0, disposed: 0, gap: 0 }).get(r.batchId)!;
+  };
+  for (const m of mortality) at(m).dead += m.birds;
+  for (const d of disposals) at(d).disposed += d.birds;
+  return [...days]
+    .map(([day, byBatch]) => {
+      const batches = [...byBatch]
+        .map(([batchId, c]) => ({ batchId, dead: c.dead, disposed: c.disposed, gap: c.dead - c.disposed }))
+        .sort((x, y) => (x.batchId === null ? 1 : y.batchId === null ? -1 : x.batchId.localeCompare(y.batchId))); // UUIDv7: placement order
+      const dead = batches.reduce((n, b) => n + b.dead, 0);
+      const disposed = batches.reduce((n, b) => n + b.disposed, 0);
+      return { day, dead, disposed, gap: dead - disposed, batches };
+    })
+    .sort((x, y) => y.day.localeCompare(x.day));
 }

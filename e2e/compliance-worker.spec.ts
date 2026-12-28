@@ -103,6 +103,9 @@ for (const locale of ["fr", "ar"] as const) {
     await worker.goto(`/${locale}/documents`);
     await expect(worker.getByText(t("Documents", "forbidden"))).toBeVisible();
     await expect(worker.getByRole("button", { name: t("Documents", "add") })).toHaveCount(0);
+    // T142, RP4: the inspection pack is for owners and managers too.
+    await worker.goto(`/${locale}/inspection`);
+    await expect(worker.getByText(t("Inspection", "forbidden"))).toBeVisible();
     await workerContext.close();
   });
 }

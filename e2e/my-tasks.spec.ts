@@ -57,6 +57,18 @@ test("a worker sees their own tasks, ticks one offline, and the tick reaches the
   await outboxEmpty(worker);
   const server = () => query<{ n: number }>(`SELECT count(*)::int AS n FROM "TaskDone" d JOIN "User" u ON u.id = d."byUserId" WHERE u."phoneNumber" = $1`, [e164]);
   await expect.poll(server).toEqual([{ n: 1 }]);
+
+  // T142 (SPEC-m4 WF6): ticked by mistake, unticked the same day; the server drops the tick.
+  await tick.click();
+  await expect(tick).toHaveAttribute("aria-pressed", "false");
+  await expect(progress).toContainText("0 faites sur 2");
+  await outboxEmpty(worker);
+  await expect.poll(server).toEqual([{ n: 0 }]);
+
+  // T142 (SPEC-m2-compliance CQ8): the notifiable-disease card is on the batch screen for a worker too.
+  await worker.goto(`/fr/batches?tab=sante#${ids.batch}`);
+  await worker.getByText("Maladies à déclaration obligatoire", { exact: true }).click();
+  await expect(worker.getByText("Maladie de Newcastle", { exact: true })).toBeVisible();
   await workerContext.close();
 });
 

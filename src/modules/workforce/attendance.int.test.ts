@@ -54,4 +54,10 @@ describe("attendance (SPEC-m4 WF9)", () => {
     expect(await seen(b)).toEqual([]);
     expect(await statuses(b, [m(M.setAttendance, { id: attendanceId(saidId, day), employeeId: saidId, day, status: "absent", arrivedAt: null })])).toEqual(["errors.NOT_FOUND"]);
   });
+
+  it("WF12: once the month's pay is validated, a worker's own check-in of that month is refused, nothing written", async () => {
+    expect(await statuses(a, [m(M.validatePay, { farmId: farm, month: today.slice(0, 7) })])).toEqual(["applied"]);
+    expect(await statuses(khalid, [m(M.checkIn, checkIn(khalidId))])).toEqual(["errors.PAY_MONTH_VALIDATED"]);
+    expect(await db.attendance.findUnique({ where: { id: attendanceId(khalidId, today) } })).toBeNull();
+  });
 });

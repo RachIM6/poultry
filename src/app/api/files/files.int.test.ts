@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { pull, push } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
 import { attachRodentProof } from "@/modules/biosecurity";
-import { MAX_ORG_STORAGE_BYTES, readFile, storeFile } from "@/modules/documents";
+import { attachDocumentFile, MAX_ORG_STORAGE_BYTES, readFile, storeFile } from "@/modules/documents";
 import { MAX_FILE_BYTES } from "@/modules/documents/shared";
 import { twoTenants } from "@/test/tenant";
 
@@ -35,6 +35,23 @@ describe("stored files and rodent proof (SPEC-m2-compliance DC2, BS8, ADR-011, C
     expect(read.ok && Buffer.from(read.value.bytes).equals(Buffer.from(pdf))).toBe(true);
   });
 
+  it("CX4: a vault document's creation and the scan attached to it are audited", async () => {
+    const id = uuidv7();
+    const created = m("documents.createDocument", { id, title: "Assurance", category: "insurance", farmId: null, issuedOn: null, expiresOn: "2027-11-30", notes: null });
+    expect((await push(a, [created], registry)).results.map((r) => r.status)).toEqual(["applied"]);
+    expect(await db.auditEvent.findMany({ where: { entityId: id }, select: { entity: true, action: true, userId: true, mutationId: true } })).toEqual([
+      { entity: "Document", action: "create", userId: a.userId, mutationId: created.id },
+    ]);
+    expect((await db.auditEvent.findFirstOrThrow({ where: { entityId: id, action: "create" } })).after).toMatchObject({ id, title: "Assurance", fileId: null });
+
+    const scan = await storeFile(a, "document", pdf);
+    if (!scan.ok) throw new Error(scan.error);
+    expect(await attachDocumentFile(a, id, scan.value.id)).toEqual({ ok: true, value: undefined });
+    expect(await db.auditEvent.findMany({ where: { entityId: id, action: "update" }, select: { entity: true, userId: true, before: true, after: true } })).toEqual([
+      { entity: "Document", userId: a.userId, before: { fileId: null }, after: { fileId: scan.value.id } },
+    ]);
+  });
+
   it("refuses a wrong type or an oversized file", async () => {
     expect(await storeFile(a, "document", new TextEncoder().encode("<html>"))).toEqual({ ok: false, error: "FILE_TYPE_NOT_ALLOWED" });
     const big = new Uint8Array(MAX_FILE_BYTES + 1);
@@ -55,11 +72,19 @@ describe("stored files and rodent proof (SPEC-m2-compliance DC2, BS8, ADR-011, C
 
   it("a rodent check is recorded offline, then gets its proof once; another organisation can't attach to it", async () => {
     const check = { id: uuidv7(), farmId, houseId: null, day: "2026-11-05", action: "baitPlaced", product: "Brodifacoum" };
-    expect((await push(worker(), [m("biosecurity.recordRodentCheck", check)], registry)).results.map((r) => r.status)).toEqual(["applied"]);
+    const recorded = m("biosecurity.recordRodentCheck", check);
+    expect((await push(worker(), [recorded], registry)).results.map((r) => r.status)).toEqual(["applied"]);
+    // CX4: audited in the same transaction, the check as entered, then its proof
+    expect(await db.auditEvent.findMany({ where: { entityId: check.id }, select: { entity: true, action: true, userId: true, mutationId: true, after: true } })).toEqual([
+      { entity: "RodentCheck", action: "create", userId: a.userId, mutationId: recorded.id, after: { ...check, proofFileId: null } },
+    ]);
     const proof = await storeFile(worker(), "proof", png);
     if (!proof.ok) throw new Error(proof.error);
     expect(await attachRodentProof(b, check.id, proof.value.id)).toEqual({ ok: false, error: "NOT_FOUND" });
     expect(await attachRodentProof(worker(), check.id, proof.value.id)).toEqual({ ok: true, value: undefined });
+    expect(await db.auditEvent.findMany({ where: { entityId: check.id, action: "update" }, select: { entity: true, before: true, after: true } })).toEqual([
+      { entity: "RodentCheck", before: { proofFileId: null }, after: { proofFileId: proof.value.id } },
+    ]);
     expect(await attachRodentProof(worker(), check.id, proof.value.id)).toEqual({ ok: false, error: "PROOF_ALREADY_ATTACHED" });
     const pulled = (await pull(worker(), 0, registry)).changes.filter((c) => c.entity === "rodentCheck").at(-1);
     expect(pulled?.data).toEqual({ ...check, proofFileId: proof.value.id });

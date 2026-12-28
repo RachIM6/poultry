@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLEANOUT_STEPS, DISPOSAL_METHODS, MANURE_DESTINATIONS, RODENT_ACTIONS, VISIT_PURPOSES, ZONES } from "@/modules/biosecurity/shared";
+import { CLEANOUT_STEPS, DISPOSAL_METHODS, MANURE_DESTINATIONS, MANURE_PAYMENT_METHODS, RODENT_ACTIONS, VISIT_PURPOSES, ZONES } from "@/modules/biosecurity/shared";
 
 export * from "@/modules/biosecurity/shared";
 
@@ -43,6 +43,10 @@ export const RecordManure = z.object({
   destination: z.enum(MANURE_DESTINATIONS),
   recipient: note(120),
   spreadDeclared: z.boolean().optional(), // CQ4: required true for "spread" (checkManure)
+  // T135: a sale's money, money.read roles only (manureSale); absent from an older phone or a worker's: none
+  amountCentimes: z.string().regex(/^[1-9]\d{0,14}$/).nullable().optional(),
+  paymentMethod: z.enum(MANURE_PAYMENT_METHODS).nullable().optional(),
+  treasuryId: z.uuid().nullable().optional(),
 });
 export type RecordManure = z.infer<typeof RecordManure>;
 

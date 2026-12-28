@@ -9,7 +9,9 @@ import {
   changeAccountingChoices,
   closeFiscalYear,
   closePreview,
+  confirmLoan,
   createFixedAsset,
+  createLoan,
   readBooks,
   reopenFiscalYear,
   runClose,
@@ -186,9 +188,10 @@ describe("the year close and the opening (SPEC-finance FCX5, FCX6, T104)", () =>
     expect(await reopenFiscalYear(other, { year: 2027 })).toEqual({ ok: false, error: "YEAR_NOT_CLOSED" });
   });
 
-  // SPEC-finance §8 M6 1: the trial balance stays balanced after the close run, the year close and the opening, and
-  // the opening equals the closing, for random assets and lives (seeded, the same runs every time; no fast-check).
-  it("keeps the books balanced and the opening equal to the closing over random assets, runs, closes and changes", async () => {
+  // SPEC-finance §8 M6 1: the trial balance stays balanced after the close run, the year close and the opening reversals,
+  // the opening equals the closing, and a close run again with the same facts posts nothing, for random assets, lives
+  // and loans (their accrued interest is reversed in the next year's opening, FCX5). Seeded: the same runs every time.
+  it("keeps the books balanced and the opening equal to the closing over random assets, loans, runs, closes and changes", async () => {
     let seed = 11;
     const next = (n: number) => ((seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648), seed % n);
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -208,9 +211,23 @@ describe("the year close and the opening (SPEC-finance FCX5, FCX6, T104)", () =>
         });
       });
       for (const a of assets) expect(await createFixedAsset(ctx, a, clock), JSON.stringify(a)).toEqual({ ok: true, value: undefined });
+      // Loans paid into a bank account, most confirmed (a draft accrues nothing): interest accrued at each year end.
+      const bank = uuidv7();
+      await db.treasuryAccount.create({ data: { id: bank, organizationId: ctx.organizationId, kind: "bank", name: "Banque" } });
+      for (let n = 1 + (next(1009) % 2); n > 0; n--) { // an odd modulus: the generator's low bits repeat every few draws
+        const disbursedOn = `2025-${pad(1 + next(12))}-${pad(1 + next(28))}`;
+        const [y, mo, d] = disbursedOn.split("-").map(Number);
+        const due = new Date(Date.UTC(y, mo - 1 + 1 + next(3), d)).toISOString().slice(0, 10);
+        const loan = { id: uuidv7(), lender: "Banque", treasuryId: bank, principalCentimes: String(100_000 + next(50_000_000)), disbursedOn, rate: 1_000 + next(11_000), frequency: ["monthly", "quarterly"][next(2)], installments: 2 + next(16), firstDueOn: due };
+        expect(await createLoan(ctx, loan, clock), JSON.stringify(loan)).toEqual({ ok: true, value: undefined });
+        if (next(1009) % 4 !== 0) expect(await confirmLoan(ctx, { loanId: loan.id }, clock)).toEqual({ ok: true, value: undefined });
+      }
 
       const closeYear = async (year: number) => {
         expect(await runClose(ctx, { year }, clock)).toMatchObject({ ok: true });
+        const posted = await db.journalEntry.count({ where: { legalEntityId: id } });
+        expect(await runClose(ctx, { year }, clock), `${run} ${year}: the same facts again`).toEqual({ ok: true, value: 0 });
+        expect(await db.journalEntry.count({ where: { legalEntityId: id } })).toBe(posted);
         expect(await closeFiscalYear(ctx, { year }, clock), `${run} ${year}`).toMatchObject({ ok: true });
         await expectOpeningEqualsClosing(id, `${year}-01-01`, `${year}-12-31`, `${year + 1}-01-01`);
         for (const month of [`${year}-12`, `${year + 1}-01`]) {
@@ -233,5 +250,7 @@ describe("the year close and the opening (SPEC-finance FCX5, FCX6, T104)", () =>
       const all = await balances(id, "2000-01-01", "2100-12-31");
       expect([...all.values()].reduce((s, b) => s + b, 0n), String(run)).toBe(0n);
     }
-  }, 120_000); // 8 organisations closed over two years: about 55 s on a loaded Windows Docker, above the 30 s default
+    // The property did post opening reversals (FCX5), not only à-nouveaux.
+    expect(await db.journalEntry.count({ where: { sourceId: { startsWith: "reversal:close:interest:" } } })).toBeGreaterThan(0);
+  }, 180_000); // 8 organisations closed over two years, with their loans: 55 s to 2.5 min on a loaded Windows Docker
 });

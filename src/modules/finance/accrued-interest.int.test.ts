@@ -103,6 +103,24 @@ describe("accrued interest at the close (SPEC-finance FC2, FQ16: PCA pp. 78, 108
     expect(interest2028.reduce((s, l) => s + l.debitCentimes - l.creditCentimes, 0n)).toBe(11_311n); // 693,75 − 580,64: only 2028's days
   });
 
+  it("FC2: one entry for all the confirmed loans; a loan still a draft accrues nothing", async () => {
+    const several = await tenant("+212600000004", "Ferme D");
+    const id = (await listLegalEntities(several))[0].id;
+    expect(await changeAccountingChoices(several, id, { books: "ledger", pcaOverlay: null, fiscalYearStartMonth: 1 })).toMatchObject({ ok: true });
+    const bank3 = uuidv7();
+    await db.treasuryAccount.create({ data: { id: bank3, organizationId: several.organizationId, kind: "bank", name: "Attijariwafa" } });
+    await loanPaidTo2027(several, bank3);
+    await loanPaidTo2027(several, bank3);
+    expect(await createLoan(several, { ...loanD(bank3), principalCentimes: "5000000" }, clock)).toEqual(OK); // never confirmed
+
+    expect(await runClose(several, { year: 2027 }, clock)).toEqual({ ok: true, value: 1 });
+    expect(await db.journalEntry.count({ where: { legalEntityId: id, sourceId: { startsWith: "close:interest:" } } })).toBe(1);
+    expect(await linesOf(`close:interest:${id}:2027`)).toEqual([
+      ["OD", "2027-12-31", "63111", 116_128n, 0n], // §7.1 D twice: 2 × 580,64
+      ["OD", "2027-12-31", "4493", 0n, 116_128n],
+    ]);
+  });
+
   it("never touches a year closed before this rule: the run is refused, the year close posts nothing, its lines stay as they were", async () => {
     await loanPaidTo2027(before, beforeBank);
     // 2027 closed by the earlier rules (no accrued interest): every month locked and the year marked closed.

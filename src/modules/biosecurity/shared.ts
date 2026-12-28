@@ -6,8 +6,11 @@ export { DISPOSAL_METHODS, MANURE_DESTINATIONS, checkDisposal, checkManure, disp
 export type { DisposalGap, DisposalMethod, ManureDestination } from "@/modules/biosecurity/domain/disposal";
 export { CLEANOUT_STEPS, checkStep, cleanedOutSince, downtimeDay } from "@/modules/biosecurity/domain/cleanout";
 export type { CleanoutStep as CleanoutStepKey } from "@/modules/biosecurity/domain/cleanout";
+export { MANURE_MONEY, MANURE_PAYMENT_METHODS, manureSale } from "@/modules/biosecurity/domain/manure-sale";
+export type { ManurePaymentMethod } from "@/modules/biosecurity/domain/manure-sale";
 import type { CleanoutStep } from "@/modules/biosecurity/domain/cleanout";
 import type { DisposalMethod, ManureDestination } from "@/modules/biosecurity/domain/disposal";
+import type { ManurePaymentMethod } from "@/modules/biosecurity/domain/manure-sale";
 import type { VisitPurpose, Zone } from "@/modules/biosecurity/domain/visit";
 
 /** BS1: what pull returns and the phone stores. No money: every member sees it. */
@@ -37,7 +40,10 @@ export type DisposalDto = {
   methodNote: string | null;
 };
 
-/** BS7: manure taken out. Quantity in kg (integer); no money (the sale's amount is out of scope). */
+/**
+ * BS7: manure taken out. Quantity in kg (integer). T135: a removal `sold` may carry its money, received at once
+ * (`manureSale`), only for `money.read` roles (MANURE_MONEY); absent when there is none.
+ */
 export type ManureRemovalDto = {
   id: string;
   farmId: string;
@@ -48,6 +54,9 @@ export type ManureRemovalDto = {
   destination: ManureDestination;
   recipient: string | null;
   spreadDeclared?: boolean; // CQ4: the 500 m (or composted) declaration for "spread"; absent before 23 Nov 2026
+  amountCentimes?: string | null; // integer centimes, as text (JSON has no bigint)
+  paymentMethod?: ManurePaymentMethod | null;
+  treasuryId?: string | null; // SPEC-finance §9 (T132): the cash box or bank account chosen; null: the default
 };
 
 export const BIOSECURITY_MUTATIONS = {

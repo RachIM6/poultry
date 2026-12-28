@@ -13,6 +13,7 @@ import { bankOnly, EXPENSE_CATEGORIES, PAID_FROM } from "@/modules/finance/domai
 import { pendingOrganizations } from "@/modules/finance/infrastructure/ledger";
 import { AccountsFile } from "@/modules/finance/schema";
 import { saleAmount } from "@/modules/sales/shared";
+import { attendanceId, PAY_FROM } from "@/modules/workforce/shared";
 import { tenant } from "@/test/tenant";
 
 // SPEC-finance §8 M2 criterion 1: seeded random sequences of real M1/M2 mutations, pushed as the owner, then posted.
@@ -45,7 +46,7 @@ const FIRST_DAY = Date.UTC(2026, 2, 2); // a month in the past, open
 const dayAt = (t: number) => new Date(FIRST_DAY + t * 86_400_000).toISOString().slice(0, 10);
 const m = (type: string, payload: unknown): PushedMutation => ({ id: uuidv7(), type, payload, createdAt: "2026-03-01T08:00:00+01:00" });
 
-type Batch = { id: string; house: string; onHand: number; open: boolean };
+type Batch = { id: string; house: string; placedOn: string; onHand: number; open: boolean };
 type Instrument = { buyer: string; amount: bigint; state: "in_portfolio" | "remitted" | "cashed" | "unpaid" };
 type Sale = { id: string; buyer: string; batch: Batch; birds: number; weight: number; amount: bigint; paid: bigint };
 type Expense = Record<string, unknown> & { id: string; amountCentimes: string };
@@ -54,7 +55,11 @@ type Expense = Record<string, unknown> & { id: string; amountCentimes: string };
 class Farm {
   t = 0;
   owedToSupplier = 0n;
-  purchases: { id: string; credit: bigint }[] = [];
+  purchases: { id: string; credit: bigint; grams: number }[] = [];
+  feedGrams = 0; // the feed in stock: consumed by the daily entries, corrected by adjustments
+  entries = new Set<string>(); // batch:day with a daily entry (a second one would replace it)
+  validated = new Set<string>(); // months whose pay is validated
+  paid = new Set<string>(); // validated months paid out
   issued: string[] = []; // supplier payments by cheque or bill, not debited yet
   batches: Batch[] = [];
   sales: Sale[] = [];
@@ -62,7 +67,7 @@ class Farm {
   blocked = new Set<string>();
   instruments = new Map<string, Instrument>();
   expenses: Expense[] = [];
-  constructor(readonly ids: { farm: string; houses: string[]; supplier: string; feed: string; buyers: string[]; cash: string; bank: string }) {}
+  constructor(readonly ids: { farm: string; houses: string[]; supplier: string; feed: string; buyers: string[]; cash: string; bank: string; employee: string }) {}
 }
 
 const lcg = (seed: number) => {
@@ -85,14 +90,17 @@ const purchase: Generator = (r, f, day) => {
     id, movementId: uuidv7(), supplierId: f.ids.supplier, stockItemId: f.ids.feed, day, quantity: kg * 1000, unitPriceCentimes: String(amount / BigInt(kg)),
     paidCentimes: String(paid), vatCentimes: String(r.rand(4) === 0 ? r.big(amount / 5n) : 0n), paidMethod: r.pick(SUPPLIER_METHODS), dueOn: null,
   };
-  return { mutation: m("inventory.recordPurchase", payload), applied: () => ((f.owedToSupplier += amount - paid), f.purchases.push({ id, credit: amount - paid })) };
+  return {
+    mutation: m("inventory.recordPurchase", payload),
+    applied: () => ((f.owedToSupplier += amount - paid), (f.feedGrams += kg * 1000), f.purchases.push({ id, credit: amount - paid, grams: kg * 1000 })),
+  };
 };
 
 const placement: Generator = (r, f, day) => {
   const house = f.ids.houses.find((h) => !f.batches.some((b) => b.open && b.house === h));
   if (!house) return null;
   const [chicks, dead] = [1000 + r.rand(5000), r.rand(20)];
-  const batch: Batch = { id: uuidv7(), house, onHand: chicks - dead, open: true };
+  const batch: Batch = { id: uuidv7(), house, placedOn: day, onHand: chicks - dead, open: true };
   const payload = {
     id: batch.id, houseId: house, strainId: "ross-308", placedOn: day, chicksPlaced: chicks, deadOnArrival: dead, hatchery: "H", deliveryNote: "BL",
     chickUnitPriceCentimes: String(400 + r.rand(300)), chickVatCentimes: r.rand(3) === 0 ? String(r.rand(50_000)) : null, dayOldWeightGrams: null,
@@ -209,9 +217,12 @@ const transfer: Generator = (r, f, day) => {
 };
 
 const cancelPurchase: Generator = (r, f) => {
-  const p = r.pick(f.purchases.filter((p) => p.credit <= f.owedToSupplier)); // a purchase the later payments don't cover
+  const p = r.pick(f.purchases.filter((p) => p.credit <= f.owedToSupplier && p.grams <= f.feedGrams)); // not paid for later, not eaten
   if (!p) return null;
-  return { mutation: m("inventory.cancelPurchase", { purchaseId: p.id }), applied: () => ((f.owedToSupplier -= p.credit), f.purchases.splice(f.purchases.indexOf(p), 1)) };
+  return {
+    mutation: m("inventory.cancelPurchase", { purchaseId: p.id }),
+    applied: () => ((f.owedToSupplier -= p.credit), (f.feedGrams -= p.grams), f.purchases.splice(f.purchases.indexOf(p), 1)),
+  };
 };
 
 const cancelSale: Generator = (r, f) => {
@@ -246,13 +257,63 @@ const correctPlacement: Generator = (r, f) => {
   return { mutation: m("flock.correctPlacement", { batchId: b.id, changes: { chickUnitPriceCentimes: String(400 + r.rand(300)) } }), applied: () => {} };
 };
 
+// SPEC-finance FN6: the daily entry (feed eaten, deaths, culls) and a stock adjustment post nothing, the property keeps them.
+const dailyEntry: Generator = (r, f, day) => {
+  const batch = r.pick(f.batches.filter((b) => b.open && b.placedOn <= day && !f.entries.has(`${b.id}:${day}`)));
+  if (!batch) return null;
+  const [dead, culled] = [r.rand(Math.min(20, batch.onHand)), r.rand(3) === 0 ? r.rand(Math.min(5, batch.onHand)) : 0];
+  if (dead + culled >= batch.onHand) return null;
+  const grams = Math.min(f.feedGrams, 1 + r.rand(500_000));
+  const changes = { dead, culled, feed: grams > 0 ? { stockItemId: f.ids.feed, grams } : null };
+  return {
+    mutation: m("flock.recordDay", { batchId: batch.id, day, changes }),
+    applied: () => ((batch.onHand -= dead + culled), (f.feedGrams -= grams), f.entries.add(`${batch.id}:${day}`)),
+  };
+};
+
+const adjustStock: Generator = (r, f, day) => {
+  const quantity = r.rand(2) ? 1 + r.rand(50_000) : -Math.min(f.feedGrams, 1 + r.rand(50_000));
+  if (quantity === 0) return null;
+  return { mutation: m("inventory.adjustStock", { id: uuidv7(), stockItemId: f.ids.feed, day, quantity, reason: "Inventaire" }), applied: () => (f.feedGrams += quantity) };
+};
+
+const attendance: Generator = (r, f, day) => {
+  if (f.validated.has(day.slice(0, 7))) return null;
+  const employeeId = f.ids.employee;
+  const status = r.pick(["present", "present", "rest", "absent"] as const);
+  return { mutation: m("workforce.setAttendance", { id: attendanceId(employeeId, day), employeeId, day, status, arrivedAt: null }), applied: () => {} };
+};
+
+const advance: Generator = (r, f, day) => {
+  const month = day.slice(0, 7);
+  if (f.validated.has(month)) return null;
+  const payload = { id: uuidv7(), employeeId: f.ids.employee, day, amountCentimes: String(1 + r.rand(100_000)), deductMonth: month, note: null };
+  return { mutation: m("workforce.recordAdvance", payload), applied: () => {} };
+};
+
+const validatePay: Generator = (_r, f, day) => {
+  const month = day.slice(0, 7);
+  if (f.validated.has(month)) return null;
+  return { mutation: m("workforce.validatePay", { farmId: f.ids.farm, month }), applied: () => f.validated.add(month) };
+};
+
+const payWages: Generator = (r, f, day) => {
+  const month = r.pick([...f.validated].filter((x) => !f.paid.has(x)));
+  if (!month) return null;
+  return { mutation: m("workforce.payWages", { farmId: f.ids.farm, month, day, paidFrom: r.pick(PAY_FROM) }), applied: () => f.paid.add(month) };
+};
+
 // Weighted: the everyday writes come more often than the corrections.
 const GENERATORS: Generator[] = [
   purchase, purchase, purchase, placement, sale, sale, sale, sale, buyerPayment, buyerPayment, instrumentMove, instrumentMove, supplierPayment, supplierPayment,
   debitIssued, expense, expense, correctExpense, cancelExpense, transfer, cancelPurchase, cancelSale, correctSale, correctPlacement,
+  dailyEntry, dailyEntry, dailyEntry, adjustStock, attendance, attendance, advance, validatePay, payWages,
 ];
 
-/** The farm a run starts with: a farm, three houses (two with a batch), the feed and its supplier, two buyers, a cash box and a bank account. */
+/**
+ * The farm a run starts with: a farm, three houses (two with a batch), the feed and its supplier, two buyers, a cash box,
+ * a bank account and an employee.
+ */
 function setUp(r: Rng, f: Farm): Step[] {
   const { ids } = f;
   const plain = (type: string, payload: unknown): Step => ({ mutation: m(type, payload), applied: () => {} });
@@ -264,6 +325,7 @@ function setUp(r: Rng, f: Farm): Step[] {
     ...ids.buyers.map((id, i) => plain("sales.createBuyer", { id, name: `Acheteur ${i + 1}`, phone: null, type: "trader" })),
     plain("finance.createTreasuryAccount", { id: ids.cash, kind: "cash", name: "Caisse" }),
     plain("finance.createTreasuryAccount", { id: ids.bank, kind: "bank", name: "Banque" }),
+    plain("workforce.createEmployee", { id: ids.employee, farmId: ids.farm, name: "Saïd", job: "worker", phone: null, housedOnFarm: true, startedOn: "2026-01-01", leftOn: null, dailyWageCentimes: "12000", cnssNumber: null, houseIds: [] }),
     placement(r, f, dayAt(0))!,
   ];
 }
@@ -284,6 +346,7 @@ async function journalOf(organizationId: string) {
 }
 
 describe("posting pipeline property (SPEC-finance §8 M2 criterion 1)", () => {
+  const applied = new Set<string>(); // over every seed: the M1 events the property reached
   beforeAll(async () => {
     const { accounts } = AccountsFile.parse(JSON.parse(readFileSync("prisma/seed/finance/accounts.json", "utf8")));
     await db.ledgerAccount.createMany({ data: accounts.map((x) => ({ chart: x.chart, number: x.number, label: x.label, parentNumber: x.parent, fallback: x.fallback })) });
@@ -298,7 +361,7 @@ describe("posting pipeline property (SPEC-finance §8 M2 criterion 1)", () => {
     if (seed % 3 === 1) await changeAccountingChoices(ctx, entity.id, { books: null, pcaOverlay: null, fiscalYearStartMonth: 1, vatRegistered: true });
     if (seed % 3 === 2) await changeAccountingChoices(ctx, entity.id, { books: null, pcaOverlay: false, fiscalYearStartMonth: 1 });
 
-    const f = new Farm({ farm: uuidv7(), houses: [uuidv7(), uuidv7(), uuidv7()], supplier: uuidv7(), feed: uuidv7(), buyers: [uuidv7(), uuidv7()], cash: uuidv7(), bank: uuidv7() });
+    const f = new Farm({ farm: uuidv7(), houses: [uuidv7(), uuidv7(), uuidv7()], supplier: uuidv7(), feed: uuidv7(), buyers: [uuidv7(), uuidv7()], cash: uuidv7(), bank: uuidv7(), employee: uuidv7() });
     const pushed: PushedMutation[] = [];
     const results: Awaited<ReturnType<typeof push>>["results"] = [];
     const send = async (step: Step) => {
@@ -306,7 +369,9 @@ describe("posting pipeline property (SPEC-finance §8 M2 criterion 1)", () => {
       const [result] = (await push(ctx, [step.mutation], registry)).results;
       expect(result, `${step.mutation.type} threw (see the log)`).toBeDefined();
       results.push(result);
-      if (result.status === "applied") step.applied();
+      if (result.status !== "applied") return;
+      step.applied();
+      applied.add(step.mutation.type);
     };
     try {
       for (const step of setUp(r, f)) await send(step);
@@ -340,4 +405,31 @@ describe("posting pipeline property (SPEC-finance §8 M2 criterion 1)", () => {
       throw error;
     }
   }, 120_000);
+
+  it("the seeds reach the daily entry, stock adjustments, advances and pay", () => {
+    if (SEEDS.length < 8) return; // a single seed replayed by hand
+    expect(["flock.recordDay", "inventory.adjustStock", "workforce.recordAdvance", "workforce.validatePay", "workforce.payWages"].filter((t) => !applied.has(t))).toEqual([]);
+  });
+
+  it("FN6: daily feed consumption, mortality, culls and stock adjustments post no entry", async () => {
+    const ctx = await tenant("+212600099001");
+    const f = new Farm({ farm: uuidv7(), houses: [uuidv7()], supplier: uuidv7(), feed: uuidv7(), buyers: [], cash: uuidv7(), bank: uuidv7(), employee: uuidv7() });
+    const r = lcg(1);
+    const setup = [...setUp(r, f).map((s) => s.mutation), purchase(r, f, dayAt(0))!.mutation];
+    expect((await push(ctx, setup, registry)).results.every((x) => x.status === "applied")).toBe(true);
+    expect(await postPending(ctx)).toBeGreaterThan(0); // the purchase and the placement
+    const before = await journalOf(ctx.organizationId);
+
+    const batchId = setup.find((x) => x.type === "flock.placeBatch")!.payload as { id: string };
+    const silent = [
+      m("flock.recordDay", { batchId: batchId.id, day: dayAt(1), changes: { dead: 12, culled: 3, feed: { stockItemId: f.ids.feed, grams: 250_000 } } }),
+      m("flock.recordDay", { batchId: batchId.id, day: dayAt(2), changes: { dead: 4, deathCause: "heat", culled: 0, feed: null } }),
+      m("inventory.adjustStock", { id: uuidv7(), stockItemId: f.ids.feed, day: dayAt(2), quantity: -5_000, reason: "Sac percé" }),
+      m("inventory.adjustStock", { id: uuidv7(), stockItemId: f.ids.feed, day: dayAt(3), quantity: 2_000, reason: "Inventaire" }),
+    ];
+    expect((await push(ctx, silent, registry)).results.map((x) => x.status)).toEqual(["applied", "applied", "applied", "applied"]);
+    expect(await postPending(ctx)).toBe(0);
+    expect(await journalOf(ctx.organizationId)).toEqual(before);
+    expect(await pendingOrganizations(db, SOURCES, 1, ctx.organizationId)).toEqual([]);
+  });
 });

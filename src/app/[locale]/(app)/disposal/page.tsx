@@ -9,7 +9,7 @@ import { pageTitle } from "@/i18n/page-title";
 export const generateMetadata = pageTitle("Disposal.title");
 
 // What this page's client components read (src/i18n/client-messages.tsx).
-const MESSAGES: MessagePath[] = ["Biosecurity", "Cleanout", "Disposal", "Farms.saveFailed", "Farms.saved", "Files", "Nav", "Offline", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Ui", "Visitors", "errors"];
+const MESSAGES: MessagePath[] = ["Biosecurity", "Cleanout", "Disposal", "Expenses.kinds", "Farms.saveFailed", "Farms.saved", "Files", "Nav", "Offline", "Sale.method", "Sale.methods", "Sync.login", "Sync.firstPull", "Sync.firstPullOffline", "Sync.signedOut", "Treasury.default", "Ui", "Visitors", "errors"];
 
 // A static shell, precached by the service worker (src/app/serwist): farms, batches, daily entries, disposals and manure come from IndexedDB (poultry-pwa §0.3).
 // Wide screens: each log's form beside its history (DisposalScreen).

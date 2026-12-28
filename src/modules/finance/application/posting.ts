@@ -4,6 +4,7 @@ import { db, SYNC_TX, type Tx } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import type { FarmDay } from "@/lib/kernel/farm-day";
 import type { TenantContext } from "@/lib/tenant";
+import { manureSalesChangedSince } from "@/modules/biosecurity";
 import { listLegalEntities, type LegalEntityDto } from "@/modules/farm-registry";
 import { batchPlaces, placementsChangedSince } from "@/modules/flock";
 import { issuedDebitsChangedSince, purchasesChangedSince, supplierPaymentsChangedSince } from "@/modules/inventory";
@@ -127,6 +128,14 @@ const SOURCES: Source[] = [
         version: i.version,
         event: { type: "instrument", id: i.id, day: i.day, amount: i.amountCentimes, kind: i.kind, from: i.from, to: i.to },
       })),
+  },
+  {
+    // SPEC-m2-compliance BS7, §9 "Manure sold (T135)", ADR-017: a removal sold with its money; none (0) posts nothing
+    name: "biosecurity.manureSale",
+    module: "biosecurity",
+    entity: "manureRemoval",
+    read: async (tx, ctx, after) =>
+      mapRead(await manureSalesChangedSince(tx, ctx, after, PAGE), (r) => ({ version: r.version, event: { type: "manureSale", id: r.id, day: r.day, amount: r.amountCentimes, method: r.method, treasuryId: r.treasuryId } })),
   },
   {
     name: "workforce.advance",

@@ -1737,6 +1737,9 @@ model ManureRemoval {
   destination    String // stored | spread | sold | given
   recipient      String?
   spreadDeclared Boolean  @default(false) // CQ4: spread more than 500 m from any poultry farm or hatchery, or composted
+  amountCentimes BigInt? // T135: a sale's money, received at once; null until an owner or manager types it
+  paymentMethod  String? // cash | transfer, with the amount
+  treasuryId     String?  @db.Uuid // SPEC-finance §9 (T132): the cash box or bank account chosen; null: the default
   recordedBy     String   @db.Uuid
   createdAt      DateTime @default(now()) @db.Timestamptz
 

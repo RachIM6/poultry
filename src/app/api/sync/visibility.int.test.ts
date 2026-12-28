@@ -214,7 +214,7 @@ describe("what each role's phone pulls (SPEC I5, WF3, FCX1, SPEC-m5 §5)", () =>
       // biosecurity, documents
       m("biosecurity.recordVisit", { id: uuidv7(), farmId: id.farm, enteredAt: new Date().toISOString(), visitor: "Livreur", vehicle: null, purpose: "gas", recentFarm: false, wheelsDisinfected: true, footbath: true, farmClothing: false, zone: "clean" }),
       m("biosecurity.recordDisposal", { id: uuidv7(), farmId: id.farm, day: ago(39), batchId: id.batch, birds: 2, weightGrams: 100, method: "incineration", methodNote: null }),
-      m("biosecurity.recordManure", { id: uuidv7(), farmId: id.farm, day: ago(4), houseId: id.house2, batchId: id.closed, quantityKg: 18000, destination: "stored", recipient: null }),
+      m("biosecurity.recordManure", { id: uuidv7(), farmId: id.farm, day: ago(4), houseId: id.house2, batchId: id.closed, quantityKg: 18000, destination: "sold", recipient: "Voisin", amountCentimes: "150000", paymentMethod: "cash" }), // T135: its money, stripped for workers
       m("biosecurity.recordRodentCheck", { id: uuidv7(), farmId: id.farm, houseId: id.house, day: ago(2), action: "baitPlaced", product: null }),
       m("biosecurity.startCleanout", { id: id.cleanout, houseId: id.house2, afterBatchId: id.closed, startedOn: ago(4) }),
       m("biosecurity.recordCleanoutStep", { id: uuidv7(), cleanoutId: id.cleanout, step: "manureOut", day: ago(3), product: null, dose: null, productLot: null, note: null }),

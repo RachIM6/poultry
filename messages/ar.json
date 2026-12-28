@@ -2999,6 +2999,8 @@
     "saveManure": "تسجيل خروج السماد",
     "recentManure": "آخر عمليات إخراج السماد",
     "manureLine": "{date}: \u2068{kg}\u2069 كلغ، {destination}",
+    "saleAmount": "المبلغ المقبوض (درهم، اختياري)",
+    "amountMissing": "المبلغ لم يُسجَّل بعد",
     "rodentAction": "الإجراء",
     "rodentActions": {
       "baitPlaced": "وضع الطُّعوم",
@@ -3427,6 +3429,7 @@
       "packagingReturnable": "أغلفة قابلة للاسترجاع لا يمكن تمييزها",
       "birdsSold": "بيع الدواجن",
       "eggsSold": "بيع البيض",
+      "manureSold": "بيع السماد",
       "buyers": "ما بذمة المشترين",
       "doubtful": "الشيكات والكمبيالات غير المؤداة",
       "suppliers": "المشتريات بالدين (الموردون)",

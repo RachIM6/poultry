@@ -123,4 +123,20 @@ test("the placement correction is refused offline after a vet visit or a treatme
     [e164],
   );
   expect(placed).toEqual([{ day: farmDaysAgo(10) }]);
+
+  // T142 (SPEC B1): a day before every health record is accepted; the phone shows the batch's new age at once.
+  await batchTab(page, "Gestion");
+  await page.getByRole("button", { name: /^Corriger la mise en place/ }).click();
+  const form = page.getByRole("form", { name: "Corriger la mise en place" });
+  await form.getByLabel("Date de mise en place").fill(farmDaysAgo(8));
+  await form.getByRole("button", { name: "Enregistrer la correction" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /^Jour 8 de la bande/ })).toBeVisible(); // was day 10
+  await outboxEmpty(page);
+  const corrected = async () =>
+    await query<{ day: string }>(
+      `SELECT b."placedOn"::text AS day FROM "Batch" b JOIN "Membership" m ON m."organizationId" = b."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
+      [e164],
+    );
+  await expect.poll(corrected).toEqual([{ day: farmDaysAgo(8) }]);
 });

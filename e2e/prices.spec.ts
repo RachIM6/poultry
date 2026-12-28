@@ -32,7 +32,7 @@ test("prices noted offline show the latest with its change, survive a reload and
   await expect(latest).toContainText(/14,00\sDH \/ kg/);
   await expect(latest).toContainText(/\+0,50\sDH depuis le précédent/);
   await expect(latest).toContainText("Offre du chevillard");
-  await expect(history).toHaveCount(2);
+  await expect(history).toHaveText([/14,00\sDH/, /13,50\sDH/]); // T142 (SPEC-m5 MP2): newest first, though noted second
 
   const reload = await page.reload(); // still offline: kept on the phone
   expect(reload?.fromServiceWorker()).toBe(true);

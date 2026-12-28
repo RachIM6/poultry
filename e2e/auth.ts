@@ -86,6 +86,22 @@ export async function scopeRemembered(page: Page) {
   await expect.poll(stored, { timeout: 15_000 }).toBe(true); // the first signed-in page may be slow under load
 }
 
+/** Waits until the phone remembers `role` for the signed-in member: a page signed in after a role change has stored it. */
+export async function roleRemembered(page: Page, role: string) {
+  const remembered = () =>
+    page.evaluate(
+      () =>
+        new Promise<string | undefined>((resolve) => {
+          const req = indexedDB.open("poultry-device");
+          req.onsuccess = () => {
+            const get = req.result.transaction("session").objectStore("session").get("current");
+            get.onsuccess = () => (req.result.close(), resolve(get.result?.scope.role));
+          };
+        }),
+    );
+  await expect.poll(remembered, { timeout: 15_000 }).toBe(role);
+}
+
 /** How many writes wait in the signed-in scope's outbox: lets a test know a local save committed before it navigates. */
 export async function queuedWrites(page: Page) {
   return await page.evaluate(async () => {

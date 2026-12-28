@@ -37,6 +37,9 @@ test("the inspection pack opens offline, lists the missing pieces and prints", a
   await expect(pack).toContainText("ouvertures munies de filets ou de grillage contre les oiseaux et les rongeurs"); // R1: buildings
   await expect(pack).not.toContainText("local de stockage des œufs"); // a broiler farm: no layer stores line
   await expect(pack).toContainText("Maladies à déclaration obligatoire (dahir n° 1-75-292, art. 1 et 3"); // R2
+  // T142 (CQ2): the checklist's two info lines, the 500-bird threshold and the self-declared points
+  await expect(pack).toContainText("Loi n° 49-99, art. 1 : un élevage dont l’effectif par bande ne dépasse pas 500 volailles n’est pas soumis à autorisation.");
+  await expect(pack).toContainText("Points « à vérifier sur place » : déclaration du détenteur, à cocher et signer.");
   await expect(pack).toContainText("Dr Naïma R.");
   await expect(pack).toContainText("Appâts posés");
   await expect(page.getByRole("heading", { level: 2, name: "Registre de suivi sanitaire" })).toHaveCount(1); // the open batch's register

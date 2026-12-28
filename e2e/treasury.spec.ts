@@ -91,6 +91,34 @@ test("« Payer » and « Apport ou retrait » open their forms in a sheet", asyn
   await apport.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("status")).toHaveText("Opération enregistrée.");
   await expect(page.getByRole("list", { name: "Soldes" }).getByRole("listitem").filter({ hasText: "Caisse ferme" })).toContainText(/200,00\sDH/);
+
+  // T142 (SPEC-finance §9 "Placement debts"): the chicks still owed to the hatchery are a row of « À payer », paid in
+  // part. A transfer drawn on a cash box is refused by the server, and the sheet says why. Rules: placement-debts.int.test.ts.
+  const [farm, house] = [crypto.randomUUID(), crypto.randomUUID()];
+  await pushAs(page, [
+    { type: "farm-registry.createFarm", payload: { id: farm, name: "Ferme Atlas", region: "R", province: "P", commune: "C", gps: null, onssa: null } },
+    { type: "farm-registry.createHouse", payload: { id: house, farmId: farm, name: "Bâtiment 1", areaM2: 1200, capacity: 12000, type: "closed" } },
+    { type: "flock.placeBatch", payload: { id: crypto.randomUUID(), houseId: house, strainId: "ross-308", placedOn: farmDaysAgo(2), chicksPlaced: 1000, deadOnArrival: 0, hatchery: "Couvoir Atlas", deliveryNote: "BL", chickUnitPriceCentimes: "450", dayOldWeightGrams: null } },
+  ]);
+  await page.reload();
+  const chicks = page.getByRole("table", { name: "À payer" }).getByRole("row").filter({ hasText: "Couvoir Atlas" });
+  await expect(chicks).toContainText(/4.500,00\sDH/);
+  await chicks.getByRole("button", { name: "Payer : Couvoir Atlas" }).click();
+  const paySheet = page.getByRole("dialog", { name: "Payer : Couvoir Atlas" });
+  await paySheet.getByLabel("Montant payé").fill("1500");
+  await paySheet.getByRole("combobox", { name: /^Paiement/ }).selectOption({ label: "Virement" });
+  await paySheet.getByLabel("Caisse ou compte bancaire (facultatif)").selectOption({ label: "Caisse ferme" });
+  await paySheet.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(paySheet.getByRole("alert")).toHaveText("Choisissez un compte bancaire pour un paiement par banque (virement, chèque), une caisse pour un paiement en espèces.");
+  await paySheet.getByLabel("Montant payé").fill("1500"); // a form action resets its fields once answered
+  await paySheet.getByRole("combobox", { name: /^Paiement/ }).selectOption({ label: "Espèces" });
+  await paySheet.getByLabel("Caisse ou compte bancaire (facultatif)").selectOption({ label: "Caisse ferme" });
+  await paySheet.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(page.getByRole("status")).toHaveText("Paiement enregistré.");
+  await expect(chicks).toContainText(/3.000,00\sDH/);
+  await expect(page.getByRole("list", { name: "Soldes" }).getByRole("listitem").filter({ hasText: "Caisse ferme" })).toContainText(/−1.300,00\sDH/);
+  await page.goto("/ar/treasury");
+  await expect(page.getByRole("table", { name: "للأداء" }).getByRole("row").filter({ hasText: "Couvoir Atlas" })).toContainText(/3.000,00/);
 });
 
 // T137 (SPEC-finance FN6): the owner takes cash to the bank with « Virement entre comptes », in a sheet; both balances

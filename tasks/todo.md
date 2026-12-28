@@ -567,6 +567,48 @@ Tests only, 2026-12-28 (branch `test/t140-untested-requirements`). Each new test
 - [x] B26 (DC2, D4): a file download carries `X-Content-Type-Options: nosniff` and is an attachment. `src/app/api/routes.int.test.ts`.
 - Not in this task (they need a screen, e2e task): B14–B20, B22–B24, B27, B28, B30–B32.
 
+### T142: Screen flows tested only below the screen
+**Description:** One e2e assertion per flow of the traceability audit (section C, and B14–B20, B22–B24, B27, B28, B30–B32) that would fail if the screen stopped doing it. Existing specs extended where the screen has one; arranged through `pushAs`, acted and asserted through the screen. Branch `test/t142-screen-flows`, 2026-12-28.
+**AC:**
+- [x] C1 egg withdrawal block: `e2e/eggs.spec.ts` "an egg sale that would draw withheld eggs is refused until they are discarded".
+- [x] C2 closing by hand with a reason: `e2e/closing.spec.ts` "the owner closes a batch by hand with a reason; the summary shows it".
+- [x] C3 cause of death and culls: `e2e/daily-entry.spec.ts`, the Arabic test (cause, culls, the over-count refusal, the server row).
+- [x] C4 cheque remitted then cashed, C7 cheque details on the sale form, C26 credit past the limit pending, C30 buyer address and destination: `e2e/receivables.spec.ts` "a cheque typed on the sale form is remitted then cashed; a manager's credit past the limit waits for the owner".
+- [x] C5 placement debt paid on `/treasury`: `e2e/treasury.spec.ts`, test 2 (a cash box refused for a transfer, then paid in cash).
+- [ ] C6 expenses and purchases: cancelling a quick expense, `e2e/expenses.spec.ts` "a quick expense is cancelled; one in a locked month is refused and /sync says why"; cancelling a purchase, `e2e/stock.spec.ts` "a medicine with its lot, …". Left: correcting a quick expense, `test.fixme` "a quick expense is corrected in its own form, on a phone": the correction form is 614 px wide on a 412 px phone (`src/components/expenses.tsx`, other work in flight there).
+- [x] C8 stock correction, C9 lot and expiry: `e2e/stock.spec.ts` "a medicine with its lot, a stock correction, and a purchase cancelled unless its stock was used".
+- [x] C10 a placement correction accepted, the new age shown: `e2e/batches.spec.ts` "the placement correction is refused offline after a vet visit or a treatment" (its end).
+- [ ] C11 reopening a closed year. Left: not reached in the time.
+- [x] C12 FEC download, C25 the accountant downloading an export (the year's FEC, not the monthly zip), B15 « provisoire »: `e2e/books.spec.ts` "a full-books entity sees its draft income statement and balance sheet".
+- [ ] C13 laying hens at the close. Left: not reached in the time.
+- [ ] C14 home consumption « à valoriser ». Left: not reached in the time.
+- [x] C15 exceptional mortality flag, C35 water ÷ feed: `e2e/daily-entry.spec.ts` "the day's entry works offline; …".
+- [ ] C16 subsidy reception. Left: not reached in the time.
+- [ ] C17 an asset bought on credit paid later. Left: not reached in the time.
+- [ ] C18 labour rules on `/staff`. Left: not reached in the time.
+- [ ] C19 attendance edit refused after pay validation (and B10). Left: not reached in the time.
+- [x] C20 a routine edited and stopped, a one-off task cancelled: `e2e/tasks.spec.ts` "a routine and a one-off task added offline …".
+- [x] C21 an employee edited and marked as left: `e2e/staff.spec.ts` "an employee added offline survives a reload and syncs once".
+- [x] C22 unticking a task, B30 the notifiable-disease card for a worker: `e2e/my-tasks.spec.ts` "a worker sees their own tasks, …".
+- [x] C23 the vet recording a treatment, C29 its route and prescription number, B9 the accountant records nothing: `e2e/partners.spec.ts`.
+- [x] C24 a planned batch edited and another cancelled: `e2e/planning.spec.ts` "batches planned offline show overlaps …".
+- [ ] C27 a budget linked to a batch. Left: not reached in the time.
+- [x] C28 farm register fields, C31 farm and house edit with GPS, C33 dead-on-arrival claim threshold: `e2e/farms.spec.ts` "the owner edits a farm's GPS, register fields and claim threshold, and a house".
+- [ ] C32 quiet hours. Left: not reached in the time.
+- [x] C34 the weighed-egg sample: `e2e/eggs.spec.ts` "egg collections offline: two a day, one corrected, synced".
+- [ ] C36 reopening offline. Left: not reached in the time.
+- [ ] C37 MT940 import. Left: not reached in the time.
+- [x] Already covered: the withdrawal block on live-bird sales by `e2e/sales.spec.ts`; a manual entry in a locked month by `e2e/period-lock.spec.ts`; the cash deposit transfer by `e2e/treasury.spec.ts` test 3. Added: a quick expense in a locked month refused, shown on `/sync` (`e2e/expenses.spec.ts`).
+- [x] B14 last sync time: `e2e/expenses.spec.ts` "a quick expense is cancelled; …" (on `/sync`).
+- [ ] B16 register page numbers, B17 register order and blank lines. Left: they live in the printed PDF, not reached in the time.
+- [x] B18 a worker kept off `/inspection`: `e2e/compliance-worker.spec.ts`.
+- [ ] B19 clean-out screen and the farm's rule, B20 downtime end date. Left: the biosecurity screen has other work in flight.
+- [ ] B22 the cooperative notice, B23 FN17 wording, B24 old batch costs read-only. Left: not reached in the time.
+- [x] B27 only today's visits: `e2e/visitors.spec.ts`.
+- [x] B28 the inspection checklist's two info lines: `e2e/inspection.spec.ts`.
+- [x] B31 price history newest first: `e2e/prices.spec.ts`.
+- [ ] B32 cash withdrawn from the bank. Left: moot until audit A1 (the withdrawal row) is built.
+
 ### ✅ Checkpoint M1
 - [ ] SPEC §9 success criteria 1–5 are met.
 - [ ] Retrospective, then plan M2.

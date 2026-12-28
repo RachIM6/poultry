@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { farmWithBatch, login, ownerWithFarm, pushAs, query, randomMobile, scopeRemembered, inviteCode } from "./auth";
+import { v7 as uuidv7 } from "uuid";
+import { farmDaysAgo, farmWithBatch, login, outboxEmpty, ownerWithFarm, pushAs, query, randomMobile, roleRemembered, scopeRemembered, inviteCode } from "./auth";
 
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
 
@@ -37,23 +38,10 @@ test("the owner invites a vet with an end day; the vet signs in and is listed un
   await expect(page.getByRole("listitem").filter({ hasText: phone.replace(/(\d{2})(?=\d)/g, "$1 ") })).toContainText("jusqu’au"); // now a member, "06 12 34 56 78"
 });
 
-/** The role the phone remembers, once the dashboard has seen the new one (a new role pulls everything again, T25 S5). */
-const rememberedRole = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<string | undefined>((resolve) => {
-        const req = indexedDB.open("poultry-device");
-        req.onsuccess = () => {
-          const get = req.result.transaction("session").objectStore("session").get("current");
-          get.onsuccess = () => (req.result.close(), resolve(get.result?.scope.role));
-        };
-      }),
-  );
-
 async function becomes(page: Page, e164: string, role: string) {
   await query(`UPDATE "Membership" SET role = '${role}' WHERE "organizationId" = ${orgOf}`, [e164]);
   await page.goto("/fr/dashboard");
-  await expect.poll(() => rememberedRole(page), { timeout: 15_000 }).toBe(role);
+  await roleRemembered(page, role); // a new role pulls everything again (T25 S5)
   await expect(page.getByRole("link", { name: /^Bâtiment 1/ })).toBeVisible({ timeout: 30_000 }); // the batch, pulled again
 }
 
@@ -63,6 +51,11 @@ test("the accountant reads money without production figures; the vet records hea
   const e164 = await ownerWithFarm(page, "Élevage des Partenaires");
   await scopeRemembered(page);
   const ids = await farmWithBatch(page);
+  const medicine = crypto.randomUUID();
+  await pushAs(page, [
+    { type: "inventory.createStockItem", payload: { id: medicine, farmId: ids.farm, productId: null, kind: "medicine", name: "Amoxicilline", unit: "ml", lot: "AMX-1", expiresOn: "2099-12-31" } },
+    { type: "inventory.recordPurchase", payload: { id: crypto.randomUUID(), movementId: uuidv7(), supplierId: ids.supplier, stockItemId: medicine, day: farmDaysAgo(0), quantity: 1000, unitPriceCentimes: "50", paidCentimes: "0", dueOn: null } },
+  ]);
 
   await becomes(page, e164, "accountant");
   await expect(page.getByRole("link", { name: /Saisie du jour/ })).toHaveCount(0); // no daily entry on their phone
@@ -85,6 +78,14 @@ test("the accountant reads money without production figures; the vet records hea
   await expect(page.getByRole("button", { name: "Ajouter un ouvrier" })).toHaveCount(0);
   await page.getByRole("link", { name: "Paie", exact: true }).click(); // the pay is a tab of its own
   await expect(page.getByText("Mois pas encore validé par le propriétaire.")).toBeVisible();
+  // T142 (SPEC-m5 PA5, §9.2): the accountant records nothing: no expense, no biosecurity log, no document.
+  await page.goto("/fr/expenses");
+  await expect(page.getByText("Les dépenses sont réservées au propriétaire et au gérant.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enregistrer la dépense" })).toHaveCount(0);
+  await page.goto("/fr/visitors");
+  await expect(page.getByText("Ce registre n’est pas disponible pour votre rôle.")).toBeVisible();
+  await page.goto("/fr/documents");
+  await expect(page.getByText("Les documents sont réservés au propriétaire et au gérant.")).toBeVisible();
 
   await becomes(page, e164, "vet");
   await expect(page.getByRole("link", { name: /Saisie du jour/ })).toHaveCount(0); // not the vet's to enter
@@ -97,6 +98,26 @@ test("the accountant reads money without production figures; the vet records hea
   await expect(page.getByText(/^Oiseaux présents/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Enregistrer la journée" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enregistrer la pesée" })).toHaveCount(0);
+
+  // T142 (SPEC-m5 PA4, CQ1): the vet records a treatment, with its route and prescription number, from the stock.
+  await page.getByRole("button", { name: "Ajouter un traitement" }).click();
+  await page.getByLabel("Quantité utilisée (ml)").fill("200");
+  await page.getByLabel("Dose prescrite").fill("1 ml par litre d’eau");
+  await page.getByLabel("Motif").fill("Colibacillose");
+  await page.getByLabel("Prescrit par").fill("Dr Alaoui");
+  await page.getByLabel("N° d’ordonnance (facultatif)").fill("ORD-2026-114");
+  await page.getByLabel("Mode d’administration (facultatif)").selectOption({ label: "Eau de boisson" });
+  await page.getByLabel("Délai d’attente viande (jours)").fill("5");
+  await page.getByRole("button", { name: "Enregistrer le traitement" }).click();
+  await expect(page.getByText(/^Amoxicilline · du /)).toBeVisible();
+  await outboxEmpty(page);
+  const treated = async () =>
+    await query<{ route: string; prescriptionRef: string; role: string }>(
+      `SELECT t.route, t."prescriptionRef", m.role::text AS role FROM "Treatment" t JOIN "Membership" m ON m."userId" = t."recordedBy" AND m."organizationId" = t."organizationId"
+       WHERE t."organizationId" = ${orgOf}`,
+      [e164],
+    );
+  await expect.poll(treated).toEqual([{ route: "drinkingWater", prescriptionRef: "ORD-2026-114", role: "vet" }]);
 });
 
 // A worker enters the day but never places a batch (flock.manage): "Aujourd'hui" doesn't send them to place one.

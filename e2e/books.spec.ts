@@ -113,5 +113,12 @@ test("a full-books entity sees its draft income statement and balance sheet", as
   await expect(accountant).toHaveURL(/\/fr\/dashboard$/);
   await accountant.goto("/fr/books");
   await bilan(accountant);
+  // T142 (SPEC-m5 PA5, FC10): the accountant downloads the year's FEC, still « provisoire » as the year is not closed.
+  const fec = accountant.getByRole("link", { name: /^FEC de l’exercice au .+ \(provisoire : non clôturé\)$/ });
+  const [download] = await Promise.all([accountant.waitForEvent("download"), fec.click()]);
+  expect(download.suggestedFilename()).toMatch(/^FEC\d{4}1231\.txt$/);
+  const lines = (await readFile(await download.path(), "utf8")).split(/\r?\n/).filter(Boolean);
+  expect(lines[0]).toMatch(/^Code_Journal\tLibelle_Journal\tNum_Ecriture\t/);
+  expect(lines.length).toBeGreaterThan(1); // the year's entries, not only the header
   await accountantContext.close();
 });

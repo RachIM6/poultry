@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { batchTab, controlled, farmDaysAgo, farmWithBatch, ownerWithFarm, pushAs, referenceCached, scopeRemembered } from "./auth";
+import { batchTab, controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, pushAs, query, referenceCached, scopeRemembered } from "./auth";
 
 // T24 acceptance, the whole lifecycle: a batch placed, fed, then all its birds sold offline. The last sale closes it on
 // the phone at once; after the sync its cost per kg arrives, FN13's, read online as /results shows it (SPEC-finance §9
@@ -53,4 +53,43 @@ test("selling the last birds offline closes the batch; its cost per kg arrives w
       payload: { id: crypto.randomUUID(), houseId: ids.house, strainId: "ross-308", placedOn: farmDaysAgo(0), chicksPlaced: 1000, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: "450", dayOldWeightGrams: null },
     },
   ]); // the house is free
+});
+
+// T142 (SPEC B6): a batch closed by hand, with its reason, from « Gestion »: a future day is refused on the phone; the
+// summary then shows the reason in either language, the batch is read-only, and the server holds day and reason.
+// Rules: flock/closing.int.test.ts.
+test("the owner closes a batch by hand with a reason; the summary shows it", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage Clôture Manuelle");
+  await scopeRemembered(page);
+  const ids = await farmWithBatch(page, "ross-308", farmDaysAgo(20));
+
+  await page.goto(`/fr/batches#${ids.batch}`);
+  await batchTab(page, "Gestion");
+  await page.getByRole("button", { name: "Clôturer la bande" }).click();
+  const sheet = page.getByRole("dialog", { name: "Clôturer la bande" });
+  await sheet.getByLabel("Motif de la clôture").fill("Mortalité trop forte, abattage sanitaire");
+  await sheet.getByLabel("Date").fill(farmDaysAgo(-1));
+  await sheet.getByRole("button", { name: "Clôturer", exact: true }).click();
+  await expect(sheet.getByRole("alert")).toHaveText("Ce jour n’est pas encore arrivé.");
+  await sheet.getByLabel("Date").fill(farmDaysAgo(1));
+  await sheet.getByRole("button", { name: "Clôturer", exact: true }).click();
+
+  await batchTab(page, "Bilan");
+  const summary = page.getByRole("region", { name: "Bilan de la bande" });
+  await expect(summary).toContainText("Motif : Mortalité trop forte, abattage sanitaire");
+  await expect(summary).not.toContainText("Tous les oiseaux ont été vendus.");
+  await expect(page.getByRole("button", { name: "Clôturer la bande" })).toHaveCount(0);
+  await outboxEmpty(page);
+  const server = async () =>
+    await query<{ status: string; closedOn: string; closeReason: string }>(
+      `SELECT b.status, to_char(b."closedOn", 'YYYY-MM-DD') AS "closedOn", b."closeReason" FROM "Batch" b
+       JOIN "Membership" m ON m."organizationId" = b."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
+      [e164],
+    );
+  await expect.poll(server).toEqual([{ status: "closed", closedOn: farmDaysAgo(1), closeReason: "Mortalité trop forte, abattage sanitaire" }]);
+
+  await page.goto(`/ar/batches#${ids.batch}`);
+  await batchTab(page, "الحصيلة");
+  await expect(page.getByRole("region", { name: "حصيلة الدفعة" })).toContainText("السبب: Mortalité trop forte, abattage sanitaire");
 });

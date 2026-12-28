@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { controlled, farmWithBatch, ownerWithFarm, query, scopeRemembered } from "./auth";
+import { controlled, farmDaysAgo, farmWithBatch, ownerWithFarm, pulled, pushAs, query, scopeRemembered } from "./auth";
 
 // T40 acceptance (browser part): a visitor recorded offline on the phone survives a reload and reaches the server
 // once after sync (SPEC-m2-compliance BS1–BS3, CX1). The zone rule and isolation: src/modules/biosecurity/*.test.ts.
@@ -7,11 +7,21 @@ test("a visitor is recorded offline, kept to the dirty zone, and synced once", a
   test.setTimeout(120_000);
   const e164 = await ownerWithFarm(page, "Élevage des Visiteurs");
   await scopeRemembered(page);
-  await farmWithBatch(page);
+  const ids = await farmWithBatch(page);
+  // T142 (BS3): yesterday's visit is in the register, not in today's list
+  const yesterday = crypto.randomUUID();
+  await pushAs(page, [
+    {
+      type: "biosecurity.recordVisit",
+      payload: { id: yesterday, farmId: ids.farm, enteredAt: `${farmDaysAgo(1)}T12:00:00+01:00`, visitor: "Livreur d’hier", vehicle: null, purpose: "feedDelivery", recentFarm: false, wheelsDisinfected: true, footbath: true, farmClothing: true, zone: "dirty" },
+    },
+  ]);
   await page.goto("/fr/more");
 
   await page.getByRole("link", { name: "Registre des visiteurs" }).click();
   await controlled(page);
+  await pulled(page, [`visit:${yesterday}`]);
+  await expect(page.getByRole("table", { name: "Visites précédentes" })).toContainText("Livreur d’hier");
   await expect(page.getByText("Aucun visiteur aujourd’hui.")).toBeVisible();
 
   await context.setOffline(true);
@@ -44,7 +54,7 @@ test("a visitor is recorded offline, kept to the dirty zone, and synced once", a
   const server = async () =>
     await query<{ visitor: string; zone: string; footbath: boolean }>(
       `SELECT v.visitor, v.zone, v.footbath FROM "Visit" v JOIN "Membership" m ON m."organizationId" = v."organizationId"
-       JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
+       JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1 AND v.visitor <> 'Livreur d’hier'`,
       [e164],
     );
   await expect.poll(server, { timeout: 15_000 }).toEqual([{ visitor: "Livreur · Provende Atlas", zone: "dirty", footbath: true }]);

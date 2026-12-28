@@ -64,4 +64,31 @@ test("batches planned offline show overlaps and a short downtime, survive a relo
     { chicks: 9_000, age: 35 },
     { chicks: 8_000, age: null },
   ]);
+
+  // T142 (SPEC-m5 PL1): the last plan edited, the one placed too early cancelled; with it gone, the last plan follows a
+  // 40-day downtime and its warning goes too. Rules: planning plans.int.test.ts.
+  await lines.nth(3).getByRole("button", { name: /^Modifier la bande prévue le / }).click();
+  const edit = page.getByRole("form", { name: /^Modifier la bande prévue le / });
+  await edit.getByLabel("Poussins").fill("7500");
+  await edit.getByRole("button", { name: "Enregistrer la bande prévue" }).click();
+  await expect(edit).toHaveCount(0);
+  await lines.nth(2).getByRole("button", { name: /^Annuler la bande prévue le / }).click();
+  await expect(lines).toHaveCount(3);
+  await expect(page.getByText("Mise en place avant la vente de la bande précédente.")).toHaveCount(0);
+  await expect(lines.nth(2)).toContainText("40 j de vide sanitaire");
+  await expect(lines.nth(2)).not.toContainText("Vide sanitaire plus court que le minimum");
+  await outboxEmpty(page);
+  const kept = () =>
+    query<{ chicks: number; status: string }>(
+      `SELECT p.chicks, p.status FROM "PlannedBatch" p
+       JOIN "Membership" m ON m."organizationId" = p."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1 ORDER BY p."placeOn"`,
+      [e164],
+    );
+  await expect.poll(kept).toEqual([
+    { chicks: 10_000, status: "planned" },
+    { chicks: 9_000, status: "cancelled" },
+    { chicks: 7_500, status: "planned" },
+  ]);
+  await page.goto("/ar/planning");
+  await expect(page.getByRole("button", { name: /^تعديل الدفعة المبرمجة/ })).toHaveCount(2);
 });

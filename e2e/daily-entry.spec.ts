@@ -59,17 +59,25 @@ test("the day's entry in Arabic, right to left", async ({ page }) => {
   await page.getByRole("link", { name: "تسجيل اليوم" }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.getByLabel("النافق", { exact: true }).fill("2");
+  await page.getByRole("radio", { name: "مرض" }).check(); // T142 (SPEC B2): the cause and the culls are kept
   await page.getByLabel("العلف", { exact: true }).selectOption({ label: "بدون علف هذا اليوم" });
+  await page.getByLabel("المستبعد", { exact: true }).fill("999"); // 2 + 999 > 1 000 birds
   await page.getByRole("button", { name: "حفظ اليوم" }).click();
-  await expect(page.getByText(/الطيور الموجودة: 998/)).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "عدد النافق والمستبعد أكبر من عدد الطيور في الدفعة." })).toBeVisible();
+  await page.getByLabel("المستبعد", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "حفظ اليوم" }).click();
+  await expect(page.getByText(/الطيور الموجودة: 995/)).toBeVisible();
   await batchTab(page, "الصحة");
   await page.getByText("الأمراض الواجب التصريح بها", { exact: true }).click(); // V1, in Arabic
   await expect(page.getByText("مرض الجمبورو", { exact: true })).toBeVisible();
   await expect(page.getByText("الظهير بمثابة قانون رقم 1-75-292، الفصلان 1 و3؛ القرارات رقم 3308-17 و2466-17 و2836-17، المادة 1", { exact: true })).toBeVisible();
   await outboxEmpty(page);
-  const dead = async () =>
-    (await query<{ dead: number }>(`SELECT d.dead FROM "DailyEntry" d JOIN "Membership" m ON m."organizationId" = d."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`, [e164]))[0]?.dead;
-  await expect.poll(dead).toBe(2);
+  const day = async () =>
+    await query<{ dead: number; deathCause: string; culled: number }>(
+      `SELECT d.dead, d."deathCause", d.culled FROM "DailyEntry" d JOIN "Membership" m ON m."organizationId" = d."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
+      [e164],
+    );
+  await expect.poll(day).toEqual([{ dead: 2, deathCause: "disease", culled: 3 }]);
 });
 
 // Review findings A and B: the day's save is said right under « Enregistrer la journée » (in view on a phone, not at the

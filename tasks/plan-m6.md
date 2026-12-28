@@ -575,7 +575,7 @@ It posts nothing. Freezing the count once the close run posts is T103's AC.
 **Size:** M
 
 ### T143: Last spec gaps: disinfectants on 612123 (FN6), egg grade limits shown once known (SPEC-m3 R8)
-**Follows a requirement check of 2026-12-28:** FN6 posts « Vaccine / medicine / disinfectant purchase » on 612123, but there was no disinfectant kind: a disinfectant was stocked as "other" and posted on 61221. Branch `fix/t143-disinfectant-grade-limits`, one commit per part.
+**Follows a requirement check of 2026-12-28:** FN6 posts « Vaccine / medicine / disinfectant purchase » on 612123, but there was no disinfectant kind: a disinfectant was stocked as "other" and posted on 61221. SPEC-m3 R8 shows a grade's limits once known, but no screen showed them. Branch `fix/t143-disinfectant-grade-limits`, one commit per part.
 **AC:**
 - [x] A `disinfectant` stock item kind (`inventory/domain/kinds.ts`, so the sync schema's `z.enum` takes it), chosen when an item is created on `/stock`, « Désinfectant » / « مادة التعقيم » (`Stock.kinds.disinfectant`); no lot or expiry asked (as litter or "other"), default unit « unités » as "other". `StockItem.kind` is a string: no migration. Existing "other" items stay "other". _`e2e/stock.spec.ts` (the French option, and an Arabic item saved with kind `disinfectant` and no lot; written, not run yet)._
 - [x] A disinfectant purchase posts on 612123 « Produits vétérinaires et autres produits de défense des animaux » (PCA), 6121 « Achats de matières premières » with the PCA off, as vaccines and medicines (FQ29); vaccines, medicines and "other" (61221) unchanged. An override of 612123 moves it with the vet products (FN8, keyed by account). _`finance/domain/posting.test.ts` "posts a disinfectant purchase on 612123…"; `finance/vet-insurance-packaging.int.test.ts` "posts a disinfectant purchase on 612123 with the PCA, on 6121 without it…"._
@@ -584,6 +584,11 @@ It posts nothing. Freezing the count once the close run posts is T103's AC.
 - [x] SPEC.md S1 and SPEC-finance §5 "Bought stock by kind" list disinfectants; FN6's wording unchanged.
 
   _Decided defaults, to review: stock on 3121 as the vaccines (the purchase's family rule, not a new choice); no lot or expiry required (S1 asks them of vaccines and medicines only); default unit « unités »._
+- [x] R8: where grades are listed for grading and selling on `/eggs` (the grading sheet, the sale form's item list, the stock by item, the lots), a grade with limits reads « M · 53–63 g », with a minimum only « ≥ 73 g », a maximum only « ≤ 53 g »; in Arabic the numbers are kept left to right (LRI … PDI) with « غ » after them; a grade without limits shows its label alone (`components/grade-label.ts`, `EggStock.limits`, `limitsMin`, `limitsMax`). _`src/components/grade-label.test.ts` (both, one, none; French and Arabic)._
+- [x] The limits reach the phone: `EggGrade.minGrams` / `maxGrams` and the reference pull already carried them (no migration); written in the database, they come in the next pull (new ETag). Nothing seeded: `prisma/seed/reference/egg-grades.json` keeps every limit null (MQ2). _`src/app/api/reference/reference.int.test.ts` (S with a maximum, M with both)._
+- [x] The « Limites … à confirmer » note shows only while a listed grade has neither limit (before: while one had no minimum). _`grade-label.test.ts` "asks to confirm the limits while a grade has neither"; `e2e/eggs.spec.ts` "egg grades: the limits show once known, the note goes when every grade has them" (written, not run yet)._
+
+  _Decided defaults, to review: the limits are read as inclusive (« ≥ », « ≤ »), the schema naming them min and max weights without saying more; the grade label carries its limits wherever `/eggs` names a grade, the lots and the sale form included; the sales list (`components/sales.tsx`) names a sold grade from its id, not the reference data, and is unchanged. The e2e writes its own grade with limits (EggGrade is shared by the specs that run at once, some pick « M » by its exact label) and sets "every grade has limits" on the phone's cached copy only._
 **Size:** S
 
 ## ✅ Checkpoint M6

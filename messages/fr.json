@@ -2816,6 +2816,9 @@
       "downgraded": "Déclassés"
     },
     "limitsPending": "Limites de poids des calibres à confirmer selon la norme marocaine.",
+    "limits": "{min}–{max} g",
+    "limitsMin": "≥ {min} g",
+    "limitsMax": "≤ {max} g",
     "byAge": "Âge des œufs · premier pondu, premier vendu",
     "ages": {
       "0-2": "Pondus il y a 0 à 2 jours",

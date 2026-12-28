@@ -75,3 +75,62 @@ test("the statements show one part per tab, keep the year across the closing's s
   await expect(page.getByText(/^Livre des recettes et dépenses : pas de bilan ni de compte de produits et charges/)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Clôture de l’exercice" })).toBeVisible();
 });
+
+// T134: the normal model strictly above 10 000 000,00 DH of revenue; under it the simplified one, and the normal one on
+// request (PCA p. 18). The figures themselves: src/modules/finance/statements.int.test.ts and official-statements.test.ts.
+test("the normal model shows above the revenue limit, and on request under it, in French and Arabic", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage du modèle normal");
+  await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await scopeRemembered(page);
+  const day = farmDaysAgo(0);
+  const year = day.slice(0, 4);
+  // A sale on credit, straight into the books (D 3421 / C 712121).
+  const sale = (centimes: bigint) =>
+    query(
+      `WITH e AS (
+         INSERT INTO "JournalEntry" (id, "organizationId", "legalEntityId", journal, day, label, "createdBy")
+         SELECT gen_random_uuid(), le."organizationId", le.id, 'VT', $2::date, 'Vente', m."userId"
+         FROM "LegalEntity" le JOIN "Membership" m ON m."organizationId" = le."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1
+         RETURNING id, "organizationId")
+       INSERT INTO "JournalLine" ("organizationId", "entryId", account, "debitCentimes", "creditCentimes")
+       SELECT "organizationId", id, '3421', $3::bigint, 0 FROM e UNION ALL SELECT "organizationId", id, '712121', 0, $3::bigint FROM e`,
+      [e164, day, centimes.toString()],
+    );
+  const parts = page.getByRole("navigation", { name: "Parties des états" });
+  const actif = page.getByRole("table", { name: "Actif", exact: true });
+
+  // Under the limit: the simplified model, the normal one a link away, and back.
+  await sale(500_000n);
+  await page.goto(`/fr/closing/statements?year=${year}`);
+  await expect(page.getByText(/· Plan comptable agricole, modèle simplifié$/)).toBeVisible();
+  await expect(parts.getByRole("link", { name: "Soldes de gestion" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Voir le modèle normal" }).click();
+  await expect(page).toHaveURL(/model=normal/);
+  await expect(page.getByText(/· Plan comptable agricole, modèle normal$/)).toBeVisible();
+  await expect(actif.getByRole("row", { name: /^Total I \(A\+B\+C\+D\+E\)/ })).toBeVisible();
+  await parts.getByRole("link", { name: "Soldes de gestion" }).click();
+  await expect(page).toHaveURL(/tab=esg/);
+  await expect(page).toHaveURL(/model=normal/); // the choice follows the parts
+  await expect(page.getByRole("table", { name: "I. Tableau de formation des résultats (T.F.R.)" })).toBeVisible();
+  await page.getByRole("link", { name: "Revenir au modèle simplifié" }).click();
+  await expect(page).not.toHaveURL(/model=normal/);
+  await expect(page.getByText(/· Plan comptable agricole, modèle simplifié$/)).toBeVisible();
+
+  // One centime above 10 000 000,00 DH: the normal model, no choice, its bilan and CPC with their totals.
+  await sale(1_000_000_001n - 500_000n);
+  await page.goto(`/fr/closing/statements?year=${year}`);
+  await expect(page.getByText(/le modèle normal s’applique\.$/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Voir le modèle normal" })).toHaveCount(0);
+  await expect(page.getByText(/· Plan comptable agricole, modèle normal$/)).toBeVisible();
+  await expect(actif.getByRole("row", { name: /^Total II \(F\+G\+H\+I\)/ })).toContainText(/10.000.000,01/);
+  await expect(actif.getByRole("row", { name: /^Total général/ })).toContainText(/10.000.000,01/);
+  await parts.getByRole("link", { name: "Produits et charges" }).click();
+  await expect(page.getByRole("row", { name: /^Chiffre d’affaires/ })).toContainText(/10.000.000,01/);
+  await expect(page.getByRole("row", { name: /^Résultat net \(total des produits − total des charges\)/ })).toContainText(/10.000.000,01/);
+
+  // Arabic, right to left.
+  await page.goto(`/ar/closing/statements?year=${year}`);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByText(/المخطط المحاسبي الفلاحي، النموذج العادي$/)).toBeVisible();
+});

@@ -365,8 +365,14 @@ With the PCA off, 612412 lands on 61241 Variation des stocks de Matières Premi�
 - **FC8. Statements** (FQ22).
   - **Draft balance sheet** (buildable): from the trial balance on the last day, after the close run. Classes 1–5 by 3-digit account, debit balances as assets and credit balances as liabilities, and the net result of classes 6–7 as its own line. That result equals the draft CPC's net (U16). Labelled "Projet" until the year close (FCX6).
   - **Official statements** (T116; FQ22 decided defaults, to review, §9): `/closing/statements`, for a fiscal year, from the posted lines.
-    - The CGNC's simplified model (CGNC Tome I scan p. 51 bilan, p. 52 CPC), or the PCA's simplified model when the entity has the PCA overlay (PCA Annexe B, PDF p. 181 bilan, p. 182 CPC). Every entity with the ledger gets it, gated on nothing. Up to 10 000 000,00 DH of revenue inclusive the simplified model applies; strictly above it, the page says the normal model applies (out of scope, not built). **Source officielle :** « jusqu'à 10 000 000 DH (loi 9-88, art. 21, modifié par la loi 44-03) » (BO n° 5404 of 16 March 2006): up to that revenue the entity is dispensed from the ESG, the financing table and the ETIC and may use the simplified model; above it, the five statements of the normal model (loi 9-88, art. 9). Answered by the accountant's opinion of 2026-12-16 (FQ22).
-    - Note: the simplified model is a possibility, not an obligation: an entity up to 10 M DH may keep the normal model (PCA p. 18). The page shows only the simplified model; the normal model is not built.
+    - The CGNC's simplified model (CGNC Tome I scan p. 51 bilan, p. 52 CPC), or the PCA's simplified model when the entity has the PCA overlay (PCA Annexe B, PDF p. 181 bilan, p. 182 CPC). Every entity with the ledger gets it, gated on nothing. Up to 10 000 000,00 DH of revenue inclusive the simplified model is the default; strictly above it, the normal model is shown (T134). **Source officielle :** « jusqu'à 10 000 000 DH (loi 9-88, art. 21, modifié par la loi 44-03) » (BO n° 5404 of 16 March 2006): up to that revenue the entity is dispensed from the ESG, the financing table and the ETIC and may use the simplified model; above it, the five statements of the normal model (loi 9-88, art. 9). Answered by the accountant's opinion of 2026-12-16 (FQ22).
+    - The simplified model is a possibility, not an obligation: an entity up to 10 M DH may keep the normal model (PCA p. 18). Under the limit the page shows the simplified model and offers the normal one (« Voir le modèle normal », `?model=normal`, not stored); above it, the normal model only (T134, §9 "Normal model (T134)").
+    - **Normal model** (T134; loi 9-88, art. 9; PCA Annexe A, PDF pp. 146–150; decided defaults to review, §9): with the PCA, the PCA's normal model; without it, the same forms without the PCA's lines (the CGNC's printed forms are not in `docs/sources`).
+      - Bilan (pp. 146–147, built): postes = the 3-digit accounts, gross, amortissements et provisions, net, N-1, and the masses' totals (Total I, II, III).
+      - CPC (p. 148, built): exploitation, financier, courant, non courant, impôts, results I–XVI, the year and N-1.
+      - ESG (p. 149, built): the tableau de formation des résultats from the CPC's lines and the capacité d'autofinancement (additive method). Not built: row 7 "Achats d'animaux immobilisés" (not separable in the ledger) and "Autofinancement" (no distributions line, no distribution in the ledger).
+      - Tableau de financement (p. 150): part I "Synthèse des masses du bilan" built, from the year's bilan and N-1's (shown when N-1 has entries); part II "Emplois et ressources" not built (its flows are not mapped to accounts in the sources; left to the accountant).
+      - ETIC: the tables above (S1, S1 bis, S1-1, S1 ter), unchanged.
     - Bilan: gross, amortissements et provisions, net, and N-1's net; CPC: the year and N-1. N-1 shows when that year has entries.
     - ETIC: the tables the ledger can fill. S1 (fixed assets) and S1 bis (amortissements) by the bilan's postes; with the PCA, S1-1 (biological assets in fixed assets) and S1 ter (biological assets in stock). Start = the à-nouveaux, increase and decrease = the year's other debits and credits.
     - "Projet" watermark until the year close (FCX6), then "Exercice clôturé le …". Printable from the browser (print CSS; no PDF dependency).
@@ -374,7 +380,7 @@ With the PCA off, 612412 lands on 61241 Variation des stocks de Matières Premi�
     - Labels: the printed French; Arabic translated, to review (FQ12).
     - `cash_book` entity: no statements (FCX4); the page says so.
   - **Checks:** Σ assets = Σ liabilities, result included; the CPC's net equals the balance sheet's result.
-  - **Out of scope:** the tax return (liasse fiscale, IS / IR), the normal model, cooperative statements (§6).
+  - **Out of scope:** the tax return (liasse fiscale, IS / IR), the normal model's TF part II and other ETIC tables, cooperative statements (§6).
 - **FC9. Bank reconciliation.**
   - **Manual** (buildable now; the bank-fees category is T119), per bank account (T32), by the owner or a manager:
     - enter a statement: end day and closing balance as printed;
@@ -786,8 +792,8 @@ The product owner asked (2026-11-23) for the most logical reading of the officia
 - **Revenue limit (answered by the accountant's opinion of 2026-12-16, FQ22).**
   - Source officielle : « jusqu'à 10 000 000 DH (loi 9-88, art. 21, modifié par la loi 44-03) », BO n° 5404 of 16 March 2006. Up to that revenue inclusive the entity is dispensed from the ESG, the TF and the ETIC and may use the simplified model; above it, the five statements of the normal model (loi 9-88, art. 9).
   - The scan of the CGNC Tome I (p. 13, art. 21) and CNC avis n° 1 of 26 July 1993 (pp. 67–68) print the law's original version (7,5 M DH), replaced by law 44-03. PCA 2015 (PDF p. 17 §H.1, p. 18 §B.4, p. 19 §B.7) gives the 10 M DH.
-  - Built: the simplified model for every `ledger` entity, gated on nothing. Strictly above 10 000 000,00 DH of revenue (lines 1 + 2) the page says the normal model applies, citing the law (out of scope, FC8); exactly 10 M DH is still the simplified model (`aboveSimplifiedLimit`, `finance/official-statements.test.ts`).
-  - The simplified model is a possibility, not an obligation: an entity up to 10 M DH may keep the normal model (PCA p. 18). Not built.
+  - Built: the simplified model for every `ledger` entity, gated on nothing. Strictly above 10 000 000,00 DH of revenue (lines 1 + 2) the page shows the normal model and says it applies, citing the law (T134); exactly 10 M DH is still the simplified model (`aboveSimplifiedLimit`, `finance/official-statements.test.ts`).
+  - The simplified model is a possibility, not an obligation: an entity up to 10 M DH may keep the normal model (PCA p. 18). Built by T134: on request (below).
 - **Which model.** The CGNC simplified bilan and CPC (scan pp. 51–52) without the PCA overlay. With it, the PCA's Annexe B (PDF pp. 181–182). The PCA bilan only adds "Plantations" and "Animaux immobilisés". The PCA CPC follows the normal model's cascade: exploitation, financier, courant, non courant, impôts. It adds "Variation d'inventaire (animaux immobilisés)" (715) and details the financial and non-current lines.
 - **Line ↔ accounts.** The bilan's masses, rubriques and postes are the 1-, 2- and 3-digit numbers of classes 1–5 (scan p. 156). The simplified model keeps the rubriques and reduces the postes through "divers" postes and rubriques without detail (scan pp. 171–172). So:
   - a normal poste goes to the simplified poste of the same number when there is one: 223, 231–234, 311, 342, 346, 349, 441, 446, 449, 511, 514, 516, 554;
@@ -806,6 +812,31 @@ The product owner asked (2026-11-23) for the most logical reading of the officia
   - Opening = the à-nouveaux entry (FN3's `opening:` source). In the first year kept in Dawra, the opening balances come in a manual entry (FCX3), so they count as increases.
   - S2–S9 (disposals, provisions, sûretés, TVA, capital, allocation, tax result, aggregation) are left to the accountant.
 - **Arabic.** No official Arabic version of the models in the sources (FQ12). The Arabic labels are translations, to review.
+
+### Normal model (T134): decided defaults, to review (2026-12-28)
+
+The owner decided on 2026-12-28 to build the normal model (FC8). Sources: PCA Annexe A, PDF pp. 146 (bilan actif), 147 (bilan passif), 148 (CPC), 149 (ESG), 150 (TF), the text pp. 18–19, 22, 27–31; CGNC Tome I scan pp. 155–157, 171–173. Every line, label and account is in `finance/domain/official-statements.ts` with its page.
+
+- **Which model is shown.** Strictly above 10 000 000,00 DH of revenue, the normal model, no choice. At or under it, the simplified model by default, the normal one on request: a link on the page (`?model=normal`), kept across the parts and the years, not stored. A stored setting would need a column, a migration and a settings form for a read; the model filed is the accountant's choice. Follow-up if the owner wants the choice kept: one column on `LegalEntity`, set on `/settings/accounting` (PCA p. 18: « présentation identique d'un exercice à l'autre »).
+- **Without the PCA overlay.** The CGNC's printed normal-model forms are not in `docs/sources`. The PCA's Annexe A forms are used without the PCA's own lines: Plantations (236), Animaux immobilisés (237), Animaux en stock (316) and Variation d'inventaire (715); in the ESG, rows 6 and 7, and row 5 with the CPC's label. The PCA's text on the statements (pp. 27–29) repeats the CGNC's (scan pp. 155–157), and the CGNC's simplified CPC (scan p. 173) is defined as the normal model's postes. To check against the CGNC's own pages.
+- **Bilan.**
+  - A poste is its 3-digit account (scan p. 156); its amortissements and provisions are the 28/29/39 accounts of the same digits (2811 → 211, 3942 → 342). The undivided ones (2920, 2930, 395, 5900) are on the rubrique line.
+  - 317 Stocks provenant d'immobilisations (a simplified-model account, scan p. 324) and 3917 have no normal poste: on the Stocks rubrique line.
+  - When the overlay is off but the ledger still holds PCA accounts, they go to their rubrique (the seed's fallbacks: 236 → 23, 2836 → 283, 316 → 31).
+  - 119 is with 118 on "Résultats nets en instance d'affectation" (last year's result until allocated, FN3), as in the simplified model; 116 alone on "Report à nouveau".
+  - The comptes de liaison (16), not on p. 147, are added when non-zero, as in the simplified model.
+  - "Capital appelé, dont versé" is left out: the sum of the two lines above it, and the paid part is not in the ledger.
+  - The page prints "TITRES VALEURS DE PLACEMENT (H)" in its text layer only (hidden under another cell); Total II (F+G+H+I) counts it, so it is shown as "Titres et valeurs de placement (H)".
+- **CPC.** The PCA's normal CPC (p. 148) is its simplified one (p. 182) with "Variation d'inventaire (animaux)", without the "marge brute" (in the ESG), with result XVI.
+- **ESG.**
+  - The printed formulas don't match their rows ("Production de l'exercice (3+4+5+7)", "Consommations de l'exercice (7+8)"): the rows and their signs are followed (II = 3 + 4 + 5 + 6 − 7, III = 8 + 9), the formulas left out of the labels.
+  - Row 7 "Achats d'animaux immobilisés" is left out: under the simplified method the breeders' purchases are on 612121 with the other animals (PCA pp. 89, 131), so the ledger can't tell them apart. They stay in row 8; the value added is unchanged.
+  - CAF: dotations and reprises by account. Out, by their label: 6196 / 7196 (actif circulant), 61957 (risques et charges momentanés), 6394 / 7394 (titres et valeurs de placement), 6396 / 7396 (trésorerie), the transferts de charges 7197, 7397, 7597. In, as their account doesn't say: 6198, 6398, 6598 (exercices antérieurs), 6393, 6595, 6596, 7195, 7595, 7596. 757 with the reprises non courantes (note 3); 751 the produits des cessions; 651 the VNA.
+  - "Autofinancement" (CAF − distributions de bénéfices, p. 30) is left out: p. 149 prints no distributions line and the ledger records no distribution.
+- **Tableau de financement.** Part I from the year's bilan (a) and N-1's (b), the changes in emplois (c) or ressources (d): a resource mass (financement permanent, passif circulant, FRF) up is a ressource, an asset mass (actif immobilisé, actif circulant, BFG, trésorerie nette) up an emploi (pp. 22, 31). Shown only when N-1 has entries. Part II not built.
+- **ETIC.** The tables already built (S1, S1 bis, S1-1, S1 ter) in both models; the normal model numbers them B2, B2 bis, B2-1 and B15 (PDF pp. 156–158, 172), not renamed.
+- **Typos of the pages corrected** to the account's label or plain French: "Matériel transport" (234), "Charges à repartir" (212), "MARGE BRUTES", "Indeminités".
+- **Arabic.** Translations, to review (FQ12), as for the simplified model.
 
 ### Answered by the accountant (2026-12-16)
 

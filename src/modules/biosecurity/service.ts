@@ -240,6 +240,7 @@ export const biosecuritySync: SyncRegistry = {
       schema: EditManure,
       action: "biosecurity.record",
       async apply(tx, ctx, { id, changes }, meta) {
+        await lockManure(tx, ctx, id);
         const row = await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId } });
         if (!row) return fail("NOT_FOUND");
         if (typesMoney(ctx, changes)) return fail("FORBIDDEN");
@@ -352,7 +353,11 @@ export async function manureSalesChangedSince(tx: Tx, ctx: TenantContext, after:
   return { items, readTo: changes.at(-1)?.version ?? after };
 }
 
+// T135: two corrections of one removal wait for each other, so the money gate, the account check and the write see the same row
+const lockManure = (tx: Tx, ctx: TenantContext, id: string) => tx.$executeRaw`SELECT 1 FROM "ManureRemoval" WHERE id = ${id}::uuid AND "organizationId" = ${ctx.organizationId}::uuid FOR UPDATE`;
+
 /** For the app's sync registry (T132's account check on a correction): the removal's method and account; undefined: not this organisation's. */
 export async function manurePayment(tx: Tx, ctx: TenantContext, id: string): Promise<{ paymentMethod: string | null; treasuryId: string | null } | undefined> {
+  await lockManure(tx, ctx, id);
   return (await tx.manureRemoval.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { paymentMethod: true, treasuryId: true } })) ?? undefined;
 }

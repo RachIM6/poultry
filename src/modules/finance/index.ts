@@ -41,3 +41,4 @@ export { saveHensSchedules, saveLayerSchedule } from "./application/hens";
 export { createSubsidy, receiveSubsidy, subsidyRegister, type SubsidyRegister, type SubsidyView, type SubsidyWriteError } from "./application/subsidies";
 export type { ReleaseYear } from "./domain/subsidies";
 export { confirmLoan, createLoan, discardLoan, loanRegister, payLoanInstallment, saveLoanSchedule, sendLoanReminders, type LoanRegister, type LoanRowView, type LoanView, type LoanWriteError } from "./application/loans";
+export { recordTransferOnline } from "./application/treasury"; // T137, /treasury's transfer form

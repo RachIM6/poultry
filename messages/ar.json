@@ -1569,7 +1569,12 @@
     "associateOpen": "مساهمة أو سحب",
     "month": "الشهر",
     "previousMonth": "الشهر السابق",
-    "nextMonth": "الشهر التالي"
+    "nextMonth": "الشهر التالي",
+    "transferFrom": "من",
+    "transferTo": "إلى",
+    "transferSave": "تسجيل التحويل",
+    "transferSaved": "تم تسجيل التحويل.",
+    "transfers": "آخر التحويلات"
   },
   "Bank": {
     "forbidden": "المطابقة البنكية خاصة بالمالك والمسيّر والمحاسب.",

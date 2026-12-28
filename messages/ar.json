@@ -2969,6 +2969,8 @@
     "saveManure": "تسجيل خروج السماد",
     "recentManure": "آخر عمليات إخراج السماد",
     "manureLine": "{date}: \u2068{kg}\u2069 كلغ، {destination}",
+    "saleAmount": "المبلغ المقبوض (درهم، اختياري)",
+    "amountMissing": "المبلغ لم يُسجَّل بعد",
     "rodentAction": "الإجراء",
     "rodentActions": {
       "baitPlaced": "وضع الطُّعوم",

@@ -2969,6 +2969,8 @@
     "saveManure": "Enregistrer la sortie de fumier",
     "recentManure": "Dernières sorties de fumier",
     "manureLine": "{date} : {kg} kg, {destination}",
+    "saleAmount": "Montant reçu (DH, facultatif)",
+    "amountMissing": "montant à ajouter",
     "rodentAction": "Action",
     "rodentActions": {
       "baitPlaced": "Appâts posés",

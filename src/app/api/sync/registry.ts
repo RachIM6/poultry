@@ -4,7 +4,8 @@ import type { TenantContext } from "@/lib/tenant";
 import { defineMutation, Rejection, type MutationHandler, type SyncRegistry } from "@/lib/sync/server";
 import { PULL_VIEWS } from "@/lib/sync/views";
 import { eggsSync } from "@/modules/eggs";
-import { biosecuritySync, checkReopenCleanout } from "@/modules/biosecurity";
+import { biosecuritySync, checkReopenCleanout, manurePaymentMethod } from "@/modules/biosecurity";
+import { BIOSECURITY_MUTATIONS as B } from "@/modules/biosecurity/schema";
 import { documentsSync } from "@/modules/documents";
 import { farmRegistrySync } from "@/modules/farm-registry";
 import { checkTreasuryChoice, financeSync, reopenBatchBooks, treasuryKindOfMethod } from "@/modules/finance";
@@ -62,16 +63,21 @@ const reopenBatch = defineMutation({
 // SPEC-finance §9 "Cash box or bank account on the forms" (T132): a sale, purchase or payment names the cash box or bank
 // account its money went through. Sales, inventory and workforce can't see finance, so finance checks the account here
 // first, in the same transaction: refused, nothing is written. `kindOf`: the kind the payment method moves, or
-// undefined to leave the refusal to the module (a sale that isn't there).
+// undefined to leave the refusal to the module (a sale that isn't there). `idOf`: where the command carries the account.
 type Kind = ReturnType<typeof treasuryKindOfMethod> | undefined;
-const withTreasury = <P extends { treasuryId?: string | null }>(handler: MutationHandler<never>, kindOf: (tx: Tx, ctx: TenantContext, cmd: P) => Kind | Promise<Kind>) => {
+const withTreasury = <P extends object>(
+  handler: MutationHandler<never>,
+  kindOf: (tx: Tx, ctx: TenantContext, cmd: P) => Kind | Promise<Kind>,
+  idOf: (cmd: P) => string | null | undefined = (cmd) => (cmd as { treasuryId?: string | null }).treasuryId,
+) => {
   const inner = handler as unknown as MutationHandler<P>;
   return defineMutation({
     ...inner,
     async apply(tx, ctx, cmd, meta) {
-      const kind = cmd.treasuryId ? await kindOf(tx, ctx, cmd) : undefined;
-      if (cmd.treasuryId && kind !== undefined) {
-        const checked = await checkTreasuryChoice(tx, ctx, cmd.treasuryId, kind);
+      const treasuryId = idOf(cmd);
+      const kind = treasuryId ? await kindOf(tx, ctx, cmd) : undefined;
+      if (treasuryId && kind !== undefined) {
+        const checked = await checkTreasuryChoice(tx, ctx, treasuryId, kind);
         if (!checked.ok) return checked;
       }
       return inner.apply(tx, ctx, cmd, meta);
@@ -93,6 +99,16 @@ const treasuryChosen = {
   [I.recordPurchase]: withTreasury(inventorySync.mutations[I.recordPurchase], paidOut),
   [I.recordSupplierPayment]: withTreasury(inventorySync.mutations[I.recordSupplierPayment], paidOut),
   [W.payWages]: withTreasury(workforceSync.mutations[W.payWages], paidOut), // cash or bank: as paid out
+  // T135: a manure sale's money, received at once; a correction's account against the method it now has
+  [B.recordManure]: withTreasury(biosecuritySync.mutations[B.recordManure], received),
+  [B.editManure]: withTreasury(
+    biosecuritySync.mutations[B.editManure],
+    async (tx, ctx, c: { id: string; changes: { paymentMethod?: string | null; treasuryId?: string | null } }) => {
+      const method = c.changes.paymentMethod ?? (await manurePaymentMethod(tx, ctx, c.id));
+      return method === undefined ? undefined : treasuryKindOfMethod(method ?? "");
+    },
+    (c) => c.changes.treasuryId,
+  ),
 };
 
 export const registry: SyncRegistry = {

@@ -35,6 +35,8 @@ test("egg collections offline: two a day, one corrected, synced", async ({ page,
   await expect(page.getByText(/Ramassage 1 · 1.713 œufs · 65 déclassés/)).toBeVisible();
 
   await page.getByLabel("Normaux", { exact: true }).fill("1000");
+  await page.getByLabel("Nombre d’œufs").fill("30"); // T142 (SPEC-m3 E1): a weighed sample, for the average egg weight
+  await page.getByLabel("Poids total (g)").fill("1860");
   await page.getByRole("button", { name: "Enregistrer le ramassage" }).click();
   await page.getByRole("button", { name: "Corriger", exact: true }).nth(1).click();
   await page.getByLabel("Normaux", { exact: true }).fill("1100");
@@ -48,12 +50,13 @@ test("egg collections offline: two a day, one corrected, synced", async ({ page,
   await context.setOffline(false);
   await outboxEmpty(page);
   const eggs = async () =>
-    await query<{ normal: number; n: number }>(
-      `SELECT sum(c.normal)::int AS normal, count(*)::int AS n FROM "EggCollection" c JOIN "Membership" m ON m."organizationId" = c."organizationId"
+    await query<{ normal: number; n: number; sampled: string }>(
+      `SELECT sum(c.normal)::int AS normal, count(*)::int AS n, string_agg(c."sampleCount" || ' ' || c."sampleGrams", ',') AS sampled
+       FROM "EggCollection" c JOIN "Membership" m ON m."organizationId" = c."organizationId"
        JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`,
       [e164],
     );
-  await expect.poll(eggs).toEqual([{ normal: 2742, n: 2 }]);
+  await expect.poll(eggs).toEqual([{ normal: 2742, n: 2, sampled: "30 1860" }]);
 
   await page.goto(`/ar/batches#${ids.batch}`);
   await expect(page.getByRole("heading", { name: "جمع البيض" })).toBeVisible();

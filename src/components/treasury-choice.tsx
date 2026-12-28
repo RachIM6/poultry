@@ -13,7 +13,7 @@ import { accountsToChoose, type TreasuryAccountDto, type TreasuryKind } from "@/
 export function TreasuryChoice({ accounts, kind, defaultValue }: { accounts: readonly TreasuryAccountDto[]; kind: TreasuryKind | null; defaultValue?: string | null }) {
   const t = useTranslations();
   const id = useId();
-  const choices = accountsToChoose(accounts, kind);
+  const choices = accountsToChoose(accounts, kind).sort((x, y) => x.name.localeCompare(y.name)); // by name, as the quick-expense form lists them
   if (!kind || choices.length === 0) return null;
   return (
     <div className="flex flex-col gap-1">

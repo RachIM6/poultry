@@ -49,7 +49,7 @@ The two roles join the one role → action table. ⚠️ Chosen without the owne
 | `health.manage`, `health.record`, `protocols.manage` | vet | the vet's own work (SCOPE §9, §20) |
 | `money.read` | accountant | the books |
 
-Every other action stays as it is: a partner creates no batch, entry, sale or payment. Pull: a vet receives only `farm`, `house`, `strain`, `batch`, `dailyEntry`, `weighing`, `protocol`, `vaccination`, `treatment`, `vetVisit`; an accountant only the entities finance, sales, inventory and pay hold, plus `farm`, `house`, `batch`. The exact names are taken from the registry when T91 is built; a test lists them.
+Every other action stays as it is: a partner creates no batch, entry, sale or payment. Pull (as built, 2026-11-18, `tasks/plan-m5.md` T91; the lists are `src/lib/sync/views.ts`): a vet receives only `farm`, `house`, `batch`, `dailyEntry`, `weighing`, `soldBirds`, `protocol`, `vaccination`, `treatment`, `vetVisit`, `stockItem`, `movement`, `notification`; an accountant only `farm`, `house`, `batch`, `soldBirds`, `batchCost`, `supplier`, `stockItem`, `movement`, `purchase`, `supplierPayment`, `issuedDebit`, `buyer`, `sale`, `buyerPayment`, `instrumentStatus`, `treasuryAccount`, `expense`, `transfer`, `employee`, `advance`, `payMonth`, `payPayment`, `labourRules`, `price`, `notification`. Strains are reference data (`GET /api/reference`), not pulled. Every other synced entity is hidden from that role; `src/app/api/sync/partners.int.test.ts` lists them and fails when a new entity has no decision.
 
 ## 6. `market-prices` requirements
 

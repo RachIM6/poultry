@@ -182,6 +182,24 @@ Updated 2026-11-25 (#266, branch `feat/notifiable-diseases-checklist`), SPEC-m2-
 
 **Size:** M
 
+### T135: Manure sale money (BS7, SPEC-finance §9 "Manure sold")
+**Description:** A removal `sold` carries the money received at once (amount in centimes, cash or transfer, the cash box or bank account chosen, T132), typed by an owner or a manager; finance posts it through the pipeline. The owner decided on 2026-12-28 to build it. [ADR-017](../docs/decisions/ADR-017-finance-reads-manure-sales.md): finance reads biosecurity's index.
+**AC:**
+- [x] On a removal `sold`, a `money.read` role types the amount and cash or transfer; with two or more accounts of the kind, the account choice is offered and checked as on the other forms (registry `withTreasury`). (`finance/manure-sale.int.test.ts` "an owner's sale posts…", "refuses…"; `e2e/manure-sale.spec.ts`.)
+- [x] A worker never types or sees it: the fields aren't shown, any money key in a worker's record or correction is `FORBIDDEN`, the pull drops `MANURE_MONEY`. A worker's sale has no amount until an owner or manager adds it by correcting the removal (D6's `editManure`, no new action). (`manure-sale.int.test.ts` "a worker's sale has no amount…", `api/sync/visibility.int.test.ts`, `finance/roles.int.test.ts`, `e2e/manure-sale.spec.ts`.)
+- [x] Posting: D 5161 / 5141 (the account chosen, else the default) / C 71213, journal CA or BQ, no VAT; 7121 with the PCA off. (`finance/domain/posting.test.ts` "manure sold", `manure-sale.int.test.ts`.)
+- [x] A corrected amount or account reverses and reposts (FN7); a removal changed from `sold` loses its money and its entry is reversed; a correction of a locked month posts in the first open month. (`manure-sale.int.test.ts`.)
+- [x] Another organisation is refused (`NOT_FOUND`) and pulls nothing. (`manure-sale.int.test.ts` "keeps organisations apart".)
+- [x] An older phone's record without the new fields is accepted; recording stays offline. (`disposals.int.test.ts`, `corrections.int.test.ts` unchanged and passing.)
+
+Done 2026-12-28 (branch `feat/t135-manure-sale-money`). Decided defaults, to review (FQ34, SPEC-finance §9 "Manure sold (T135)"):
+- **Product account:** 71213 « Ventes de produits d’animaux » (PCA nomenclature p. 68, p. 129), 7121 without the PCA. It is the eggs' account: an owner's override of 71213 moves both.
+- **No VAT:** no spec or source in the repository states manure's VAT treatment.
+- **Not in a batch's result** (FN13 counts the sales module's sales; nothing says by-products count), though a removal may name its batch. It counts in the 5 M DH tracker (FN17 reads 712x).
+- **Received at once only** (cash or transfer): the recipient is free text, not a buyer, so no credit, cheque or bill.
+- **Changed from `sold`:** the server drops the money, whoever edits (the compliance record never depends on it); the audit keeps what was dropped.
+**Size:** M
+
 ### ✅ Checkpoint M2-compliance
 - [x] CQ1: RP1–RP2 follow arrêté n° 2126-05 (no annexed template exists; the contents are the article list); the provisional mention is removed (2026-11-23).
 - [ ] A private vet or ONSSA contact has reviewed the register, the disposal methods (CQ4) and the inspection checklist (CQ2), built from the texts on 2026-11-23.

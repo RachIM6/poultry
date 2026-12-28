@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { v7 as uuidv7 } from "uuid";
 import { farmDaysAgo, farmWithBatch, ownerWithFarm, pushAs, scopeRemembered } from "./auth";
 
 // T48 acceptance (browser part): a closed batch's report shows its figures and the same margin as /results, which
@@ -11,6 +12,8 @@ test("a closed batch's report shows its figures and the margin of /results", asy
   const buyer = crypto.randomUUID();
   await pushAs(page, [
     { type: "flock.recordDay", payload: { batchId: ids.batch, day: farmDaysAgo(10), changes: { dead: 20, deathCause: "unknown", culled: 0, feed: { stockItemId: ids.feed, grams: 900_000 } } } },
+    // day 35, 2 kg, no day-old weight: 2 000 g ÷ 35 days = 57,1 g/day (RP3's ADG, T138)
+    { type: "flock.recordWeighing", payload: { id: uuidv7(), batchId: ids.batch, day: farmDaysAgo(5), sample: { totalGrams: 200_000, count: 100 } } },
     { type: "sales.createBuyer", payload: { id: buyer, name: "Abattoir Doukkala", phone: null, type: "abattoir" } },
     {
       type: "sales.recordSale",
@@ -31,6 +34,7 @@ test("a closed batch's report shows its figures and the margin of /results", asy
   await expect(doc).toContainText("1 000"); // chicks placed
   await expect(doc).toContainText(/20 · 2,0\s%/); // dead and mortality
   await expect(doc).toContainText(/980\s+·\s+2\s*400\s+kg/);
+  await expect(doc.getByText("GMQ (gain moyen quotidien)", { exact: true }).locator("..")).toContainText("57,1 g/jour");
   await expect(doc).toContainText("Vaccins faits : 0 sur 0");
   await expect(doc.getByText("Marge", { exact: true }).locator("..")).toContainText(margin);
   await expect(doc.getByRole("table", { name: "Comparaison avec les bandes précédentes de la ferme" }).getByRole("row")).toHaveCount(2);

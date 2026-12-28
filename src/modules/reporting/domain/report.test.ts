@@ -88,4 +88,10 @@ describe("buildBatchReport", () => {
     expect(of({ standardAt: null })).toBeNull(); // no curve loaded
     expect(of({ standardAt, weighings: [] })).toBeNull(); // not weighed yet
   });
+
+  it("carries the batch screen's average daily gain, from the latest weighing (RP3, T138)", () => {
+    const weighings: WeighingDto[] = [{ id: "w", batchId: "b13", day: "2026-10-26", count: 100, totalGrams: 200_000, weightsGrams: [] }]; // day 35, 2 kg
+    expect(buildBatchReport({ ...input, weighings }).kpis.weighed?.dailyGainGrams).toBeCloseTo((2000 - 40) / 35, 9); // from the 40 g day-old weight
+    expect(buildBatchReport(input).kpis.weighed).toBeNull(); // never weighed: no gain, the screen shows "—"
+  });
 });

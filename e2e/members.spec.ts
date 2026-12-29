@@ -16,7 +16,7 @@ test("the owner invites a worker, who joins without owner screens, then removes 
   await phone.fill(`0${owner.slice(4)}`);
   await page.getByLabel("Rôle", { exact: true }).selectOption("worker");
   await page.getByRole("button", { name: "Inviter", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "membre" })).toHaveText("Ce numéro est déjà membre.");
+  await expect(page.getByRole("alert").filter({ hasText: "Ce numéro" })).toHaveText("Ce numéro est déjà membre.");
   await expect(phone).toHaveValue(`0${owner.slice(4)}`);
   await phone.fill(workerPhone);
   await page.getByRole("button", { name: "Inviter", exact: true }).click();

@@ -162,9 +162,9 @@ test("the owner replaces an account in a sheet and goes back to the default", as
   await expect(open).toBeFocused();
 
   await open.click();
-  // another leaf of class 6 than the default, so going back shows it gone
+  // another leaf of class 6 than the default, so going back shows it gone; not the list's first, which a reset would show (T147)
   const byDefault = (await sheet.locator("bdi").first().textContent())!;
-  const choice = (await account.locator("option").filter({ hasNotText: byDefault }).first().textContent())!;
+  const choice = (await account.locator("option").filter({ hasNotText: byDefault }).last().textContent())!;
   await account.selectOption({ label: choice });
   // T147: refused (no longer the owner when it is sent), the sheet keeps the account chosen and saves once allowed again
   await role("accountant");

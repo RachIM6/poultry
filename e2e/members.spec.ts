@@ -4,17 +4,24 @@ import { login, ownerWithFarm, randomMobile, inviteCode } from "./auth";
 // Two browsers: the owner's phone and the worker's phone (T7 manual check, automated).
 test("the owner invites a worker, who joins without owner screens, then removes them", async ({ page, browser }) => {
   test.setTimeout(60_000); // two code logins and an onboarding: close to the 30 s default when 4 workers share the CPU
-  await ownerWithFarm(page, "Ferme des Oliviers");
+  const owner = await ownerWithFarm(page, "Ferme des Oliviers");
   await page.getByRole("link", { name: "Plus", exact: true }).click(); // tasks/plan-ui.md U2: the "Plus" tab
   await page.getByRole("link", { name: "Membres" }).click();
   await expect(page.getByRole("heading", { name: "Membres" })).toBeVisible();
 
   const workerPhone = randomMobile();
   await page.getByRole("button", { name: "Inviter un membre" }).click(); // the invite form is in a sheet
-  await page.getByLabel("Numéro de téléphone").fill(workerPhone);
+  // T147: refused (the owner's own number), the form keeps what was typed; only the number is corrected
+  const phone = page.getByLabel("Numéro de téléphone");
+  await phone.fill(`0${owner.slice(4)}`);
   await page.getByLabel("Rôle", { exact: true }).selectOption("worker");
   await page.getByRole("button", { name: "Inviter", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "membre" })).toHaveText("Ce numéro est déjà membre.");
+  await expect(phone).toHaveValue(`0${owner.slice(4)}`);
+  await phone.fill(workerPhone);
+  await page.getByRole("button", { name: "Inviter", exact: true }).click();
   await expect(page.getByText("Invitation enregistrée.")).toBeVisible();
+  await expect(phone).toHaveValue(""); // saved, the form empties for the next one
   const code = await inviteCode(page);
   await expect(page.getByText(workerPhone.replace(/(\d{2})(?=\d)/g, "$1 "))).toBeVisible(); // pending, written "06 12 34 56 78"
   await expect(page.getByText(/^Expire le \d{1,2} \p{L}+ \d{4}$/u)).toBeVisible(); // and until when its code works

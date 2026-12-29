@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useActionState, useState, type FormEvent } from "react";
 import { cancel, invite, remove, resetPassword, updateRole, type ActionState } from "./actions";
-import { OfflineHint, useOnline } from "@/components/online";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { cell, formActions, row } from "@/components/layout";
 import { danger, done, field, ghost, primary, secondarySm } from "@/components/ui";
 
@@ -23,13 +23,13 @@ const CodeShown = ({ code, label, hint }: { code: string; label: string; hint: s
 
 export function InviteForm({ roles, partners }: { roles: readonly string[]; partners: readonly string[] }) {
   const t = useTranslations("Members");
-  const [state, action, pending] = useActionState(invite, {});
+  const [state, form, pending] = useFormAction(invite, {});
   const [role, setRole] = useState("worker");
   const online = useOnline();
   return (
-    // After an invitation React resets the form: the role list goes back to its default, « Ouvrier » (a controlled list
+    // After an invitation the form is reset: the role list goes back to its default, « Ouvrier » (a controlled list
     // fell on its first role, « Propriétaire »), and `role`, which shows the end day, follows it.
-    <form action={action} onReset={() => setRole("worker")} className="flex flex-col gap-3">
+    <form {...form} onReset={() => setRole("worker")} className="flex flex-col gap-3">
       <label htmlFor="phone">{t("phoneLabel")}</label>
       <input id="phone" name="phone" type="tel" inputMode="tel" dir="ltr" required placeholder="06 12 34 56 78" className={field} />
       <label htmlFor="role">{t("roleLabel")}</label>

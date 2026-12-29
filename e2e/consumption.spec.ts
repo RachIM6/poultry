@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { v7 as uuidv7 } from "uuid";
-import { controlled, farmDaysAgo, farmWithBatch, login, outboxEmpty, ownerWithFarm, pushAs, query, randomMobile, referenceCached, scopeRemembered, inviteCode } from "./auth";
+import { closeRun, controlled, farmDaysAgo, farmWithBatch, login, outboxEmpty, ownerWithFarm, pushAs, query, randomMobile, referenceCached, scopeRemembered, inviteCode } from "./auth";
 
 // T112 acceptance (browser part, SPEC-finance FC7): offline, a home consumption on the sale form is prefilled with the
 // last sale's price, refused during a withdrawal, then recorded for a day before it, lowering birds on hand; it syncs
@@ -137,4 +137,46 @@ test("a worker records a consumption without seeing a price, an amount or the bu
   await expect(sales).toContainText("Consommation · Un employé · 5 oiseaux");
   await expect(worker.getByText(/Valeur\s:|Abattoir Atlas/)).toHaveCount(0);
   await workerContext.close();
+});
+
+// T145 (SPEC-finance FC7, FQ31): 2 hens taken by an employee in December 2025, never sold by the head and never priced,
+// are « à valoriser »: listed on /books, posting nothing, and the year can't close. The owner types their price with
+// « Corriger le prix » on the batch's sales; then they post and leave the list. Rules:
+// finance/consumption-to-value.int.test.ts.
+test("a home consumption « à valoriser » holds the year close until the owner prices it on the batch's sales", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage de la Valorisation");
+  await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = (SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`, [e164]);
+  await scopeRemembered(page);
+  const ids = await farmWithBatch(page, "ross-308", "2025-12-01");
+  const taken = uuidv7();
+  await pushAs(page, [{ type: "sales.recordConsumption", payload: { id: taken, batchId: ids.batch, day: "2025-12-10", takenBy: "employee", kind: "perHead", lines: [{ item: "hen", birds: 2 }], farmWeightGrams: null } }]);
+
+  await page.goto("/fr/books?month=2025-12");
+  const toValue = page.getByRole("region", { name: "Consommations à valoriser" });
+  await expect(toValue.getByRole("listitem")).toHaveText(["10 décembre 2025 · Un employé · 2 oiseaux : à valoriser"]);
+  await page.goto("/fr/closing?year=2025");
+  await page.getByRole("button", { name: "Clôturer l’exercice" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "à valoriser" })).toHaveText(
+    "Des consommations de l’exercice sont « à valoriser » : saisissez leur prix (le prix du marché, à défaut une référence du secteur) avec « Corriger le prix » dans les ventes du lot, puis clôturez l’exercice. Les livres comptables les listent au mois de leur date.",
+    closeRun,
+  );
+
+  await page.goto(`/fr/batches?tab=ventes#${ids.batch}`);
+  const line = page.getByRole("list", { name: "Ventes" }).getByRole("listitem").filter({ hasText: "Consommation · Un employé · 2 oiseaux" });
+  await expect(line).toContainText("À valoriser : saisissez son prix avec « Corriger le prix »");
+  await line.getByRole("button", { name: /^Corriger le prix : / }).click();
+  await line.getByLabel("Prix · Poules (DH)").fill("45");
+  await line.getByRole("button", { name: "Enregistrer le prix" }).click();
+  await expect(line).toContainText(/Valeur : 90,00\sDH/); // 2 × 45,00
+  await outboxEmpty(page);
+  const posted = async () =>
+    await query<{ amount: string; lines: number }>(
+      `SELECT s."amountCentimes"::text AS amount, (SELECT count(*)::int FROM "JournalLine" l JOIN "JournalEntry" j ON j.id = l."entryId" WHERE j."sourceId" = s.id::text) AS lines FROM "Sale" s WHERE s.id = $1`,
+      [taken],
+    );
+  await expect.poll(posted).toEqual([{ amount: "9000", lines: 2 }]);
+  await page.goto("/fr/books?month=2025-12");
+  await expect(page.getByRole("button", { name: "Clôturer le mois" })).toBeVisible(); // the month's books are in
+  await expect(toValue).toHaveCount(0);
 });

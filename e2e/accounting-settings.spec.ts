@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { v7 as uuidv7 } from "uuid";
-import { ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
+import { login, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
 const entityOf = async (e164: string) =>
   (
@@ -21,6 +21,15 @@ test("the owner changes the accounting choices until the year has an entry", asy
   await page.goto("/fr/more");
   await page.getByRole("link", { name: "Paramètres comptables" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Paramètres comptables");
+  // T145 (FC6): the hens' simplified method needs the PCA, refused with the CGNC; nothing is saved.
+  await page.getByLabel(/^Méthode simplifiée/).check();
+  await page.getByLabel(/Plan comptable général des entreprises/).check();
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "simplifiée" })).toHaveText(
+    "La méthode simplifiée des poules ne s’applique qu’avec le Plan Comptable Agricole : choisissez la méthode classique, ou gardez le Plan Comptable Agricole.",
+  );
+  expect(await entityOf(e164)).toEqual({ books: null, pca: null, month: 1, vat: false, key: "birdDays" });
+  await page.getByLabel(/^Méthode classique/).check();
   await page.getByLabel(/Comptabilité en partie double/).check();
   await page.getByLabel(/Plan comptable général des entreprises/).check();
   await page.getByLabel("Début d’exercice").selectOption({ label: "juillet" });
@@ -155,4 +164,20 @@ test("the owner replaces an account in a sheet and goes back to the default", as
   await sheet.getByRole("button", { name: "Revenir au compte par défaut : Eau" }).click();
   await expect(sheet).toBeHidden();
   await expect(water).not.toContainText(choice);
+});
+
+// T145 (SPEC-finance FN1): a cooperative, chosen at onboarding, is told on its accounting settings that the
+// cooperatives' chart (arrêté n° 441-01) isn't there yet, in either language.
+test("a cooperative's accounting settings say its chart is not available yet", async ({ page }) => {
+  const e164 = await login(page, "fr");
+  await page.getByLabel("Nom de l’exploitation ou raison sociale").fill("Coopérative Avicole Al Amal");
+  await page.getByLabel("Coopérative", { exact: true }).check();
+  await page.getByRole("button", { name: "Créer" }).click();
+  await page.waitForURL(/\/fr\/dashboard$/);
+  expect(await query<{ form: string }>(`SELECT l.form::text FROM "LegalEntity" l JOIN "Membership" m ON m."organizationId" = l."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`, [e164])).toEqual([{ form: "cooperative" }]);
+  await page.goto("/fr/settings/accounting");
+  await expect(page.getByText("Coopérative Avicole Al Amal")).toBeVisible();
+  await expect(page.getByText("Le plan comptable des coopératives (arrêté n° 441-01) n’est pas encore disponible : votre comptable tient les livres légaux à partir de l’export.")).toBeVisible();
+  await page.goto("/ar/settings/accounting");
+  await expect(page.getByText("المخطط المحاسبي للتعاونيات (القرار رقم 441-01) غير متوفر بعد: يمسك محاسبكم الدفاتر القانونية انطلاقًا من التصدير.")).toBeVisible();
 });

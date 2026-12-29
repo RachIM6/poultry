@@ -59,4 +59,23 @@ test("the owner runs the close, closes the year, reads « Exercice clôturé le 
   await expect(page.getByText(/^Exercice clôturé le \d{1,2} \S+ \d{4}\.$/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Rouvrir l’exercice" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Clôturer l’exercice" })).toHaveCount(0);
+
+  // T145 (FCX6): the owner reopens the year: no longer closed, its last month unlocked (the others stay locked), and
+  // the close is offered again. Rules: year-close.int.test.ts.
+  await query(`UPDATE "Membership" SET role = 'owner' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto("/fr/closing?year=2025");
+  await page.getByRole("button", { name: "Rouvrir l’exercice" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Exercice rouvert" })).toHaveText("Exercice rouvert : le dernier mois est déverrouillé.", closeRun);
+  const server = async () =>
+    (
+      await query<{ closes: number; locked: string[] }>(
+        `SELECT (SELECT count(*)::int FROM "FiscalYearClose" f WHERE f."organizationId" = ${orgOf}) AS closes,
+                (SELECT array_agg(p.month ORDER BY p.month) FROM "LockedPeriod" p WHERE p."organizationId" = ${orgOf} AND p.month LIKE '2025-%') AS locked`,
+        [e164],
+      )
+    )[0];
+  await expect.poll(server).toEqual({ closes: 0, locked: Array.from({ length: 11 }, (_, i) => `2025-${String(i + 1).padStart(2, "0")}`) });
+  await page.reload();
+  await expect(page.getByText(/^Exercice clôturé le /)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Clôturer l’exercice" })).toBeVisible();
 });

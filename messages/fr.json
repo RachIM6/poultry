@@ -1043,6 +1043,7 @@
     "LINE_ALREADY_TICKED": "Cette opération est déjà pointée sur un relevé.",
     "TREASURY_ACCOUNT_REQUIRED": "Une ligne sur 5141 ou 5161 indique son compte bancaire ou sa caisse.",
     "TREASURY_ACCOUNT_MISMATCH": "Choisissez un compte bancaire pour un paiement par banque (virement, chèque), une caisse pour un paiement en espèces.",
+    "TRANSFER_SAME_ACCOUNT": "Choisissez deux comptes différents : un virement va d’un compte vers un autre.",
     "CASH_BOOK_NO_MANUAL_ENTRY": "Dans le livre des recettes et dépenses, l’écriture manuelle ne porte que sur la banque (5141), la caisse (5161) et le compte de l’exploitant (1117) ou des associés (4463).",
     "LIFE_REQUIRED": "Saisissez la durée d’utilisation en mois (plus de 0), selon l’expert-comptable ou les règles fiscales.",
     "LAND_NOT_DEPRECIATED": "Un terrain ne s’amortit pas : il n’a pas de durée.",

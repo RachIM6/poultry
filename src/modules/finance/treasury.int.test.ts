@@ -166,7 +166,7 @@ describe("treasury and quick expenses (SPEC-finance FN3, FN6, FX2, FX4, T32)", (
     const counts = await written();
     expect(await recordTransferOnline(a, t)).toEqual({ ok: false, error: "ALREADY_EXISTS" });
     expect(await recordTransferOnline(b, transfer())).toEqual({ ok: false, error: "NOT_FOUND" });
-    expect(await recordTransferOnline(a, transfer({ toId: box }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await recordTransferOnline(a, transfer({ toId: box }))).toEqual({ ok: false, error: "TRANSFER_SAME_ACCOUNT" }); // T148: says what is wrong
     expect(await recordTransferOnline(a, transfer({ amountCentimes: "0" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
     expect(await recordTransferOnline(a, transfer({ amountCentimes: "-100" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
     expect(await recordTransferOnline(a, transfer(), fixedClock("2026-05-02T10:00:00Z"))).toEqual({ ok: false, error: "DAY_IN_FUTURE" });

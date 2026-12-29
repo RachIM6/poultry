@@ -9,6 +9,7 @@ import { flockSync } from "@/modules/flock";
 import { FLOCK_MUTATIONS as F, sampleStats, type WeighingDto } from "@/modules/flock/schema";
 import { twoTenants } from "@/test/tenant";
 import { db } from "@/lib/db";
+import { addFarmDays, farmDayOf } from "@/lib/kernel/farm-day";
 
 const m = (type: string, payload: unknown): PushedMutation => ({ id: uuidv7(), type, payload, createdAt: "2026-11-06T08:00:00+01:00" });
 const statuses = async (ctx: TenantContext, ms: PushedMutation[]) =>
@@ -44,7 +45,7 @@ describe("weighings (SPEC B3)", () => {
   it("refuses impossible samples, days outside the batch and other organisations' batches, writing nothing", async () => {
     const before = await db.weighing.count();
     expect(
-      await statuses(a, [weigh("2026-11-05", { weightsGrams: [2000, 0] }), weigh("2026-11-05", { totalGrams: 10_000, count: 0 }), weigh("2026-10-13", { weightsGrams: [40] }), weigh("2026-12-30", { weightsGrams: [2000] })]),
+      await statuses(a, [weigh("2026-11-05", { weightsGrams: [2000, 0] }), weigh("2026-11-05", { totalGrams: 10_000, count: 0 }), weigh("2026-10-13", { weightsGrams: [40] }), weigh(addFarmDays(farmDayOf(new Date()), 2), { weightsGrams: [2000] })]),
     ).toEqual(["INVALID_SAMPLE", "INVALID_SAMPLE", "DAY_BEFORE_PLACEMENT", "DAY_IN_FUTURE"]);
     expect(await statuses(b, [weigh("2026-11-05", { weightsGrams: [2000] })])).toEqual(["NOT_FOUND"]);
     expect(await db.weighing.count()).toBe(before);

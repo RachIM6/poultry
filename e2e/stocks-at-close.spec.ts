@@ -64,7 +64,10 @@ test("the owner counts a stock item, reads its value at cost in the close previe
   await lower("");
   await expect(stock.getByRole("alert")).toHaveText("Une provision en résulte : donnez son motif (ce qui perd de la valeur, et pourquoi).");
   await expect(line).not.toContainText(/1\s100,00/); // nothing saved
-  await lower("Sacs mouillés, aliment moisi");
+  // T147: refused, the form keeps what was typed; only the reason is added
+  await expect(stock.getByRole("textbox", { name: "Valeur actuelle : Aliment · Croissance" })).toHaveValue("97 300");
+  await reason.getByRole("textbox", { name: /^Motif de la provision/ }).fill("Sacs mouillés, aliment moisi");
+  await stock.getByRole("button", { name: "Enregistrer les valeurs actuelles" }).click();
   await expect(stock.getByRole("status")).toHaveText("Valeurs actuelles enregistrées.");
   await expect(line).toContainText(/1\s100,00\sDH$/);
   const provision = page.getByRole("region", { name: "Provisions pour dépréciation" });

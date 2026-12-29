@@ -111,8 +111,15 @@ test("the owner types a laying flock's laying life and cull value at the close, 
     closeRun,
   );
 
-  await page.getByRole("textbox", { name: "Durée de ponte en mois : P1 · Pondeuse" }).fill("15");
+  // T147: a life that isn't a number is refused; the form keeps what was typed, and only the life is corrected.
+  const life = page.getByRole("textbox", { name: "Durée de ponte en mois : P1 · Pondeuse" });
+  await life.fill("quinze");
   await page.getByRole("textbox", { name: "Valeur de réforme de la bande : P1 · Pondeuse" }).fill("15 000");
+  await page.getByRole("button", { name: "Enregistrer les durées et valeurs de réforme" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Vérifiez" })).toHaveText("Vérifiez les champs du formulaire.");
+  await expect(life).toHaveValue("quinze");
+  await expect(page.getByRole("textbox", { name: "Valeur de réforme de la bande : P1 · Pondeuse" })).toHaveValue("15 000");
+  await life.fill("15");
   await page.getByRole("button", { name: "Enregistrer les durées et valeurs de réforme" }).click();
   await expect(page.getByRole("status").filter({ hasText: "réforme" })).toHaveText("Durées et valeurs de réforme enregistrées.");
   await expect(hens).toContainText(/60\s000,00\sDH\s*6\s000,00\sDH$/); // the year's depreciation

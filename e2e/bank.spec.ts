@@ -25,6 +25,12 @@ test("a bank statement is reconciled by ticking its lines", async ({ page }) => 
   // in a sheet that closes once saved.
   await page.getByRole("button", { name: "Ajouter un relevé" }).click();
   await page.getByLabel("Date de fin du relevé").fill(farmDaysAgo(0));
+  // T147: a balance that isn't an amount is refused; the sheet keeps what was typed, and only the balance is corrected
+  await page.getByLabel("Solde final du relevé (DH)").fill("8 800 DH");
+  await page.getByRole("button", { name: "Enregistrer le relevé" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Vérifiez les champs du formulaire.");
+  await expect(page.getByLabel("Date de fin du relevé")).toHaveValue(farmDaysAgo(0));
+  await expect(page.getByLabel("Solde final du relevé (DH)")).toHaveValue("8 800 DH");
   await page.getByLabel("Solde final du relevé (DH)").fill("8 800,00");
   await page.getByRole("button", { name: "Enregistrer le relevé" }).click();
   const status = page.getByRole("status").filter({ hasText: /rapproché/i });

@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { v7 as uuidv7 } from "uuid";
-import { OfflineHint, unsent, useOnline } from "@/components/online";
+import { OfflineHint, unsent, useFormAction, useOnline } from "@/components/online";
 import { useCloseSheet } from "@/components/sheet";
 import { danger, field, primary } from "@/components/ui";
 import { createAssetAction, disposeAssetAction, payAssetAction, updateAssetAction, type AssetState } from "./actions";
@@ -186,14 +186,14 @@ const ACTIONS = { update: updateAssetAction, pay: payAssetAction, dispose: dispo
 export function AssetActionForm({ kind, submit, children }: { kind: keyof typeof ACTIONS; submit: string; children: ReactNode }) {
   const t = useTranslations();
   const close = useCloseSheet();
-  const [state, action, pending] = useActionState(async (prev: AssetState, data: FormData) => {
+  const [state, form, pending] = useFormAction(async (prev: AssetState, data: FormData) => {
     const next = await ACTIONS[kind](prev, data);
     if (next.ok) close();
     return next;
   }, {});
   const online = useOnline();
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       {children}
       {state.messageKey && <p role={state.ok ? "status" : "alert"} className={state.ok ? undefined : danger}>{t(state.messageKey)}</p>}
       <OfflineHint online={online} />

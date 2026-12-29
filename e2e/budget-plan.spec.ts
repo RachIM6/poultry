@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { v7 as uuidv7 } from "uuid";
-import { ownerWithFarm, pushAs, scopeRemembered } from "./auth";
+import { ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
 // T35 acceptance: the break-even and the planned margin recompute when the feed price and the sale price change.
 test("a budget copied from a closed batch recomputes its break-even and margin as the prices change", async ({ page }) => {
   test.setTimeout(120_000);
-  await ownerWithFarm(page, "Élevage du Budget");
+  const e164 = await ownerWithFarm(page, "Élevage du Budget");
   await scopeRemembered(page);
   const id = () => crypto.randomUUID();
   const [farm, house, batch, supplier, feed, buyer] = [id(), id(), id(), id(), id(), id()];
@@ -70,11 +70,20 @@ test("a budget copied from a closed batch recomputes its break-even and margin a
   await expect(check).toHaveCount(0);
   await expect(figures.nth(3)).toHaveText(/^3.500,00\sDH$/);
 
+  // T147: refused (no longer the owner when it is sent), the form keeps what was typed and saves once allowed again
+  const role = (r: string) => query(`UPDATE "Membership" SET role = '${r}' WHERE "organizationId" = (SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`, [e164]);
   await page.getByLabel("Nom du budget").fill("Bande de janvier");
+  await role("accountant");
+  await page.getByRole("button", { name: "Enregistrer le budget" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Action refusée." })).toBeVisible();
+  await expect(page.getByLabel("Nom du budget")).toHaveValue("Bande de janvier");
+  await expect(feedPrice).toHaveValue("5,00");
+  await role("owner");
   await page.getByRole("button", { name: "Enregistrer le budget" }).click();
   // tasks/plan-ui-cleanup.md §4: a row per saved budget, its weekly cash folded in the row under it
   const saved = page.getByRole("table", { name: "Budgets enregistrés" }).locator(":scope > tbody");
   await expect(saved.filter({ hasText: "Bande de janvier" }).getByRole("row").first()).toHaveText(/^Bande de janvier\s*10,25\sDH \/ kg\s*3.500,00\sDH$/);
+  await expect(page.getByLabel("Nom du budget")).toHaveValue(""); // saved, the name empties for the next budget
   // §9 "Budget cash need": a saved budget's weeks, collapsed until asked for, from its base batch's timing
   const janvier = page.getByRole("table", { name: "Besoin de trésorerie par semaine · Bande de janvier" });
   await expect(janvier).toBeHidden();

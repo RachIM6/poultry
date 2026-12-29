@@ -29,9 +29,11 @@ test("the owner changes the accounting choices until the year has an entry", asy
     "La méthode simplifiée des poules ne s’applique qu’avec le Plan Comptable Agricole : choisissez la méthode classique, ou gardez le Plan Comptable Agricole.",
   );
   expect(await entityOf(e164)).toEqual({ books: null, pca: null, month: 1, vat: false, key: "birdDays" });
+  // T147: refused, the choices stay as made; only the hens' method is changed
+  await expect(page.getByLabel(/^Méthode simplifiée/)).toBeChecked();
+  await expect(page.getByLabel(/Plan comptable général des entreprises/)).toBeChecked();
   await page.getByLabel(/^Méthode classique/).check();
   await page.getByLabel(/Comptabilité en partie double/).check();
-  await page.getByLabel(/Plan comptable général des entreprises/).check();
   await page.getByLabel("Début d’exercice").selectOption({ label: "juillet" });
   await page.getByLabel("Assujetti à la TVA").check();
   await page.getByLabel(/Surface du bâtiment/).check();
@@ -81,6 +83,14 @@ test("the owner records the registration numbers and they head the statements", 
   await form.getByLabel(/numéro$/).fill("98765");
   await form.getByLabel(/^Tribunal/).fill("Casablanca");
   await form.getByLabel(/CNSS/).fill("1234567");
+  // T147: refused (no longer the owner when it is sent), the form keeps what was typed and saves once allowed again
+  const role = (r: string) => query(`UPDATE "Membership" SET role = '${r}' WHERE "organizationId" = (SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`, [e164]);
+  await role("accountant");
+  await form.getByRole("button", { name: "Enregistrer l’identité" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Action refusée.");
+  await expect(ice).toHaveValue("001534290 0000 57");
+  await expect(form.getByLabel(/CNSS/)).toHaveValue("1234567");
+  await role("owner");
   await form.getByRole("button", { name: "Enregistrer l’identité" }).click();
   await expect(form.getByRole("status")).toHaveText("Identité enregistrée.");
   await page.reload();
@@ -137,7 +147,8 @@ test("the chart screen shows where each operation is posted", async ({ page }) =
 // FN8: the owner replaces a rule's account in a sheet, then goes back to the default (tasks/plan-ui-cleanup.md §4).
 test("the owner replaces an account in a sheet and goes back to the default", async ({ page }) => {
   test.setTimeout(90_000);
-  await ownerWithFarm(page, "Élevage des Comptes Remplacés");
+  const e164 = await ownerWithFarm(page, "Élevage des Comptes Remplacés");
+  const role = (r: string) => query(`UPDATE "Membership" SET role = '${r}' WHERE "organizationId" = (SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`, [e164]);
   await scopeRemembered(page);
   await page.goto("/fr/settings/posting");
   const water = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: /^Eau/ }) });
@@ -155,6 +166,12 @@ test("the owner replaces an account in a sheet and goes back to the default", as
   const byDefault = (await sheet.locator("bdi").first().textContent())!;
   const choice = (await account.locator("option").filter({ hasNotText: byDefault }).first().textContent())!;
   await account.selectOption({ label: choice });
+  // T147: refused (no longer the owner when it is sent), the sheet keeps the account chosen and saves once allowed again
+  await role("accountant");
+  await sheet.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText("Action refusée.");
+  await expect(account.locator("option:checked")).toHaveText(choice);
+  await role("owner");
   await sheet.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("main").getByRole("status")).toHaveText("Compte enregistré pour les nouvelles écritures.");
   await expect(sheet).toBeHidden();

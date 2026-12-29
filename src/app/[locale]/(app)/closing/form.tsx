@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useActionState, useState, useTransition } from "react";
 import { fiscalYearAction, openYearAction, runCloseAction, saveHensAction, saveValuesAction } from "./actions";
-import { OfflineHint, useOnline } from "@/components/online";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { danger, primary, secondary, secondarySm } from "@/components/ui";
 
 /** SPEC-finance FCX4: the owner posts what the preview shows (again: FN7 posts only what changed); disabled while the month is locked. */
@@ -25,10 +25,10 @@ export function CloseForm({ year, disabled }: { year: number; disabled: boolean 
 /** SPEC-finance FC5, FQ20: the server-rendered stock lines inside a form; the owner saves the current values typed. */
 export function ValuesForm({ year, write, children }: { year: number; write: boolean; children: React.ReactNode }) {
   const t = useTranslations();
-  const [state, action, pending] = useActionState(saveValuesAction, {});
+  const [state, form, pending] = useFormAction(saveValuesAction, {});
   const online = useOnline();
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="year" value={year} />
       {children}
       {state.messageKey && <p role={state.ok ? "status" : "alert"} className={state.ok ? undefined : danger}>{t(state.messageKey)}</p>}
@@ -87,10 +87,10 @@ export function ProofUpload({ url, label }: { url: string; label: string }) {
 /** SPEC-finance FC6 (T115): the laying flocks inside a form; the owner saves each one's life and cull value. */
 export function HensForm({ year, write, children }: { year: number; write: boolean; children: React.ReactNode }) {
   const t = useTranslations();
-  const [state, action, pending] = useActionState(saveHensAction, {});
+  const [state, form, pending] = useFormAction(saveHensAction, {});
   const online = useOnline();
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="year" value={year} />
       {children}
       {state.messageKey && <p role={state.ok ? "status" : "alert"} className={state.ok ? undefined : danger}>{t(state.messageKey)}</p>}

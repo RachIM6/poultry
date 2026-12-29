@@ -44,7 +44,13 @@ test("the year-end count sheet lists every open batch and stock item, prints wit
   await page.setViewportSize({ width: 412, height: 915 }); // back to the phone
 
   // Online: the counts, saved, and the gaps with where to correct the books.
+  // T147: a count that isn't a quantity is refused; the sheet keeps what was typed, and only that count is corrected.
   await page.getByRole("textbox", { name: "Compté : Bâtiment 1 · Poulet de chair" }).fill("990");
+  await page.getByRole("textbox", { name: "Compté : Démarrage" }).fill("neuf cent");
+  await page.getByRole("button", { name: "Enregistrer le comptage" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Vérifiez" })).toHaveText("Vérifiez les champs du formulaire.");
+  await expect(page.getByRole("textbox", { name: "Compté : Bâtiment 1 · Poulet de chair" })).toHaveValue("990");
+  await expect(page.getByRole("textbox", { name: "Compté : Démarrage" })).toHaveValue("neuf cent");
   await page.getByRole("textbox", { name: "Compté : Démarrage" }).fill("980");
   await page.getByRole("button", { name: "Enregistrer le comptage" }).click();
   await expect(page.getByRole("status")).toHaveText("Comptage enregistré.");

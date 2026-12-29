@@ -220,6 +220,12 @@ test("an account from before names shows its phone and names itself from the men
   await page.getByLabel("Nom", { exact: true }).fill("<b>");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "des lettres seulement" })).toBeVisible();
+  // T147: refused, the form keeps what was typed (and the first name the save put back, trimmed); only the name is corrected
+  await expect(page.getByLabel("Nom", { exact: true })).toHaveValue("<b>");
+  await expect(page.getByLabel("Prénom", { exact: true })).toHaveValue("Hamid");
+  await page.getByLabel("Nom", { exact: true }).fill("Ouazzani");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Nom enregistré." })).toBeVisible();
 
   await query(`UPDATE "Membership" SET role = 'worker' WHERE "organizationId" = ${orgOf}`, [e164]);
   await page.goto("/fr/dashboard");

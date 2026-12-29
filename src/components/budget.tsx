@@ -1,13 +1,13 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { formatKg, formatMoney } from "@/lib/format";
 import { parseCentimes, typedCentimes } from "@/lib/kernel/money";
 import { budgetCash, budgetOf, plainTiming, type BudgetInputs, type CashTiming, type PaymentDelays } from "@/modules/finance/shared";
 import { parseQuantity } from "@/modules/inventory/shared";
-import { OfflineHint, unsent, useOnline } from "@/components/online";
+import { OfflineHint, unsent, useFormAction, useOnline } from "@/components/online";
 import { danger, field, primary } from "@/components/ui";
 import { BudgetCashView } from "@/components/budget-cash";
 import { sectionTitle, splitAside } from "@/components/layout";
@@ -81,8 +81,8 @@ export function BudgetPlanner({ bases, batches, delays, save }: { bases: Base[];
   const [id, setId] = useState(() => uuidv7()); // SPEC §7: a double submit sends the same id, saved once
   const [basedOn, setBasedOn] = useState(bases[0]?.batchId ?? "");
   const [text, setText] = useState<Text>(bases[0] ? toText(bases[0].inputs) : EMPTY);
-  const [state, action, pending] = useActionState(async (s: SaveState, form: FormData) => {
-    const saved = save ? await unsent(save(s, form)) : s; // failed, the typed figures stay
+  const [state, form, pending] = useFormAction(async (s: SaveState, data: FormData) => {
+    const saved = save ? await unsent(save(s, data)) : s; // failed, the typed figures stay
     if (saved.ok) setId(uuidv7()); // the next budget is a new one
     return saved;
   }, {});
@@ -123,7 +123,7 @@ export function BudgetPlanner({ bases, batches, delays, save }: { bases: Base[];
   // in view while the inputs scroll. The grid places the three blocks, the DOM (the phone's order) stays; the second
   // row, 1fr, takes what the figures need beyond the inputs, so the button stays under them.
   return (
-    <form action={action} className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8">
+    <form {...form} className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8">
       <div className="flex flex-col gap-4 lg:col-start-1">
         <Field label={t("basedOn")}>
           {(id) => (

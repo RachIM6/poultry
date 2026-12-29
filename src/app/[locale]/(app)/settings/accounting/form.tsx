@@ -1,9 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
 import { saveAccountingAction } from "./actions";
-import { OfflineHint, useOnline } from "@/components/online";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { formActions, sectionTitle } from "@/components/layout";
 import { danger, field, primary } from "@/components/ui";
 
@@ -34,13 +33,13 @@ const Choice = ({ name, value, checked, title, desc, disabled }: { name: string;
 export function AccountingForm(p: Props) {
   const t = useTranslations("Accounting");
   const tAll = useTranslations();
-  const [state, action, pending] = useActionState(saveAccountingAction, {});
+  const [state, form, pending] = useFormAction(saveAccountingAction, {});
   const online = useOnline();
   const off = p.locked || pending;
   return (
     // Wide screens: the groups two by two (books · chart, fiscal year and VAT · hens), the shared costs' key on a row of
     // its own, its three choices side by side.
-    <form action={action} className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8 lg:gap-y-6">
+    <form {...form} className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8 lg:gap-y-6">
       <input type="hidden" name="legalEntityId" value={p.legalEntityId} />
       <fieldset className="flex flex-col gap-3">
         <legend className={`mb-2 ${sectionTitle}`}>{t("books")}</legend>

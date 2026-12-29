@@ -54,6 +54,12 @@ test("a vet accepts a second farm's invitation, switches between the farms, each
   const farms = vet.getByRole("list", { name: "Mes exploitations" }).getByRole("listitem");
   await expect(farms.filter({ hasText: "Élevage Alpha" })).toContainText("Ouverte");
   await expect(vet.getByText("Élevage Beta vous invite comme Vétérinaire.")).toHaveCount(0); // a typed phone lists nothing
+  // T147: a mistyped code is refused; the field keeps it, to be corrected rather than typed again
+  const typo = betaCode.slice(0, -1) + (betaCode.endsWith("Z") ? "Y" : "Z");
+  await vet.getByLabel("Code", { exact: true }).fill(typo);
+  await vet.getByRole("button", { name: "Rejoindre", exact: true }).click();
+  await expect(vet.getByRole("alert").filter({ hasText: "Code" })).toHaveText("Code d’invitation incorrect ou expiré.");
+  await expect(vet.getByLabel("Code", { exact: true })).toHaveValue(typo);
   await vet.getByLabel("Code", { exact: true }).fill(betaCode);
   await vet.getByRole("button", { name: "Rejoindre", exact: true }).click();
   await expect(vet).toHaveURL(/\/fr\/dashboard$/);

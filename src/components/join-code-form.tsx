@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { joinWithCode } from "@/app/[locale]/(app)/organizations/actions";
+import { useFormAction } from "@/components/online";
 import { danger, field, primary } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { rememberSignedIn } from "@/lib/api";
@@ -11,8 +12,8 @@ import { rememberSignedIn } from "@/lib/api";
 export function JoinCodeForm() {
   const t = useTranslations();
   const router = useRouter();
-  const [state, action, pending] = useActionState(async (previous: { messageKey?: string }, form: FormData) => {
-    const result = await joinWithCode(previous, form);
+  const [state, form, pending] = useFormAction(async (previous: { messageKey?: string }, data: FormData) => {
+    const result = await joinWithCode(previous, data);
     if (result.opened) {
       await rememberSignedIn();
       router.replace("/dashboard");
@@ -20,7 +21,7 @@ export function JoinCodeForm() {
     return result;
   }, {});
   return (
-    <form action={action} className="flex flex-col gap-2.5">
+    <form {...form} className="flex flex-col gap-2.5">
       <label htmlFor="invite-code" className="font-semibold">{t("Account.codeLabel")}</label>
       <input id="invite-code" name="code" type="text" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} dir="ltr" required maxLength={16} placeholder="ABCD-EFGH" aria-describedby="invite-code-hint" className={`${field} tracking-widest`} />
       <p id="invite-code-hint" className="text-sm text-muted">{t("Account.inviteCodeHint")}</p>

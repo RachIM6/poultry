@@ -1,9 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useId } from "react";
+import { useId } from "react";
 import { saveLegalIdsAction } from "./actions";
-import { OfflineHint, useOnline } from "@/components/online";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { formActions, sectionTitle } from "@/components/layout";
 import { card, danger, field, secondary } from "@/components/ui";
 import type { LegalIds } from "@/modules/farm-registry/schema";
@@ -13,7 +13,7 @@ import type { LegalIds } from "@/modules/farm-registry/schema";
 export function LegalIdsForm({ legalEntityId, ids }: { legalEntityId: string; ids: LegalIds | null }) {
   const t = useTranslations("LegalIds");
   const tAll = useTranslations();
-  const [state, action, pending] = useActionState(saveLegalIdsAction, {});
+  const [state, form, pending] = useFormAction(saveLegalIdsAction, {});
   const online = useOnline();
   const title = useId();
   const input = (name: keyof LegalIds, max: number, extra?: object) => (
@@ -23,7 +23,7 @@ export function LegalIdsForm({ legalEntityId, ids }: { legalEntityId: string; id
     </label>
   );
   return (
-    <form action={action} aria-labelledby={title} className={`${card} gap-4`}>
+    <form {...form} aria-labelledby={title} className={`${card} gap-4`}>
       <h2 id={title} className={sectionTitle}>{t("title")}</h2>
       <p className="text-sm text-ink-2">{t("hint")}</p>
       <input type="hidden" name="legalEntityId" value={legalEntityId} />

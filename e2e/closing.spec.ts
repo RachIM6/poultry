@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { batchTab, controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWithFarm, pushAs, query, referenceCached, scopeRemembered } from "./auth";
+import { orgOf } from "./screens";
+
+const frDay = (day: string) => new Intl.DateTimeFormat("fr", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
 // T24 acceptance, the whole lifecycle: a batch placed, fed, then all its birds sold offline. The last sale closes it on
 // the phone at once; after the sync its cost per kg arrives, FN13's, read online as /results shows it (SPEC-finance §9
@@ -7,10 +10,21 @@ import { batchTab, controlled, farmDaysAgo, farmWithBatch, outboxEmpty, ownerWit
 // batch screen links to /expenses, no other-cost form.
 test("selling the last birds offline closes the batch; its cost per kg arrives with the sync and the house is free", async ({ page, context }) => {
   test.setTimeout(120_000);
-  await ownerWithFarm(page, "Élevage de la Clôture");
+  const e164 = await ownerWithFarm(page, "Élevage de la Clôture");
   await scopeRemembered(page);
   const ids = await farmWithBatch(page, "ross-308", farmDaysAgo(40)); // 1 000 chicks at 4,50 DH; feed bought at 4,50 DH/kg
   await pushAs(page, [{ type: "flock.recordDay", payload: { batchId: ids.batch, day: farmDaysAgo(39), changes: { feed: { stockItemId: ids.feed, grams: 100_000 } } } }]); // 450 DH
+  // T145 (SPEC-finance §9 "M1 other costs"): an other cost recorded before FN13 (the mutation now refuses a new one,
+  // flock/closing.int.test.ts), as the server holds it and sends it to the phone: listed read-only, with the link.
+  const cost = { id: crypto.randomUUID(), batchId: ids.batch, day: farmDaysAgo(30), label: "Électricité", amountCentimes: "20000" };
+  await query(
+    `WITH org AS (SELECT ${orgOf} AS id),
+          c AS (INSERT INTO "BatchCost" (id, "organizationId", "batchId", day, label, "amountCentimes") SELECT $2::uuid, id, $3::uuid, $4::date, $5, $6::bigint FROM org),
+          v AS (INSERT INTO "SyncVersion" ("organizationId", version) SELECT id, 1 FROM org
+                ON CONFLICT ("organizationId") DO UPDATE SET version = "SyncVersion".version + 1 RETURNING "organizationId", version)
+     INSERT INTO "Change" ("organizationId", version, entity, "entityId", data) SELECT "organizationId", version, 'batchCost', $2::uuid, $7::jsonb FROM v`,
+    [e164, cost.id, cost.batchId, cost.day, cost.label, cost.amountCentimes, JSON.stringify(cost)],
+  );
 
   await page.goto(`/fr/batches?tab=ventes#${ids.batch}`);
   await controlled(page);
@@ -19,6 +33,9 @@ test("selling the last birds offline closes the batch; its cost per kg arrives w
   await context.setOffline(true);
   await context.route("**", (route) => route.abort("internetdisconnected"));
 
+  const costs = page.getByRole("list", { name: "Autres charges" });
+  await expect(costs.getByRole("listitem")).toHaveText([new RegExp(`^${frDay(cost.day)} · Électricité · 200,00\\sDH$`)]);
+  await expect(costs.getByRole("button")).toHaveCount(0); // read-only: no correction nor cancel
   const addCost = page.getByRole("link", { name: "Ajouter une charge dans Dépense rapide" });
   await expect(addCost).toHaveAttribute("href", "/fr/expenses");
   await expect(page.getByRole("button", { name: "Ajouter une charge" })).toHaveCount(0);
@@ -41,11 +58,14 @@ test("selling the last birds offline closes the batch; its cost per kg arrives w
     await expect(page.getByRole("button", { name: gone })).toHaveCount(0); // read-only
   }
   await expect(addCost).toHaveCount(0);
+  await expect(costs.getByRole("listitem")).toHaveCount(1); // still listed once closed, in its summary, without the link
 
   await context.unroute("**");
   await context.setOffline(false);
-  // FN13: chicks 4 500 DH + feed 450 DH = 4 950 DH (no direct or shared expense), over 2 000 kg sold = 2,475 → 2,48 DH/kg.
-  await expect(summary).toContainText(/Coût par kg vendu : 2,48\sDH/, { timeout: 30_000 });
+  // FN13: chicks 4 500 DH + feed 450 DH + the old other cost 200 DH (M1 other costs are direct, SPEC-finance FC4) = 5 150 DH, no
+  // expense, over 2 000 kg sold = 2,575 → 2,58 DH/kg.
+  await expect(summary).toContainText(/Coût total : 5\s150,00\sDH/, { timeout: 30_000 });
+  await expect(summary).toContainText(/Coût par kg vendu : 2,58\sDH/);
   await expect(summary).toContainText("Vendu : 2 000 kg");
   await pushAs(page, [
     {

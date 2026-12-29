@@ -578,32 +578,32 @@ Tests only, 2026-12-28 (branch `test/t140-untested-requirements`). Each new test
 - [ ] C6 expenses and purchases: cancelling a quick expense, `e2e/expenses.spec.ts` "a quick expense is cancelled; one in a locked month is refused and /sync says why"; cancelling a purchase, `e2e/stock.spec.ts` "a medicine with its lot, …". Left: correcting a quick expense, `test.fixme` "a quick expense is corrected in its own form, on a phone": the correction form is 614 px wide on a 412 px phone (`src/components/expenses.tsx`, other work in flight there).
 - [x] C8 stock correction, C9 lot and expiry: `e2e/stock.spec.ts` "a medicine with its lot, a stock correction, and a purchase cancelled unless its stock was used".
 - [x] C10 a placement correction accepted, the new age shown: `e2e/batches.spec.ts` "the placement correction is refused offline after a vet visit or a treatment" (its end).
-- [ ] C11 reopening a closed year. Left: not reached in the time.
+- [x] C11 reopening a closed year: `e2e/year-close.spec.ts` "the owner runs the close, closes the year, …" (its end, T145).
 - [x] C12 FEC download, C25 the accountant downloading an export (the year's FEC, not the monthly zip), B15 « provisoire »: `e2e/books.spec.ts` "a full-books entity sees its draft income statement and balance sheet".
-- [ ] C13 laying hens at the close. Left: not reached in the time.
-- [ ] C14 home consumption « à valoriser ». Left: not reached in the time.
+- [x] C13 laying hens at the close: `e2e/eggs-at-close.spec.ts` "the owner types a laying flock's laying life and cull value at the close, and reads its depreciation"; the simplified method refused without the agricultural chart, `e2e/accounting-settings.spec.ts` "the owner changes the accounting choices until the year has an entry" (T145).
+- [x] C14 home consumption « à valoriser »: `e2e/consumption.spec.ts` "a home consumption « à valoriser » holds the year close until the owner prices it on the batch's sales" (T145).
 - [x] C15 exceptional mortality flag, C35 water ÷ feed: `e2e/daily-entry.spec.ts` "the day's entry works offline; …".
-- [ ] C16 subsidy reception. Left: not reached in the time.
-- [ ] C17 an asset bought on credit paid later. Left: not reached in the time.
-- [ ] C18 labour rules on `/staff`. Left: not reached in the time.
-- [ ] C19 attendance edit refused after pay validation (and B10). Left: not reached in the time.
+- [x] C16 subsidy reception: `e2e/subsidies.spec.ts` "the owner records a subsidy with the asset it finances, …" (granted first, received later, T145).
+- [x] C17 an asset bought on credit paid later: `e2e/assets.spec.ts` "the owner pays later for an asset bought on credit; more than is owed is refused" (T145; the refused sheet's reset is a `test.fixme`, see T145).
+- [x] C18 labour rules on `/staff`: `e2e/pay.spec.ts` "with the labour rules typed, the pay shows the contributions, the SMAG warning and an advance still owed" (T145).
+- [x] C19 attendance edit refused after pay validation (and B10): `e2e/attendance.spec.ts` "after the month's pay is validated, a check-in and an attendance change are refused and /sync says why" (T145).
 - [x] C20 a routine edited and stopped, a one-off task cancelled: `e2e/tasks.spec.ts` "a routine and a one-off task added offline …".
 - [x] C21 an employee edited and marked as left: `e2e/staff.spec.ts` "an employee added offline survives a reload and syncs once".
 - [x] C22 unticking a task, B30 the notifiable-disease card for a worker: `e2e/my-tasks.spec.ts` "a worker sees their own tasks, …".
 - [x] C23 the vet recording a treatment, C29 its route and prescription number, B9 the accountant records nothing: `e2e/partners.spec.ts`.
 - [x] C24 a planned batch edited and another cancelled: `e2e/planning.spec.ts` "batches planned offline show overlaps …".
-- [ ] C27 a budget linked to a batch. Left: not reached in the time.
+- [x] C27 a budget linked to a batch: `e2e/threshold.spec.ts` "the dashboard warns from 90 % of the 5 M DH threshold, …" (its end, T145).
 - [x] C28 farm register fields, C31 farm and house edit with GPS, C33 dead-on-arrival claim threshold: `e2e/farms.spec.ts` "the owner edits a farm's GPS, register fields and claim threshold, and a house".
-- [ ] C32 quiet hours. Left: not reached in the time.
+- [x] C32 quiet hours: `e2e/inbox.spec.ts` "a test notification reaches the inbox and can be marked read" (its end, T145).
 - [x] C34 the weighed-egg sample: `e2e/eggs.spec.ts` "egg collections offline: two a day, one corrected, synced".
-- [ ] C36 reopening offline. Left: not reached in the time.
-- [ ] C37 MT940 import. Left: not reached in the time.
+- [x] C36 reopening offline: `e2e/reopen.spec.ts` "the owner reopens a closed batch, fixes its last sale and it closes again" (offline now, with the phone's refusal of a house that had a batch since, T145).
+- [x] C37 MT940 import: `e2e/bank.spec.ts` "an imported line absent from the books opens its form prefilled" (its start, T145).
 - [x] Already covered: the withdrawal block on live-bird sales by `e2e/sales.spec.ts`; a manual entry in a locked month by `e2e/period-lock.spec.ts`; the cash deposit transfer by `e2e/treasury.spec.ts` test 3. Added: a quick expense in a locked month refused, shown on `/sync` (`e2e/expenses.spec.ts`).
 - [x] B14 last sync time: `e2e/expenses.spec.ts` "a quick expense is cancelled; …" (on `/sync`).
-- [ ] B16 register page numbers, B17 register order and blank lines. Left: they live in the printed PDF, not reached in the time.
+- [x] B16 register page numbers, B17 register order and blank lines: `e2e/register.spec.ts` "a batch's register prints offline, in French and in Arabic" (T145; B16 read from the print style sheet, the PDF's text is not parsed).
 - [x] B18 a worker kept off `/inspection`: `e2e/compliance-worker.spec.ts`.
-- [ ] B19 clean-out screen and the farm's rule, B20 downtime end date. Left: the biosecurity screen has other work in flight.
-- [ ] B22 the cooperative notice, B23 FN17 wording, B24 old batch costs read-only. Left: not reached in the time.
+- [x] B19 clean-out screen and the farm's rule, B20 downtime end date: `e2e/cleanout.spec.ts` "clean-out steps are marked offline, the downtime counts, and an early placement warns" (T145).
+- [x] B22 the cooperative notice: `e2e/accounting-settings.spec.ts` "a cooperative's accounting settings say its chart is not available yet"; B23 FN17 wording: `e2e/threshold.spec.ts` (as C27); B24 old batch costs read-only: `e2e/closing.spec.ts` "selling the last birds offline closes the batch; …" (T145).
 - [x] B27 only today's visits: `e2e/visitors.spec.ts`.
 - [x] B28 the inspection checklist's two info lines: `e2e/inspection.spec.ts`.
 - [x] B31 price history newest first: `e2e/prices.spec.ts`.
@@ -613,6 +613,12 @@ Tests only, 2026-12-28 (branch `test/t140-untested-requirements`). Each new test
 Branch `fix/t144-expense-correction-width`, 2026-12-28.
 - [x] A quick expense's correction form was wider than the phone (right edge at 614 px on 412 px in French, 540 px wide in Arabic, past the left edge), its save button sometimes covered. Cause: the form's wrapper is a flex item of the expense's `flex-wrap` row (`src/components/expenses.tsx`), and a flex item is never narrower than its content by default: here the « Nature » select, as wide as its longest category name. Fix: `min-w-0` on the wrapper; the wide layout measured unchanged at 1 280 px. Guards: `e2e/expenses.spec.ts` "a quick expense is corrected in its own form, on a phone" (was `test.fixme`, T142 C6), in French and in Arabic; and the a11y sweep (`e2e/a11y.spec.ts`, reflow at 320 px "closed and opened"), which missed it twice: the « Corriger » button was not a disclosure (`aria-expanded={false}` now, as « Placer un lot » in `batches.tsx`), and `openScreen` (`e2e/screens.ts`) returned before the rows came from the phone's storage (it now waits for one, as for a batch's details). Without the fix it now fails on `/fr/expenses` (614 px) and `/ar/expenses` (569 px). `e2e/no-overflow.spec.ts` opens screens by URL only, at 412 px. Same pattern measured at 412 px with the form open, both languages: the stock threshold form (`stock.tsx`, 354 px wide, right edge 383) and a sale's price correction (`sales.tsx`, 348 px, right edge 380) fit; the other list screens' edit forms are in a sheet or in a column, not in a `flex-wrap` row.
 - [x] A refused sheet on `/treasury` came back empty (a cash box chosen for a transfer payment: everything typed again). Cause: React resets a form once the function passed as its `action` has run, whatever it returned (`TreasuryForm`, `src/app/[locale]/(app)/treasury/pay-form.tsx`, the only user of it). Fix: the form is sent from `onSubmit` inside `startTransition` (react.dev, `<form>` "Other ways to control form resets"), so React does not reset it; a saved sheet still closes and opens empty, and `action` stays so that, before hydration, the browser does not send the form itself. A refused submit keeps its hidden `id`, as before (no refresh on a refusal), and the retry is accepted. Guard: `e2e/treasury.spec.ts` test 2, the placement payment refused then corrected in its one wrong field.
+
+### T145: The T142 screen flows left
+Branch `test/t145-screen-flows-rest`, 2026-12-29. Only `e2e/` and this file changed.
+- [x] Added (ticked in T142 above): C11 year reopened (`year-close`), C13 laying hens' life and cull value and the simplified method's refusal (`eggs-at-close`, `accounting-settings`), C14 « à valoriser » holding the close (`consumption`), C16 subsidy granted then received (`subsidies`), C17 an asset's debt paid later (`assets`), C18 labour rules (`pay`), C19 + B10 refusals after the pay month (`attendance`), C27 + B23 a budget linked to the open batch and the FN17 wording (`threshold`), C32 quiet hours (`inbox`), C36 reopening offline and its phone refusal (`reopen`), C37 MT940 import (`bank`), B16 + B17 register order, blank lines and page numbers (`register`), B19 + B20 the farm's downtime rule and end date, the warning that never blocks (`cleanout`), B22 the cooperative notice in French and Arabic (`accounting-settings`), B24 an old other cost read-only and counted in the cost per kg (`closing`).
+- [ ] Defect, `test.fixme` "a refused asset payment keeps what was typed" (`e2e/assets.spec.ts`): after « Ce paiement dépasse ce qui est dû au fournisseur. » the « Payer la dette » sheet comes back empty (« Montant payé » expected "50 000", received ""). Same cause as T144's `/treasury` sheet: `AssetActionForm` passes a function as the form's `action` (`src/app/[locale]/(app)/assets/form.tsx:196`), so T144's "the only user of it" no longer holds.
+- Left: C6 (correcting a quick expense) is T144's; B32 has no screen yet (audit A1). B16 checks the print style sheet's `@bottom-center` counter, not the PDF's text (no PDF reader installed).
 
 ### ✅ Checkpoint M1
 - [ ] SPEC §9 success criteria 1–5 are met.

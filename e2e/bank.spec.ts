@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { farmDaysAgo, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
@@ -68,7 +69,38 @@ ${printed(feeDay)};FRAIS TENUE DE COMPTE;45,00;
 ${printed(inDay)};VIREMENT RECU;;500,00
 `;
 
+  // T145 (FC9): first a bank's MT940 file (the format by default), its four operations of March 2026 in the books:
+  // previewed, imported, each paired with its book line (a line not in the books says « Absente des livres »). Rules: finance/bank-import.int.test.ts.
+  const box = crypto.randomUUID();
+  await pushAs(page, [
+    { type: "finance.createTreasuryAccount", payload: { id: box, kind: "cash", name: "Caisse ferme" } },
+    { type: "finance.recordTransfer", payload: { id: crypto.randomUUID(), day: "2026-03-02", amountCentimes: "5000000", fromId: box, toId: bank } },
+    { type: "finance.recordExpense", payload: { id: crypto.randomUUID(), day: "2026-03-05", category: "electricity", amountCentimes: "120000", paidFrom: "bank", treasuryId: bank, note: null } },
+    { type: "finance.recordExpense", payload: { id: crypto.randomUUID(), day: "2026-03-09", category: "water", amountCentimes: "30000", paidFrom: "bank", treasuryId: bank, note: null } },
+    { type: "finance.recordTransfer", payload: { id: crypto.randomUUID(), day: "2026-03-12", amountCentimes: "500000", fromId: bank, toId: box } },
+  ]);
   await page.goto("/fr/treasury/bank");
+  await page.getByRole("button", { name: "Importer un relevé (fichier)" }).click();
+  const mt940 = page.getByRole("dialog", { name: "Importer un relevé (fichier)" });
+  await expect(mt940.getByLabel("MT940 (SWIFT)")).toBeChecked();
+  await mt940.getByLabel("Fichier").setInputFiles({ name: "releve.sta", mimeType: "application/octet-stream", buffer: readFileSync("src/modules/finance/fixtures/bank/synthetic-one-statement.sta") });
+  await mt940.getByRole("button", { name: "Aperçu" }).click();
+  const preview = mt940.getByRole("status");
+  await expect(preview).toContainText("Relevé au 14 mars 2026 : 4 opérations");
+  await expect(preview).toContainText(/Solde initial 0,00\sDH, solde final 43\s500,00\sDH/);
+  await mt940.getByRole("button", { name: "Importer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Relevé au 14 mars 2026" })).toBeVisible();
+  const imported = page.getByRole("region", { name: "Opérations du relevé importé" });
+  for (const label of ["VERSEMENT ESPECES", "PRELEVEMENT ELECTRICITE FACTURE SYNTHETIQUE 0001", "PRELEVEMENT EAU", "RETRAIT ESPECES"]) {
+    await expect(imported.getByRole("row").filter({ hasText: label }).getByRole("button", { name: /^Pointer : / })).toBeVisible(); // paired with its book line, to tick
+  }
+  const lines = async () =>
+    await query<{ day: string; amount: string }>(
+      `SELECT to_char(l.day, 'YYYY-MM-DD') AS day, l."amountCentimes"::text AS amount FROM "BankStatementLine" l JOIN "BankStatement" s ON s.id = l."statementId" WHERE s."treasuryId" = $1 ORDER BY l.day`,
+      [bank],
+    );
+  await expect.poll(lines).toEqual([{ day: "2026-03-02", amount: "5000000" }, { day: "2026-03-05", amount: "-120000" }, { day: "2026-03-09", amount: "-30000" }, { day: "2026-03-12", amount: "-500000" }]);
+
   await page.getByRole("button", { name: "Importer un relevé (fichier)" }).click();
   const upload = page.getByRole("dialog", { name: "Importer un relevé (fichier)" });
   await upload.getByLabel("CSV (tableur)").check();

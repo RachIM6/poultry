@@ -13,6 +13,17 @@ test("a test notification reaches the inbox and can be marked read", async ({ pa
   const tabs = page.getByRole("navigation", { name: "Notifications" });
   await tabs.getByRole("link", { name: "Réglages" }).click(); // the push settings and the test are a tab of their own
   await expect(page).toHaveURL(/\/fr\/inbox\?tab=settings$/);
+  // T145 (SPEC N2): the user's own quiet hours, 22:00 to 06:00 by default, changed and kept on the server.
+  const quiet = page.locator("section").filter({ has: page.getByRole("heading", { name: "Heures calmes" }) });
+  await expect(quiet.getByLabel("De", { exact: true })).toHaveValue("22:00");
+  await expect(quiet.getByLabel("À", { exact: true })).toHaveValue("06:00");
+  await quiet.getByLabel("De", { exact: true }).fill("21:30");
+  await quiet.getByLabel("À", { exact: true }).fill("05:45");
+  await quiet.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(quiet.getByRole("status")).toHaveText("Enregistré.");
+  const hours = async () =>
+    await query<{ quietStart: string; quietEnd: string }>(`SELECT p."quietStart", p."quietEnd" FROM "NotificationPreference" p JOIN "User" u ON u.id = p."userId" WHERE u."phoneNumber" = $1`, [e164]);
+  await expect.poll(hours).toEqual([{ quietStart: "21:30", quietEnd: "05:45" }]);
   await page.getByRole("button", { name: "M’envoyer une notification de test" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Envoyée" })).toBeVisible();
   await tabs.getByRole("link", { name: /^Non lues/ }).click();

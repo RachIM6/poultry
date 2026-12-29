@@ -36,15 +36,29 @@ test("the owner records a subsidy with the asset it finances, reads its release 
   await form.getByLabel("Objet de la subvention").fill("Aide à l’équipement");
   await form.getByLabel("Organisme qui l’accorde").fill("Fonds de développement agricole");
   await form.getByLabel("Montant de la subvention").fill("14 205");
-  await form.getByLabel("Date de réception").fill("2026-10-05");
+  // T145 (FC2, FQ17): granted on 20 September, received later from the subsidy's own form (reception left empty here).
+  await form.getByLabel("Date d’octroi").fill("2026-09-20");
   await form.getByLabel("Compte bancaire de réception").selectOption({ label: "Banque Populaire" });
   await form.getByRole("group", { name: "Immobilisations financées" }).getByLabel("Groupe électrogène").check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // the form fits the phone
   await form.getByRole("button", { name: "Enregistrer la subvention" }).click();
   await expect(form).toBeHidden(); // saved, the sheet closes on the subsidy
 
-  // §7.1 A: 676,43 in 2026, 2 029,29 in 2027, 14 205,00 released by the end of the generator's life (2033).
   const subsidy = page.getByRole("region", { name: "Aide à l’équipement" });
+  await expect(subsidy).toContainText(/Fonds de développement agricole · 14\s205,00\sDH · accordée le 20 septembre 2026, pas encore reçue · Banque Populaire/);
+  const received = async () =>
+    await query<{ granted: string; received: string | null }>(
+      `SELECT to_char(s."grantedOn", 'YYYY-MM-DD') AS granted, to_char(s."receivedOn", 'YYYY-MM-DD') AS received FROM "Subsidy" s WHERE s."organizationId" = ${orgOf}`,
+      [e164],
+    );
+  expect(await received()).toEqual([{ granted: "2026-09-20", received: null }]);
+  await subsidy.getByLabel("Date de réception · Aide à l’équipement").fill("2026-10-05");
+  await subsidy.getByRole("button", { name: "Enregistrer la réception" }).click();
+  await expect.poll(received).toEqual([{ granted: "2026-09-20", received: "2026-10-05" }]);
+  await expect(subsidy).toContainText("Accordée le 20 septembre 2026");
+  await expect(subsidy.getByRole("button", { name: "Enregistrer la réception" })).toHaveCount(0);
+
+  // §7.1 A: 676,43 in 2026, 2 029,29 in 2027, 14 205,00 released by the end of the generator's life (2033).
   await expect(subsidy).toContainText(/Fonds de développement agricole · 14\s205,00\sDH · reçue le 5 octobre 2026 · Banque Populaire/);
   await expect(subsidy).toContainText("Immobilisations financées : Groupe électrogène");
   const showYears = () => subsidy.getByText("Reprise par exercice", { exact: true }).click(); // folded by default

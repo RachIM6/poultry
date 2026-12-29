@@ -80,3 +80,46 @@ test("the owner counts the eggs, types a value per egg, and posts them in the st
   await expect(arabic).toContainText("التكلفة المقترحة: \u20680,95 DH\u2069 للبيضة");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
+
+// T145 (SPEC-finance FC6, classic method, the PCA's default): 1 000 point-of-lay hens bought at 60,00 DH on 1 November
+// 2025 are on 23711. The run refuses until the owner types the flock's laying life and cull value on /closing; then the
+// year's depreciation shows: (60 000,00 − 15 000,00) ÷ 15 months × 2 months = 6 000,00. Rules: finance/hens.int.test.ts.
+test("the owner types a laying flock's laying life and cull value at the close, and reads its depreciation", async ({ page }) => {
+  test.setTimeout(120_000);
+  const e164 = await ownerWithFarm(page, "Élevage des Poules de clôture");
+  await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await scopeRemembered(page);
+  const ids = { farm: crypto.randomUUID(), house: crypto.randomUUID(), batch: crypto.randomUUID() };
+  await pushAs(page, [
+    { type: "farm-registry.createFarm", payload: { id: ids.farm, name: "Ferme Atlas", region: "R", province: "P", commune: "C", gps: null, onssa: null } },
+    { type: "farm-registry.createHouse", payload: { id: ids.house, farmId: ids.farm, name: "P1", areaM2: 1000, capacity: 6000, type: "closed" } },
+    {
+      type: "flock.placeBatch",
+      payload: { id: ids.batch, houseId: ids.house, species: "layer", strainId: "lohmann-brown", placedOn: "2025-11-01", chicksPlaced: 1000, deadOnArrival: 0, hatchery: "H", deliveryNote: "BL", chickUnitPriceCentimes: "6000", dayOldWeightGrams: null, ageAtPlacementDays: 126 },
+    },
+  ]);
+  const onAdults = async () => (await query(`SELECT 1 FROM "JournalLine" l JOIN "JournalEntry" j ON j.id = l."entryId" WHERE j."sourceId" = $1 AND l.account = '23711'`, [ids.batch])).length;
+  await expect.poll(onAdults).toBe(1); // the purchase posted on 23711 (FN9)
+
+  await page.goto("/fr/closing?year=2025");
+  const hens = page.getByRole("table", { name: "Poules pondeuses et poulettes" }).getByRole("row").filter({ hasText: "P1 · Pondeuse" });
+  await expect(hens).toContainText(/1\s000\s*60\s000,00\sDH/);
+  await expect(hens).toContainText("Valeur à saisir : ni pesée ni vente pour la proposer.");
+  await page.getByRole("button", { name: "Comptabiliser les écritures de clôture" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "poules pondeuses" })).toHaveText(
+    "Saisissez les valeurs des poules pondeuses et poulettes (durée de ponte et valeur de réforme, ou valeur actuelle par sujet) avant de comptabiliser.",
+    closeRun,
+  );
+
+  await page.getByRole("textbox", { name: "Durée de ponte en mois : P1 · Pondeuse" }).fill("15");
+  await page.getByRole("textbox", { name: "Valeur de réforme de la bande : P1 · Pondeuse" }).fill("15 000");
+  await page.getByRole("button", { name: "Enregistrer les durées et valeurs de réforme" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "réforme" })).toHaveText("Durées et valeurs de réforme enregistrées.");
+  await expect(hens).toContainText(/60\s000,00\sDH\s*6\s000,00\sDH$/); // the year's depreciation
+  await expect(page.getByRole("textbox", { name: "Durée de ponte en mois : P1 · Pondeuse" })).toHaveValue("15");
+  await expect(page.getByRole("textbox", { name: "Valeur de réforme de la bande : P1 · Pondeuse" })).toHaveValue("15000,00");
+  await expect(hens).not.toContainText("Valeur à saisir");
+  const schedule = async () =>
+    await query<{ life: number; cull: string }>(`SELECT s."lifeMonths" AS life, s."cullValueCentimes"::text AS cull FROM "HensSchedule" s WHERE s."batchId" = $1`, [ids.batch]);
+  await expect.poll(schedule).toEqual([{ life: 15, cull: "1500000" }]);
+});

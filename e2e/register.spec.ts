@@ -15,6 +15,12 @@ async function printsOnA4(page: Page, name: string, title: string) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title); // the register's own, not the page's
   for (const part of PARTS) await expect(page.locator(`#${part}`)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // T145 (RP2): paginated « n / N » at the foot of each A4 page, the same in both languages (the printed rule; the PDF's
+  // text is not read here).
+  const foot = await page.evaluate(() =>
+    [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((r): r is CSSPageRule => r instanceof CSSPageRule).map((r) => r.cssText).join(" "),
+  );
+  expect(foot).toMatch(/@bottom-center\s*\{[^}]*content:\s*counter\(page\) " \/ " counter\(pages\)/);
   await page.pdf({ format: "A4", preferCSSPageSize: true, path: test.info().outputPath(`${name}.pdf`) });
   await page.emulateMedia({ media: "screen" });
   await page.setViewportSize({ width: 412, height: 839 });
@@ -78,6 +84,26 @@ test("a batch's register prints offline, in French and in Arabic", async ({ page
   ]) {
     await expect(doc).toContainText(text);
   }
+  // T145 (RP1, CQ1): the parts in the arrêté's order; a field the farm left empty is a line to fill by hand, never
+  // invented; the chick importer's approval line only for a farm that has one (this one hasn't).
+  await expect(doc.getByRole("heading", { level: 2 })).toHaveText([
+    "Page de garde (art. 3)",
+    "Encadrement technique, sanitaire et médical (art. 2)",
+    "Suivi chronologique de la bande (art. 4)",
+    "Médicaments vétérinaires et ordonnances (art. 4)",
+    "Vaccinations (arrêté n° 3308-17, art. 14)",
+    "Enlèvements d’animaux (art. 4)",
+    "Cadavres éliminés",
+    "Investigations de laboratoire (art. 4 et 5)",
+    "Visas du vétérinaire sanitaire (art. 7)",
+    "Pièces à joindre (art. 2 et 5)",
+  ]);
+  for (const label of ["Détenteur : nom, et adresse si elle est différente de celle de l’exploitation", "Technicien d’encadrement : nom et téléphone"]) {
+    const blank = doc.locator("dt", { hasText: label }).locator("xpath=following-sibling::dd[1]");
+    await expect(blank).toHaveText("");
+    await expect(blank.locator("span")).toHaveCount(2); // two dotted lines
+  }
+  await expect(doc.getByText("Numéro d’agrément d’importateur de poussins")).toHaveCount(0);
   const daily = doc.getByRole("table").first();
   await expect(daily.getByRole("row").nth(1)).toContainText(/35\s*993\s*4\s*1/); // 1 000 − 2 at arrival − 4 dead − 1 culled
   await expect(daily.getByRole("row").nth(2)).toContainText(/36\s*693\s*0\s*0/); // the sale's day, with no daily entry: 993 − 300 sold

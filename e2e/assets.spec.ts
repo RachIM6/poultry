@@ -100,3 +100,74 @@ test("the owner registers an asset, reads its schedule by year and disposes of i
   await expect(page.getByRole("table", { name: "جدول الاهتلاك · Groupe électrogène" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); // the tables scroll, not the page
 });
+
+// T145 (SPEC-finance FC1, FQ23): an asset bought on credit owes its cost on 4481; the owner pays part of it later from
+// its sheet, more than is owed being refused, and the rest due goes down. Rules: finance/assets.int.test.ts.
+test("the owner pays later for an asset bought on credit; more than is owed is refused", async ({ page }) => {
+  test.setTimeout(90_000);
+  const e164 = await ownerWithFarm(page, "Élevage du Crédit Fournisseur");
+  await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto("/fr/assets");
+  await page.getByRole("button", { name: "Ajouter une immobilisation" }).click();
+  const form = page.getByRole("dialog", { name: "Ajouter une immobilisation" });
+  await form.getByLabel("Désignation").fill("Silo à aliment");
+  await form.getByLabel("Catégorie").selectOption("equipment");
+  await form.getByLabel("Date d’acquisition").fill("2026-09-18");
+  await form.getByLabel("Date de mise en service").fill("2026-09-18");
+  await form.getByLabel("Coût d’acquisition (montant de la facture, TVA comprise)").fill("47 350");
+  await form.getByLabel("Durée d’utilisation, en mois").fill("84");
+  await form.getByLabel("Paiement").selectOption("credit");
+  await form.getByRole("button", { name: "Enregistrer l’immobilisation" }).click();
+  await expect(form).toBeHidden();
+  const asset = page.getByRole("region", { name: "Silo à aliment" });
+  await expect(asset).toContainText(/Reste dû : 47\s350,00\sDH/);
+
+  await asset.getByRole("button", { name: "Payer la dette" }).click();
+  const pay = page.getByRole("dialog", { name: "Payer la dette · Silo à aliment" });
+  await pay.getByLabel("Montant payé").fill("50 000");
+  await pay.getByRole("combobox", { name: /^Paiement/ }).selectOption("cash");
+  await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(pay.getByRole("alert")).toHaveText("Ce paiement dépasse ce qui est dû au fournisseur.");
+  // The refused sheet comes back empty (see the test.fixme below): both fields are typed again.
+  await pay.getByLabel("Montant payé").fill("20 000");
+  await pay.getByRole("combobox", { name: /^Paiement/ }).selectOption("cash");
+  await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(pay).toBeHidden(); // saved, the sheet closes
+  await expect(asset).toContainText(/Reste dû : 27\s350,00\sDH/);
+  const paid = async () =>
+    await query<{ account: string; debit: string; credit: string }>(
+      `SELECT l.account, l."debitCentimes"::text AS debit, l."creditCentimes"::text AS credit FROM "JournalLine" l JOIN "JournalEntry" j ON j.id = l."entryId"
+       WHERE j."organizationId" = ${orgOf} AND j."sourceId" LIKE 'asset:%:pay:%' ORDER BY l.account`,
+      [e164],
+    );
+  await expect.poll(paid).toEqual([{ account: "4481", debit: "2000000", credit: "0" }, { account: "5161", debit: "0", credit: "2000000" }]);
+});
+
+// T145 defect (as T144's /treasury sheet): a refused payment's sheet comes back empty, everything typed again. Seen:
+// « Montant payé » expected "50 000", received "" after « Ce paiement dépasse ce qui est dû au fournisseur. ».
+// Suspected cause: AssetActionForm passes a function as the form's `action` (src/app/[locale]/(app)/assets/form.tsx:196),
+// and React resets such a form once it has run, whatever it returned.
+test.fixme("a refused asset payment keeps what was typed", async ({ page }) => {
+  const e164 = await ownerWithFarm(page, "Élevage du Paiement Refusé");
+  await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await page.goto("/fr/assets");
+  await page.getByRole("button", { name: "Ajouter une immobilisation" }).click();
+  const form = page.getByRole("dialog", { name: "Ajouter une immobilisation" });
+  await form.getByLabel("Désignation").fill("Silo à aliment");
+  await form.getByLabel("Catégorie").selectOption("equipment");
+  await form.getByLabel("Date d’acquisition").fill("2026-09-18");
+  await form.getByLabel("Date de mise en service").fill("2026-09-18");
+  await form.getByLabel("Coût d’acquisition (montant de la facture, TVA comprise)").fill("47 350");
+  await form.getByLabel("Durée d’utilisation, en mois").fill("84");
+  await form.getByLabel("Paiement").selectOption("credit");
+  await form.getByRole("button", { name: "Enregistrer l’immobilisation" }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("region", { name: "Silo à aliment" }).getByRole("button", { name: "Payer la dette" }).click();
+  const pay = page.getByRole("dialog", { name: "Payer la dette · Silo à aliment" });
+  await pay.getByLabel("Montant payé").fill("50 000");
+  await pay.getByRole("combobox", { name: /^Paiement/ }).selectOption("cash");
+  await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(pay.getByRole("alert")).toHaveText("Ce paiement dépasse ce qui est dû au fournisseur.");
+  await expect(pay.getByLabel("Montant payé")).toHaveValue("50 000");
+  await expect(pay.getByRole("combobox", { name: /^Paiement/ })).toHaveValue("cash");
+});

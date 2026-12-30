@@ -2,7 +2,7 @@
 
 How the advisories `pnpm audit` reports are handled. The overrides live in `pnpm-workspace.yaml`, each with a one-line comment; this page has the full record. Rule: upgrade the direct dependency if a patch or minor release fixes it; otherwise override the child, inside the major its parent asks for, to the latest release of that line; leave it only with a written reason.
 
-CI does not run `pnpm audit` (`.github/workflows/ci.yml`): run it by hand before a release.
+CI runs `pnpm audit` on every pull request and push (`audit` job in `.github/workflows/ci.yml`, T150): any advisory, of any severity, in production or development dependencies, fails it. An advisory can appear overnight with no change of ours: handle it by the rule above and record it here.
 
 ## Production or dev-only
 

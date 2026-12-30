@@ -140,9 +140,18 @@ test("the owner records a transfer between two accounts; the accountant only rea
   await expect(transfers).toHaveCount(0); // none yet: no list
   await page.getByRole("button", { name: "Virement entre comptes" }).click();
   const sheet = page.getByRole("dialog", { name: "Virement entre comptes" });
-  await sheet.getByRole("combobox", { name: /^Depuis/ }).selectOption({ label: "Caisse · Caisse ferme" });
-  await sheet.getByRole("combobox", { name: /^Vers/ }).selectOption({ label: "Banque · Banque Populaire" });
+  const from = sheet.getByRole("combobox", { name: /^Depuis/ });
+  const to = sheet.getByRole("combobox", { name: /^Vers/ });
+  // T148: one account on both sides is refused with what is wrong, and the form keeps what was chosen (T147).
+  await from.selectOption({ label: "Caisse · Caisse ferme" });
+  await to.selectOption({ label: "Caisse · Caisse ferme" });
   await sheet.getByLabel("Montant (DH)").fill("1 500");
+  await sheet.getByRole("button", { name: "Enregistrer le virement" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText("Choisissez deux comptes différents : un virement va d’un compte vers un autre.");
+  await expect(from.locator("option:checked")).toHaveText("Caisse · Caisse ferme");
+  await expect(to.locator("option:checked")).toHaveText("Caisse · Caisse ferme");
+  await expect(sheet.getByLabel("Montant (DH)")).toHaveValue("1 500");
+  await to.selectOption({ label: "Banque · Banque Populaire" });
   await sheet.getByRole("button", { name: "Enregistrer le virement" }).click();
   await expect(page.getByRole("status")).toHaveText("Virement enregistré.");
   await expect(sheet).toHaveCount(0);

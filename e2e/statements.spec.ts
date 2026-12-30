@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { farmDaysAgo, ownerWithFarm, pushAs, query, scopeRemembered } from "./auth";
 
 const orgOf = `(SELECT m."organizationId" FROM "Membership" m JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1)`;
@@ -74,6 +74,36 @@ test("the statements show one part per tab, keep the year across the closing's s
   await page.goto(`/fr/closing/statements?year=${year}`);
   await expect(page.getByText(/^Livre des recettes et dépenses : pas de bilan ni de compte de produits et charges/)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Clôture de l’exercice" })).toBeVisible();
+});
+
+// T148: on a phone the tab strips scroll sideways; the current tab is scrolled into the strip when the page loads, in
+// French and in Arabic, without moving the page. The strip is src/components/tabs.tsx, shared by every tabbed screen.
+test("the current part and step stay in view in their scrolling strips, in French and Arabic", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 375, height: 812 }); // the phone width the defect was seen at
+  const e164 = await ownerWithFarm(page, "Élevage des onglets");
+  await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
+  await scopeRemembered(page);
+  const year = farmDaysAgo(0).slice(0, 4);
+  const inView = async (strip: Locator, name: string) => {
+    const tab = strip.getByRole("link", { name, exact: true });
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(async () => {
+      const [s, b, width] = [(await strip.boundingBox())!, (await tab.boundingBox())!, page.viewportSize()!.width];
+      const seen = `« ${name} » at ${Math.round(b.x)}–${Math.round(b.x + b.width)}, strip ${Math.round(s.x)}–${Math.round(s.x + s.width)}, viewport 0–${width}`;
+      expect(b.x, seen).toBeGreaterThanOrEqual(Math.max(s.x, 0) - 1);
+      expect(b.x + b.width, seen).toBeLessThanOrEqual(Math.min(s.x + s.width, width) + 1);
+    }).toPass({ timeout: 5_000 });
+  };
+  for (const [lang, parts, tf, steps, third] of [
+    ["fr", "Parties des états", "Tableau de financement", "Clôture de l’exercice", "3 États de synthèse"],
+    ["ar", "أجزاء القوائم", "جدول التمويل", "إقفال السنة المالية", "3 القوائم التركيبية"],
+  ] as const) {
+    await page.goto(`/${lang}/closing/statements?year=${year}&model=normal&tab=tf`);
+    await inView(page.getByRole("navigation", { name: parts }), tf);
+    await inView(page.getByRole("navigation", { name: steps }), third);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0); // sideways only: the page did not move
+  }
 });
 
 // T134: the normal model strictly above 10 000 000,00 DH of revenue; under it the simplified one, and the normal one on

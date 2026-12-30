@@ -1,8 +1,11 @@
-import type { ComponentProps, ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Link } from "@/i18n/navigation";
 
 // tasks/plan-ui-cleanup.md §2.4: tabs are links, not a role="tablist": back and forward work, a tab can be linked and
-// opened in a new tab, no JS (the /disposal decision: not a half tablist). Server-safe; a client screen renders it too.
+// opened in a new tab, no JS needed (the /disposal decision: not a half tablist). A client component only for T148's
+// effect below; server pages render it as before.
 // The current tab comes from `pickTab` (paging.ts, pure, so the unit tests and the phone's lists use it without Next).
 
 type Href = ComponentProps<typeof Link>["href"];
@@ -21,11 +24,22 @@ export function Tabs({ label, current, tabs }: {
   current: string;
   tabs: readonly { key: string; label: ReactNode; href: Href; count?: number }[];
 }) {
+  const bar = useRef<HTMLElement>(null);
+  // T148: on the phone the current tab may sit past the bar's edge (the 5th of 6, step 3 at 375 px): scroll the bar, and
+  // only the bar, to show it, at once (no animation). scrollIntoView would also scroll the page; a delta in screen
+  // coordinates works the same in RTL, where scrollLeft runs negative. CSS scroll-initial-target is Chrome only.
+  useEffect(() => {
+    const nav = bar.current;
+    const tab = nav?.querySelector("[aria-current=page]");
+    if (!nav || !tab) return;
+    const [n, t] = [nav.getBoundingClientRect(), tab.getBoundingClientRect()];
+    nav.scrollLeft += t.left < n.left ? t.left - n.left : Math.max(0, t.right - n.right);
+  }, [current]);
   return (
     // The rule under the tabs is an inset shadow, under the current tab's own border: a -1px margin over a border-b
     // overflowed the bar by 1 px, and overflow-x makes it a vertical scroll (a scrollbar on Windows). The bar clips
     // what passes its edges, so a tab's focus ring is drawn inside the tab (WCAG 2.4.7).
-    <nav aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] print:hidden">
+    <nav ref={bar} aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] print:hidden">
       {tabs.map((tab) => (
         <Link
           key={tab.key}

@@ -281,7 +281,7 @@ export async function attachExpenseReceipt(ctx: TenantContext, expenseId: string
 export async function recordTransfer(tx: Tx, ctx: TenantContext, cmd: z.output<typeof RecordTransfer>, meta: Partial<Meta>, clock: Clock = systemClock) {
   if ((await tx.treasuryTransfer.count({ where: { id: cmd.id } })) > 0) return fail("ALREADY_EXISTS");
   if (inFuture(cmd.day, clock)) return fail("DAY_IN_FUTURE");
-  if (cmd.fromId === cmd.toId) return fail("INVALID_INPUT");
+  if (cmd.fromId === cmd.toId) return fail("TRANSFER_SAME_ACCOUNT");
   const [from, to] = await Promise.all([treasuryOf(tx, ctx, cmd.fromId), treasuryOf(tx, ctx, cmd.toId)]);
   if (!from || !to) return fail("NOT_FOUND");
   const transfer: TransferDto = cmd;

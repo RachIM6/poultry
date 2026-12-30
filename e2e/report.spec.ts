@@ -72,8 +72,14 @@ test("a laying flock's schedule typed on /results depreciates its hens", async (
   const hens = page.getByText(/^Poules : prix d’entrée/);
   await expect(hens).toContainText(/Compté ici .*550,00/);
   await page.getByText("Détail", { exact: true }).click(); // the batch's detail and its schedule form fold under its row
-  await page.getByLabel(/^Durée de ponte \(mois\) :/).fill("10");
+  // T147: a life that isn't a number is refused; the form keeps what was typed, and only the life is corrected.
+  await page.getByLabel(/^Durée de ponte \(mois\) :/).fill("dix");
   await page.getByLabel(/^Valeur de réforme :/).fill("5000");
+  await page.getByRole("button", { name: "Enregistrer la durée et la réforme" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Vérifiez" })).toHaveText("Vérifiez les champs du formulaire.");
+  await expect(page.getByLabel(/^Durée de ponte \(mois\) :/)).toHaveValue("dix");
+  await expect(page.getByLabel(/^Valeur de réforme :/)).toHaveValue("5000");
+  await page.getByLabel(/^Durée de ponte \(mois\) :/).fill("10");
   await page.getByRole("button", { name: "Enregistrer la durée et la réforme" }).click();
   await expect(page.getByText("Durée de ponte et valeur de réforme enregistrées.")).toBeVisible();
   // this month, whole (FC1): (55 000,00 − 5 000,00) × 1 ÷ 10

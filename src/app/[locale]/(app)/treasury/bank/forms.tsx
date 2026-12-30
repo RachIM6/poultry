@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useState, useTransition, type FormEvent } from "react";
 import { addStatementAction, importAction, matchAction, type ImportState } from "./actions";
-import { OfflineHint, unsent, useOnline } from "@/components/online";
+import { OfflineHint, unsent, useFormAction, useOnline } from "@/components/online";
 import { danger, field, primary, secondary, secondarySm, table } from "@/components/ui";
 import { dataTable, dataTableWrap, num } from "@/components/layout";
 import { Num } from "@/components/num";
@@ -226,11 +226,11 @@ export function StatementForm({ treasuryId, today }: { treasuryId: string; today
   const t = useTranslations("Bank");
   const tAll = useTranslations();
   const locale = useLocale();
-  const [state, action, pending] = useActionState(addStatementAction, {});
+  const [state, form, pending] = useFormAction(addStatementAction, {});
   const online = useOnline();
   const badClosing = state.messageKey === "errors.INVALID_INPUT"; // the server reads only the closing balance itself
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="treasuryId" value={treasuryId} />
       <input type="hidden" name="locale" value={locale} />
       <label className="flex flex-col gap-1">

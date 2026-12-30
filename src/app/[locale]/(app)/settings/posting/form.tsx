@@ -1,9 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useState } from "react";
 import { saveOverrideAction } from "./actions";
-import { OfflineHint, useOnline } from "@/components/online";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { dataTable, dataTableWrap, formActions } from "@/components/layout";
 import { SheetButton, useCloseSheet } from "@/components/sheet";
 import { danger, done, field, ghost, primary } from "@/components/ui";
@@ -85,8 +85,8 @@ function ReplaceForm({ row, rule, choices, onSaved }: { row: Row; rule: string; 
   const t = useTranslations();
   const close = useCloseSheet();
   const online = useOnline();
-  const [state, action, pending] = useActionState(async (before: { ok?: boolean; messageKey?: string }, form: FormData) => {
-    const after = await saveOverrideAction(before, form);
+  const [state, form, pending] = useFormAction(async (before: { ok?: boolean; messageKey?: string }, data: FormData) => {
+    const after = await saveOverrideAction(before, data);
     if (after.ok && after.messageKey) {
       onSaved(after.messageKey);
       close();
@@ -94,13 +94,13 @@ function ReplaceForm({ row, rule, choices, onSaved }: { row: Row; rule: string; 
     return after;
   }, {});
   const reset = () => {
-    const form = new FormData();
-    form.set("ruleAccount", row.ruleAccount);
-    form.set("account", ""); // the server reads it as null: back to the default
-    startTransition(() => action(form));
+    const data = new FormData();
+    data.set("ruleAccount", row.ruleAccount);
+    data.set("account", ""); // the server reads it as null: back to the default
+    startTransition(() => form.action(data));
   };
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="ruleAccount" value={row.ruleAccount} />
       <p className="text-sm">
         <span className="text-ink-2">{t("Overrides.default")} </span><Named a={row.default} />

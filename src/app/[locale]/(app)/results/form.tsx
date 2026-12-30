@@ -1,9 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
 import { saveScheduleAction } from "./actions";
-import { OfflineHint, useOnline } from "@/components/online";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { danger, secondary } from "@/components/ui";
 
 const input = "w-28 min-h-11 rounded-lg border border-muted bg-card px-2 text-end";
@@ -14,10 +13,10 @@ const input = "w-28 min-h-11 rounded-lg border border-muted bg-card px-2 text-en
  */
 export function ScheduleForm({ batchId, flock, life, cull }: { batchId: string; flock: string; life: string; cull: string }) {
   const t = useTranslations();
-  const [state, action, pending] = useActionState(saveScheduleAction, {});
+  const [state, form, pending] = useFormAction(saveScheduleAction, {});
   const online = useOnline();
   return (
-    <form action={action} className="mt-2 flex flex-wrap items-end gap-3">
+    <form {...form} className="mt-2 flex flex-wrap items-end gap-3">
       <input type="hidden" name="batchId" value={batchId} />
       <label className="flex flex-col gap-1 text-sm">
         {t("Results.schedule.life")}

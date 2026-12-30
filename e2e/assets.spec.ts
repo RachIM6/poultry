@@ -128,9 +128,7 @@ test("the owner pays later for an asset bought on credit; more than is owed is r
   await pay.getByRole("combobox", { name: /^Paiement/ }).selectOption("cash");
   await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
   await expect(pay.getByRole("alert")).toHaveText("Ce paiement dépasse ce qui est dû au fournisseur.");
-  // The refused sheet comes back empty (see the test.fixme below): both fields are typed again.
-  await pay.getByLabel("Montant payé").fill("20 000");
-  await pay.getByRole("combobox", { name: /^Paiement/ }).selectOption("cash");
+  await pay.getByLabel("Montant payé").fill("20 000"); // T147: the refused sheet kept the rest (next test)
   await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
   await expect(pay).toBeHidden(); // saved, the sheet closes
   await expect(asset).toContainText(/Reste dû : 27\s350,00\sDH/);
@@ -143,11 +141,11 @@ test("the owner pays later for an asset bought on credit; more than is owed is r
   await expect.poll(paid).toEqual([{ account: "4481", debit: "2000000", credit: "0" }, { account: "5161", debit: "0", credit: "2000000" }]);
 });
 
-// T145 defect (as T144's /treasury sheet): a refused payment's sheet comes back empty, everything typed again. Seen:
-// « Montant payé » expected "50 000", received "" after « Ce paiement dépasse ce qui est dû au fournisseur. ».
-// Suspected cause: AssetActionForm passes a function as the form's `action` (src/app/[locale]/(app)/assets/form.tsx:196),
-// and React resets such a form once it has run, whatever it returned.
-test.fixme("a refused asset payment keeps what was typed", async ({ page }) => {
+// T147 (T145's defect, as T144's /treasury sheet): React reset a form whose `action` is a function once it had run, so a
+// refused payment's sheet came back empty. Refused, it keeps what was typed: only the amount is corrected. Saved, the
+// next payment carries a new id (the server takes a known id as a retry, and would post nothing).
+test("a refused asset payment keeps what was typed; the next one is a new payment", async ({ page }) => {
+  test.setTimeout(90_000);
   const e164 = await ownerWithFarm(page, "Élevage du Paiement Refusé");
   await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
   await page.goto("/fr/assets");
@@ -170,4 +168,15 @@ test.fixme("a refused asset payment keeps what was typed", async ({ page }) => {
   await expect(pay.getByRole("alert")).toHaveText("Ce paiement dépasse ce qui est dû au fournisseur.");
   await expect(pay.getByLabel("Montant payé")).toHaveValue("50 000");
   await expect(pay.getByRole("combobox", { name: /^Paiement/ })).toHaveValue("cash");
+  await pay.getByLabel("Montant payé").fill("20 000");
+  await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(pay).toBeHidden(); // saved, the sheet closes
+  const asset = page.getByRole("region", { name: "Silo à aliment" });
+  await expect(asset).toContainText(/Reste dû : 27\s350,00\sDH/);
+  await asset.getByRole("button", { name: "Payer la dette" }).click();
+  await pay.getByLabel("Montant payé").fill("7 350");
+  await pay.getByRole("combobox", { name: /^Paiement/ }).selectOption("cash");
+  await pay.getByRole("button", { name: "Enregistrer le paiement" }).click();
+  await expect(pay).toBeHidden();
+  await expect(asset).toContainText(/Reste dû : 20\s000,00\sDH/);
 });

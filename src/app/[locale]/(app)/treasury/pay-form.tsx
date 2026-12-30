@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { createContext, startTransition, useActionState, useContext, useState, type FormEvent, type ReactNode } from "react";
-import { OfflineHint, useOnline } from "@/components/online";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { OfflineHint, useFormAction, useOnline } from "@/components/online";
 import { useCloseSheet } from "@/components/sheet";
 import { danger, done, primary } from "@/components/ui";
 import type { TreasuryFormState } from "./actions";
@@ -32,8 +32,8 @@ export function TreasuryForm({ action: send, submit, submitLabel, look = primary
   const t = useTranslations();
   const close = useCloseSheet();
   const saved = useContext(Saved).set;
-  const [state, action, pending] = useActionState(async (before: TreasuryFormState, form: FormData) => {
-    const after = await send(before, form);
+  const [state, form, pending] = useFormAction(async (before: TreasuryFormState, data: FormData) => {
+    const after = await send(before, data);
     if (after.ok) {
       if (after.messageKey) saved(after.messageKey);
       close(); // outside a sheet: nothing
@@ -41,16 +41,8 @@ export function TreasuryForm({ action: send, submit, submitLabel, look = primary
     return after;
   }, {});
   const online = useOnline();
-  // React resets a form once its action has run, refused or not: sent from onSubmit (react.dev, <form> "Other ways to
-  // control form resets"), a refused form keeps what was typed; a saved one closes its sheet. `action` stays: before
-  // hydration it keeps the browser from sending the form itself.
-  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    startTransition(() => action(form));
-  };
   return (
-    <form action={action} onSubmit={onSubmit} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       {children}
       {state.messageKey && !state.ok && <p role="alert" className={danger}>{t(state.messageKey)}</p>}
       <OfflineHint online={online} />

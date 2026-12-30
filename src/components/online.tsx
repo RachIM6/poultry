@@ -2,7 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useSyncExternalStore } from "react";
+import { startTransition, useActionState, useRef, useSyncExternalStore, type FormEvent } from "react";
 
 // The online-only forms (treasury, books, closing, loans, assets, budget, settings): no send while the phone is
 // offline, and a send that fails on the way keeps the form as typed. Kept apart from local-screen.tsx, which pulls in
@@ -30,3 +30,25 @@ export const unsent = <T extends { messageKey?: string }>(sent: Promise<T>): Pro
     unstable_rethrow(error);
     return { messageKey: "Offline.failed" } as T;
   });
+
+/**
+ * useActionState for a <form> the server can refuse: `<form {...form}>`. React resets a form once its `action` has run,
+ * refused or not; sent from `onSubmit` instead (react.dev, <form> "Other ways to control form resets"), a refused form
+ * keeps what was typed, and a saved one (`ok`) is reset as React did (a sheet's form has closed by then). `action` stays
+ * on the form: before hydration it keeps the browser from sending the form itself.
+ */
+export function useFormAction<S extends { ok?: boolean; messageKey?: string }>(send: (state: S, data: FormData) => Promise<S>, initial: S) {
+  const sent = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useActionState<S, FormData>(async (before, data) => {
+    const after = await send(before as S, data);
+    if (after.ok) sent.current?.reset();
+    return after;
+  }, initial as Awaited<S>);
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    sent.current = e.currentTarget;
+    const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => action(data));
+  };
+  return [state, { action, onSubmit }, pending] as const;
+}

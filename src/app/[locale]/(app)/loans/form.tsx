@@ -1,9 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { v7 as uuidv7 } from "uuid";
-import { OfflineHint, unsent, useOnline } from "@/components/online";
+import { OfflineHint, unsent, useFormAction, useOnline } from "@/components/online";
 import { useCloseSheet } from "@/components/sheet";
 import { danger, field, primary, secondary, secondarySm } from "@/components/ui";
 import { createLoanAction, createSubsidyAction, discardLoanAction, payInstallmentAction, receiveSubsidyAction, scheduleAction, type LoanState } from "./actions";
@@ -216,10 +216,10 @@ const ACTIONS = { pay: payInstallmentAction, discard: discardLoanAction, receive
 /** An installment marked paid, a draft thrown away or a granted subsidy received: the server-rendered fields, sent to the server action. */
 export function LoanActionForm({ kind, submit, children }: { kind: keyof typeof ACTIONS; submit: string; children: ReactNode }) {
   const t = useTranslations();
-  const [state, action, pending] = useActionState(ACTIONS[kind], {});
+  const [state, form, pending] = useFormAction(ACTIONS[kind], {});
   const online = useOnline();
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
+    <form {...form} className="flex flex-wrap items-end gap-2">
       {children}
       <button type="submit" disabled={pending || !online} className={secondarySm}>{submit}</button>
       {state.messageKey && <p role={state.ok ? "status" : "alert"} className={`basis-full ${state.ok ? "" : danger}`}>{t(state.messageKey)}</p>}

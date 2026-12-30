@@ -52,7 +52,16 @@ test("the owner records a subsidy with the asset it finances, reads its release 
       [e164],
     );
   expect(await received()).toEqual([{ granted: "2026-09-20", received: null }]);
-  await subsidy.getByLabel("Date de réception · Aide à l’équipement").fill("2026-10-05");
+  // T147: received in a locked month, refused; the day typed stays, and only it is changed.
+  const lock = `INSERT INTO "LockedPeriod" ("organizationId", "legalEntityId", month, "lockedBy")
+    SELECT l."organizationId", l.id, '2026-09', m."userId" FROM "LegalEntity" l JOIN "Membership" m ON m."organizationId" = l."organizationId" JOIN "User" u ON u.id = m."userId" WHERE u."phoneNumber" = $1`;
+  await query(lock, [e164]);
+  const receivedOn = subsidy.getByLabel("Date de réception · Aide à l’équipement");
+  await receivedOn.fill("2026-09-25");
+  await subsidy.getByRole("button", { name: "Enregistrer la réception" }).click();
+  await expect(subsidy.getByRole("alert")).toHaveText("Cette période est clôturée : aucune écriture ne peut y être ajoutée.");
+  await expect(receivedOn).toHaveValue("2026-09-25");
+  await receivedOn.fill("2026-10-05");
   await subsidy.getByRole("button", { name: "Enregistrer la réception" }).click();
   await expect.poll(received).toEqual([{ granted: "2026-09-20", received: "2026-10-05" }]);
   await expect(subsidy).toContainText("Accordée le 20 septembre 2026");

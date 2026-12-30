@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
 import { saveMyName } from "@/app/[locale]/(app)/organizations/actions";
+import { useFormAction } from "@/components/online";
 import { danger, field, secondary } from "@/components/ui";
 import { useRouter } from "@/i18n/navigation";
 import { rememberSignedIn } from "@/lib/api";
@@ -26,19 +26,19 @@ export function NameFields({ firstName, lastName }: { firstName?: string | null;
 export function NameForm({ firstName, lastName }: { firstName: string | null; lastName: string | null }) {
   const t = useTranslations();
   const router = useRouter();
-  const [state, action, pending] = useActionState(async (_: { messageKey?: string; saved?: true }, form: FormData): Promise<{ messageKey?: string; saved?: true }> => {
-    const result = await saveMyName(form);
+  const [state, form, pending] = useFormAction(async (_: { messageKey?: string; ok?: boolean }, data: FormData): Promise<{ messageKey?: string; ok?: boolean }> => {
+    const result = await saveMyName(data);
     if (result.saved) {
       await rememberSignedIn();
       router.refresh();
     }
-    return result;
+    return { messageKey: result.messageKey, ok: result.saved };
   }, {});
   return (
-    <form action={action} className="flex flex-col gap-2.5">
+    <form {...form} className="flex flex-col gap-2.5">
       <NameFields firstName={firstName} lastName={lastName} />
       {state.messageKey && (
-        <p role={state.saved ? "status" : "alert"} className={state.saved ? "text-olive" : danger}>
+        <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-olive" : danger}>
           {t(state.messageKey)}
         </p>
       )}

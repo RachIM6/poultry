@@ -106,6 +106,38 @@ test("the current part and step stay in view in their scrolling strips, in Frenc
   }
 });
 
+// T149: a strip swiped before the page's JS has run stays where it was when the page hydrates. T148's effect scrolled it
+// back to the current tab, and a tap can itself trigger the hydration, so the tab moved between the tap's pointerdown and
+// its click (e2e/books.spec.ts clicking « Produits et charges »). The JS is held back here so the swipe surely comes first.
+test.describe(() => {
+  test.use({ serviceWorkers: "block" }); // the chunks come from the network, where the route below holds them
+  test("a strip swiped before the page hydrates stays where it was, in French and Arabic", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 812 });
+    const e164 = await ownerWithFarm(page, "Élevage du glissement");
+    await query(`UPDATE "LegalEntity" SET books = 'ledger' WHERE "organizationId" = ${orgOf}`, [e164]);
+    await scopeRemembered(page);
+    const year = farmDaysAgo(0).slice(0, 4);
+    for (const [lang, parts] of [["fr", "Parties des états"], ["ar", "أجزاء القوائم"]] as const) {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/_next/static/**/*.js", async (route) => (await held, route.continue()));
+      await page.goto(`/${lang}/closing/statements?year=${year}&model=normal`, { waitUntil: "commit" });
+      const strip = page.getByRole("navigation", { name: parts });
+      // Server-rendered at its start (0 in RTL too), the current part first; swiped to its far end.
+      expect(await strip.evaluate((nav) => nav.scrollLeft)).toBe(0);
+      const swiped = await strip.evaluate((nav) => ((nav.scrollLeft = getComputedStyle(nav).direction === "rtl" ? -nav.scrollWidth : nav.scrollWidth), nav.scrollLeft));
+      expect(Math.abs(swiped)).toBeGreaterThan(0);
+      release();
+      // Hydrated (React has claimed the strip), then idle twice: its effects have run.
+      await page.waitForFunction((label) => Object.keys(document.querySelector(`nav[aria-label="${label}"]`) ?? {}).some((k) => k.startsWith("__reactFiber")), parts);
+      await page.evaluate(() => new Promise((idle) => requestIdleCallback(() => requestIdleCallback(idle))));
+      expect(await strip.evaluate((nav) => nav.scrollLeft)).toBe(swiped);
+      await page.unrouteAll();
+    }
+  });
+});
+
 // T134: the normal model strictly above 10 000 000,00 DH of revenue; under it the simplified one, and the normal one on
 // request (PCA p. 18). The figures themselves: src/modules/finance/statements.int.test.ts and official-statements.test.ts.
 test("the normal model shows above the revenue limit, and on request under it, in French and Arabic", async ({ page }) => {

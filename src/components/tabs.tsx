@@ -25,13 +25,19 @@ export function Tabs({ label, current, tabs }: {
   tabs: readonly { key: string; label: ReactNode; href: Href; count?: number }[];
 }) {
   const bar = useRef<HTMLElement>(null);
+  const mounted = useRef(false);
   // T148: on the phone the current tab may sit past the bar's edge (the 5th of 6, step 3 at 375 px): scroll the bar, and
   // only the bar, to show it, at once (no animation). scrollIntoView would also scroll the page; a delta in screen
   // coordinates works the same in RTL, where scrollLeft runs negative. CSS scroll-initial-target is Chrome only.
+  // T149: the first run is at hydration, which a tap on a tab can itself trigger, between its pointerdown and its click.
+  // A bar already scrolled by then (swiped to reach that tab) is left where it is: moving it took the tab from under the
+  // finger. A fresh bar starts at 0, in RTL too. Later runs (a client navigation) only move the bar if the tab is hidden.
   useEffect(() => {
     const nav = bar.current;
     const tab = nav?.querySelector("[aria-current=page]");
-    if (!nav || !tab) return;
+    const swiped = !mounted.current && nav?.scrollLeft;
+    mounted.current = true;
+    if (!nav || !tab || swiped) return;
     const [n, t] = [nav.getBoundingClientRect(), tab.getBoundingClientRect()];
     nav.scrollLeft += t.left < n.left ? t.left - n.left : Math.max(0, t.right - n.right);
   }, [current]);

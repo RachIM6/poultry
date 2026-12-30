@@ -2,6 +2,7 @@ import { v7 as uuidv7 } from "uuid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { fixedClock } from "@/lib/kernel/clock";
+import { addFarmDays, farmDayOf } from "@/lib/kernel/farm-day";
 import type { PushedMutation } from "@/lib/sync/protocol";
 import { pull, push, type SyncRegistry } from "@/lib/sync/server";
 import type { TenantContext } from "@/lib/tenant";
@@ -48,7 +49,7 @@ describe("receivables and due-date reminders (SPEC V4)", () => {
 
   it("a buyer pays later, up to what they owe; the balance is sales − payments", async () => {
     expect(await statuses(a, [payment({ amountCentimes: "550001" })])).toEqual(["PAID_MORE_THAN_BALANCE"]); // owes 5 500 DH
-    expect(await statuses(a, [payment({ day: "2026-12-31" })])).toEqual(["DAY_IN_FUTURE"]);
+    expect(await statuses(a, [payment({ day: addFarmDays(farmDayOf(new Date()), 2) })])).toEqual(["DAY_IN_FUTURE"]);
     expect(await statuses(b, [payment()])).toEqual(["NOT_FOUND"]); // a's buyer
     expect(await statuses({ ...a, role: "worker" }, [payment()])).toEqual(["FORBIDDEN"]);
     expect(await statuses(a, [payment({ amountCentimes: "300000", method: "cheque" }), payment({ amountCentimes: "250001" })])).toEqual(["applied", "PAID_MORE_THAN_BALANCE"]);

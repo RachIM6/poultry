@@ -97,6 +97,7 @@ describe("demo seed, the long history", () => {
   const file = join(tmpdir(), `demo-members-${process.pid}.txt`);
   const today = farmDayOf(new Date());
   const from = `${Number(today.slice(0, 4)) - 1}-09-01`;
+  const closed = today >= `${today.slice(0, 4)}-03-17`; // the past year closes on 16 March
   const history = (phone = PHONE) => ({ phone, intoExisting: true, history: { from, reset: true, membersFile: file, rotate: false } });
   let userId: string;
 
@@ -146,7 +147,6 @@ describe("demo seed, the long history", () => {
     const species = await db.batch.groupBy({ by: ["species", "status"], where: { organizationId: before.lpri.id }, _count: true });
     expect(species.map((x) => `${x.species}:${x.status}`)).toEqual(expect.arrayContaining(["broiler:closed", "broiler:open", "layer:open", "turkey:open", "beldi:open"]));
     // The past year closed in March: locked, its à-nouveaux posted on 1 January.
-    const closed = today >= `${today.slice(0, 4)}-03-17`;
     expect(await db.fiscalYearClose.count({ where: { organizationId: company } })).toBe(closed ? 1 : 0);
     if (closed) expect(await db.journalEntry.count({ where: { organizationId: company, label: "À-nouveaux", day: new Date(`${today.slice(0, 4)}-01-01T00:00:00Z`) } })).toBe(1);
 
@@ -194,7 +194,7 @@ describe("demo seed, the long history", () => {
       expect(lines[0]).toMatch(/^#meta\t/);
       expect(JSON.parse(lines[0].slice(6))).toMatchObject({ farm: { name: "LPRI" }, syncBefore: expect.any(String) });
       const tables = new Set(lines.slice(1).map((l) => l.slice(0, l.indexOf("\t"))));
-      for (const t of ["Organization", "User", "Account", "Batch", "DailyEntry", "JournalEntry", "JournalLine", "Change", "FiscalYearClose", "CleanoutStep"]) expect(tables, t).toContain(t);
+      for (const t of ["Organization", "User", "Account", "Batch", "DailyEntry", "JournalEntry", "JournalLine", "Change", ...(closed ? ["FiscalYearClose"] : []), "CleanoutStep"]) expect(tables, t).toContain(t);
       expect(exported.lines[0]).toMatch(/rows of « LPRI »/);
       expect(await seedDemo({ phone: PHONE, importFrom: out })).toEqual({ added: false, lines: [expect.stringMatching(/nothing added/)] });
     } finally {
